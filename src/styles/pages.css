@@ -56,6 +56,52 @@
 }
 .empty { padding: 32px 4px; font-size: 1.0625rem; color: var(--muted); }
 
+/* Sign-in, welcome and other short form pages. */
+.auth { display: grid; gap: 20px; padding-top: 24px; }
+.auth h1 { margin-top: 12px; font-size: clamp(1.875rem, 6vw, 2.375rem); line-height: 1.1; }
+.auth-lead { color: var(--body-text); }
+.auth-form { display: grid; gap: 16px; }
+.auth-error { font-size: 0.9375rem; color: var(--danger); }
+.auth-error:empty { display: none; }
+.auth-or { text-align: center; font-size: 0.875rem; color: var(--muted); }
+.auth-secondary { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.auth noscript { color: var(--danger); }
+/* A button that reads as a link, still 44px tall to tap. */
+.link-btn {
+  min-height: 44px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  font-size: 0.9375rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.link-btn[disabled] { color: var(--muted); text-decoration: none; cursor: default; }
+/* Google's sign-in button, to Google's branding rules: white, grey outline, its own mark, 40px tall. */
+.google-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid #747775;
+  border-radius: 20px;
+  background: #ffffff;
+  color: #1f1f1f;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+/* The button stays 40px; the tap target is 44px. */
+.google-btn::before { content: ""; position: absolute; inset: -2px 0; }
+.google-btn[disabled] { opacity: .6; cursor: default; }
+
 /* Landing page. */
 .landing { display: grid; gap: 56px; }
 .landing-hero { display: grid; gap: 22px; justify-items: start; padding-top: 40px; }

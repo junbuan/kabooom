@@ -1,0 +1,31 @@
+---
+import { actions, isInputError } from 'astro:actions';
+import PlainLayout from '../layouts/PlainLayout.astro';
+import Logo from '../components/Logo.astro';
+import Field from '../components/Field.astro';
+import { safeNext } from '../lib/session';
+
+// Shown once, to someone who signed in by email code and has no name yet (see decide in lib/session.ts).
+const next = safeNext(Astro.url.searchParams.get('next'));
+const result = Astro.getActionResult(actions.account.updateName);
+if (result && !result.error) return Astro.redirect(next);
+
+const nameError = isInputError(result?.error)
+  ? result.error.fields.name?.[0]
+  : result?.error ? 'Something went wrong. Try again.' : undefined;
+
+// An action's address is only a query string, and a query-only address replaces the page's whole query
+// when the form posts. So `next` is carried in the action address, or it would be lost on submit.
+const formAction = `${actions.account.updateName.queryString}&next=${encodeURIComponent(next)}`;
+---
+<PlainLayout title="Welcome">
+  <div class="narrow auth">
+    <Logo />
+    <h1>What should we call you?</h1>
+    <p class="auth-lead">This is the name your friends will see.</p>
+    <form class="auth-form" method="POST" action={formAction}>
+      <Field label="Display name" name="name" maxlength="50" autocomplete="name" required error={nameError} />
+      <button class="btn" type="submit">Continue</button>
+    </form>
+  </div>
+</PlainLayout>

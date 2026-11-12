@@ -1,8 +1,74 @@
 import { expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import pg from 'pg';
+import { readCaptured } from '../../src/lib/mail/capture';
+import { BASE_URL, E2E_DATABASE_URL, MAIL_DIR } from './e2e-env.mjs';
+
+/** A saved signed-in session for Aina, made once per run by auth.setup.ts. Use: `test.use({ storageState: AINA })`. */
+export const AINA = 'tests/e2e/.auth/aina.json';
 
 /** Fails the test if axe finds any WCAG 2 A or AA problem on the page as it is now. */
 export async function expectAccessible(page: Page): Promise<void> {
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
   expect(results.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([]);
+}
+
+let serial = 0;
+
+/** An address no other test uses, so tests never share an account or a sending limit. */
+export function uniqueEmail(tag: string): string {
+  return `${tag}-${Date.now()}-${serial++}@example.com`;
+}
+
+async function sql(text: string, params: unknown[] = []): Promise<void> {
+  const client = new pg.Client({ connectionString: E2E_DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query(text, params);
+  } finally {
+    await client.end();
+  }
+}
+
+/** The newest sign-in code emailed to an address. Waits up to five seconds for it to arrive. */
+export async function codeFor(email: string): Promise<string> {
+  const deadline = Date.now() + 5000;
+  for (;;) {
+    const mail = (await readCaptured(MAIL_DIR)).filter(m => m.to === email.toLowerCase()).at(-1);
+    const code = mail?.subject.match(/^(\d{6}) /)?.[1];
+    if (code) return code;
+    if (Date.now() > deadline) throw new Error(`No sign-in code arrived for ${email}`);
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+}
+
+/** Moves every logged email back in time, so the per-address sending limits see it as older. */
+export async function ageEmailLog(interval: string): Promise<void> {
+  await sql('update email_log set created_at = created_at - $1::interval', [interval]);
+}
+
+/** Forgets the per-network request counts. Every test comes from one address, so they would add up. */
+export async function resetRateLimits(): Promise<void> {
+  await sql('delete from rate_limit');
+}
+
+/**
+ * Signs in through the page, the way a person does. Opens /signin unless the page is already there
+ * (so a `next` in the address bar is kept), and completes the name step when a name is given.
+ */
+export async function signIn(page: Page, email: string, name?: string): Promise<void> {
+  await resetRateLimits();
+  if (!new URL(page.url(), BASE_URL).pathname.startsWith('/signin')) await page.goto('/signin');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await expect(page.getByLabel('6-digit code')).toBeVisible();
+  await page.getByLabel('6-digit code').fill(await codeFor(email));
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL(url => !url.pathname.startsWith('/signin'));
+  if (name !== undefined) {
+    await expect(page).toHaveURL(/\/welcome/);
+    await page.getByLabel('Display name').fill(name);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.waitForURL(url => !url.pathname.startsWith('/welcome'));
+  }
 }

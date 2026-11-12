@@ -1,0 +1,145 @@
+import { createAuthClient } from 'better-auth/client';
+import { emailOTPClient } from 'better-auth/client/plugins';
+import { authErrorMessage, normalizeCode } from '../lib/auth/messages';
+
+/**
+ * The sign-in page's behaviour, and the Sign out button's. Everything is found by `data-auth`
+ * attributes, so the markup (src/pages/signin.astro) and this file meet only at those names.
+ */
+const authClient = createAuthClient({ plugins: [emailOTPClient()] });
+
+/** Matches the server's limit of one code per address per minute. */
+const RESEND_SECONDS = 60;
+
+const wired = new WeakSet<Element>();
+
+/** Disables a button while its request runs, so a double tap can't send two. */
+async function busy<T>(button: HTMLButtonElement | null, work: () => Promise<T>): Promise<T> {
+  if (button) button.disabled = true;
+  try {
+    return await work();
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+function wireSignOut(root: ParentNode): void {
+  root.querySelectorAll<HTMLButtonElement>('[data-auth="signout"]').forEach(button => {
+    if (wired.has(button)) return;
+    wired.add(button);
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      await authClient.signOut();
+      // A full page load, so the next page is rendered for a signed-out visitor.
+      location.assign('/');
+    });
+  });
+}
+
+function wireSignIn(root: ParentNode): void {
+  const emailForm = root.querySelector<HTMLFormElement>('form[data-auth="email-form"]');
+  const codeForm = root.querySelector<HTMLFormElement>('form[data-auth="code-form"]');
+  if (!emailForm || !codeForm || wired.has(emailForm)) return;
+  wired.add(emailForm);
+
+  const next = emailForm.closest<HTMLElement>('[data-next]')?.dataset.next ?? '/';
+  const errorLine = root.querySelector<HTMLElement>('[data-auth="error"]');
+  const sentTo = codeForm.querySelector<HTMLElement>('[data-auth="sent-to"]');
+  const emailInput = emailForm.querySelector<HTMLInputElement>('input[name="email"]')!;
+  const codeInput = codeForm.querySelector<HTMLInputElement>('input[name="code"]')!;
+  const sendButton = emailForm.querySelector<HTMLButtonElement>('button[type="submit"]');
+  const verifyButton = codeForm.querySelector<HTMLButtonElement>('button[type="submit"]');
+  const resend = codeForm.querySelector<HTMLButtonElement>('[data-auth="resend"]');
+  const changeEmail = codeForm.querySelector<HTMLButtonElement>('[data-auth="change-email"]');
+  const google = root.querySelector<HTMLButtonElement>('[data-auth="google"]');
+
+  let email = '';
+  let countdown: ReturnType<typeof setInterval> | undefined;
+
+  const showError = (message: string) => {
+    if (errorLine) errorLine.textContent = message;
+  };
+
+  /** Counts the resend button down from a minute, then enables it. */
+  const startCountdown = () => {
+    if (!resend) return;
+    clearInterval(countdown);
+    let left = RESEND_SECONDS;
+    const tick = () => {
+      // The page was swapped away: stop.
+      if (!resend.isConnected) return clearInterval(countdown);
+      resend.disabled = left > 0;
+      resend.textContent = left > 0 ? `Send a new code in ${left}s` : 'Send a new code';
+      if (left-- <= 0) clearInterval(countdown);
+    };
+    tick();
+    countdown = setInterval(tick, 1000);
+  };
+
+  /** Asks the server to email a code. Returns whether it did. */
+  const sendCode = async (): Promise<boolean> => {
+    showError('');
+    const { error } = await authClient.emailOtp.sendVerificationOtp({ email, type: 'sign-in' });
+    if (error) {
+      showError(authErrorMessage(error, 'send'));
+      return false;
+    }
+    return true;
+  };
+
+  emailForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    // People type addresses with capitals and stray spaces; they are all the same address.
+    email = emailInput.value.trim().toLowerCase();
+    if (!(await busy(sendButton, sendCode))) return;
+    if (sentTo) sentTo.textContent = `We sent a code to ${email}`;
+    emailForm.hidden = true;
+    codeForm.hidden = false;
+    codeInput.value = '';
+    codeInput.focus();
+    startCountdown();
+  });
+
+  codeForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    showError('');
+    const { error } = await busy(verifyButton, () => authClient.signIn.emailOtp({ email, otp: normalizeCode(codeInput.value) }));
+    if (error) {
+      showError(authErrorMessage(error, 'verify'));
+      codeInput.select();
+      return;
+    }
+    // A full page load: the server decides where a signed-in person lands (the name step comes first).
+    location.assign(next);
+  });
+
+  resend?.addEventListener('click', async () => {
+    // startCountdown owns the button's disabled state from here on.
+    resend.disabled = true;
+    if (await sendCode()) startCountdown();
+    else resend.disabled = false;
+  });
+
+  changeEmail?.addEventListener('click', () => {
+    clearInterval(countdown);
+    showError('');
+    codeForm.hidden = true;
+    emailForm.hidden = false;
+    emailInput.value = email;
+    emailInput.focus();
+  });
+
+  google?.addEventListener('click', async () => {
+    showError('');
+    // On success the browser leaves for Google; only a failure comes back here.
+    const { error } = await busy(google, () =>
+      authClient.signIn.social({ provider: 'google', callbackURL: next, errorCallbackURL: '/signin?error=google' }));
+    if (error) showError(authErrorMessage(error, 'verify'));
+  });
+}
+
+/** Wires whatever sign-in controls are on the page. Safe to call after every navigation. */
+export function initAuthForms(root: ParentNode = document): void {
+  wireSignOut(root);
+  wireSignIn(root);
+}

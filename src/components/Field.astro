@@ -1,0 +1,20 @@
+---
+interface Props {
+  label: string;
+  name: string;
+  type?: string;
+  value?: string;
+  /** Shown under the input, and tied to it for screen readers. */
+  error?: string;
+  /** Anything else goes straight onto the <input>: autocomplete, inputmode, maxlength, required… */
+  [attribute: string]: unknown;
+}
+
+const { label, name, type = 'text', value, error, ...rest } = Astro.props;
+const id = `field-${name}`;
+---
+<div class="field">
+  <label for={id}>{label}</label>
+  <input id={id} name={name} type={type} value={value} aria-invalid={error ? 'true' : undefined} aria-describedby={error ? `${id}-error` : undefined} {...rest} />
+  <p class="field-error" id={`${id}-error`}>{error}</p>
+</div>
