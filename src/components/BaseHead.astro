@@ -1,8 +1,11 @@
 ---
+import { ClientRouter } from 'astro:transitions';
 import '@fontsource/bree-serif/400.css';
 import '../styles/tokens.css';
 import '../styles/global.css';
+import '../styles/tiles.css';
 import '../styles/pages.css';
+import '../styles/transitions.css';
 
 interface Props {
   /** Page name; the tab shows "<title> · Kaboom". Omit on the landing page. */
@@ -21,3 +24,5 @@ const fullTitle = title ? `${title} · Kaboom` : 'Kaboom — Less planning, more
 <title>{fullTitle}</title>
 <meta name="description" content={description} />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<!-- Client-side page changes; the scripts in src/scripts hook into its events. -->
+<ClientRouter />
