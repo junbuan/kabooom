@@ -132,8 +132,9 @@ src/
                              CategoryPicker, RsvpSwitch, MemberList, InviteBox,
                              Avatar, BackButton, Field
   lib/
-    auth.ts                  the Better Auth instance
-    session.ts               requireUser, safeNext
+    auth/                    the Better Auth instance, code sending and its limits,
+                             the request wrapper, sign-in messages
+    session.ts               safeNext, route classification, redirect decisions
     db/client.ts             connection pool, one retry on connect
     db/schema.ts             every table, including the sign-in library's
     events.ts                rules: create, update, cancel, read, list
@@ -357,6 +358,8 @@ A send that failed, or one still `pending` after two minutes, can be retried at 
 
 The sign-in page and the Sign out button use the sign-in library's browser client — send a code, verify a code, start Google sign-in, sign out — so they need JavaScript. Every other form in Kaboom is a plain form post.
 
+Kaboom wraps the library's send-code endpoint. Left alone, the library reports success even when the email could not be sent, and it replaces the stored code before sending. The wrapper checks the per-address limits before the library runs, so a refused request never invalidates the code already in the inbox, and it turns a failed send into an error the visitor sees.
+
 **Code-sending limits**
 
 | Limit | Value |
@@ -463,7 +466,7 @@ Sampled from the poster. Values may be nudged to pass the automated contrast che
 | `--tile` | `#F5EBDC` | Cards and tiles |
 | `--tile-hover` | `#EFE2CF` | Hovered tiles |
 | `--panel` | `#FCE4C6` | Highlighted panels (peach) |
-| `--strong` | `#364224` | Strong surfaces: primary buttons, landing hero (deep olive) |
+| `--strong` | `#364224` | Strong surfaces: primary buttons, the landing page's closing panel (deep olive) |
 | `--on-strong` | `#FDF7EA` | Text on strong surfaces |
 | `--ink` | `#3C3C2A` | Headings and primary text |
 | `--body-text` | `#4A4936` | Paragraphs |
@@ -471,8 +474,9 @@ Sampled from the poster. Values may be nudged to pass the automated contrast che
 | `--brand` | `#90623C` | Wordmark and large brand text (brown) |
 | `--link` | `#7E5230` | Links; darker than the brand brown so small text passes contrast on tiles |
 | `--olive` | `#605C42` | Secondary accents |
-| `--khaki` | `#8C8466` | Decorative; middle tagline tone |
-| `--tan` | `#AEA284` | Decorative; first tagline tone |
+| `--khaki` | `#8C8466` | Decorative only |
+| `--tan` | `#AEA284` | Decorative only |
+| `--tagline-1`, `--tagline-2`, `--tagline-3` | `#978B6B`, `#7C7558`, `#605C42` | The three tagline tones: the poster's tan, khaki and olive, darkened where needed to reach 3:1 on cream |
 | `--accent` | `#F6A426` | Amber highlights; never used for text on cream |
 | `--line` | `rgba(60, 60, 42, .12)` | Hairlines |
 | `--focus` | `#1D6FE0` | Focus ring |
