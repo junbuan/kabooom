@@ -1,5 +1,30 @@
-// Starts the built site for the browser tests. This is the one place their environment is set.
-process.env.HOST = 'localhost';
-process.env.PORT = '4329';
+// Starts the built site for the browser tests, on a clean database, with emails captured to a folder.
+// This is the one place the browser tests' environment is set.
+import { rmSync } from 'node:fs';
+import pg from 'pg';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import { ADMIN_URL, BASE_URL, E2E_DATABASE, E2E_DATABASE_URL, MAIL_DIR } from './e2e-env.mjs';
+
+const admin = new pg.Client({ connectionString: ADMIN_URL });
+await admin.connect();
+await admin.query(`DROP DATABASE IF EXISTS ${E2E_DATABASE} WITH (FORCE)`);
+await admin.query(`CREATE DATABASE ${E2E_DATABASE}`);
+await admin.end();
+
+const pool = new pg.Pool({ connectionString: E2E_DATABASE_URL, max: 1 });
+await migrate(drizzle(pool), { migrationsFolder: 'drizzle' });
+await pool.end();
+
+rmSync(MAIL_DIR, { recursive: true, force: true });
+
+Object.assign(process.env, {
+  HOST: 'localhost',
+  PORT: '4329',
+  DATABASE_URL: E2E_DATABASE_URL,
+  BETTER_AUTH_URL: BASE_URL,
+  BETTER_AUTH_SECRET: 'e2e-only-secret-k9Zr2pQ7wX4eT6uY8',
+  MAIL_CAPTURE_DIR: MAIL_DIR,
+});
 
 await import('../../dist/server/entry.mjs');
