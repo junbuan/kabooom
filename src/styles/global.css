@@ -23,6 +23,13 @@ h1, h2, h3, .meta, .pills span { overflow-wrap: anywhere; }
   }
 }
 
+/* Signed-in pages: room for the rail on the left, or for the nav pill at the bottom on narrower screens. */
+.page { max-width: 1376px; margin: 0 auto; padding: 120px 48px 120px calc(3vw + 120px); }
+@media (max-width: 1149px) {
+  /* Bottom padding = the pill (60px) + a gap (28px) + its offset from the edge (14px) + the phone's home indicator. */
+  .page { padding: 32px 24px calc(60px + 28px + 14px + env(safe-area-inset-bottom)); }
+}
+
 /* Pages without the nav: landing, sign-in, welcome, errors. */
 .plain {
   max-width: 960px;

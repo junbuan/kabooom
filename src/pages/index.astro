@@ -1,4 +1,5 @@
 ---
+import AppLayout from '../layouts/AppLayout.astro';
 import PlainLayout from '../layouts/PlainLayout.astro';
 import Logo from '../components/Logo.astro';
 
@@ -13,10 +14,10 @@ const features = [
 ];
 ---
 {user ? (
-  <PlainLayout title="Your events">
-    <h1>Your events</h1>
+  <AppLayout title="Your events">
+    <h1 class="page-title">Your events</h1>
     <p class="empty">No events yet.</p>
-  </PlainLayout>
+  </AppLayout>
 ) : (
   <PlainLayout>
     <div class="landing">

@@ -55,6 +55,8 @@
   font-size: 0.9375rem;
 }
 .empty { padding: 32px 4px; font-size: 1.0625rem; color: var(--muted); }
+/* The heading at the top of a signed-in page. */
+.page-title { font-size: clamp(2rem, 5vw, 2.75rem); line-height: 1.1; }
 
 /* Sign-in, welcome and other short form pages. */
 .auth { display: grid; gap: 20px; padding-top: 24px; }

@@ -1,0 +1,52 @@
+import { test, expect } from '@playwright/test';
+import { AINA, expectAccessible } from './helpers';
+
+test.describe('signed out', () => {
+  test('there is no nav', async ({ page }) => {
+    for (const path of ['/', '/signin']) {
+      await page.goto(path);
+      await expect(page.locator('.rail')).toHaveCount(0);
+    }
+  });
+});
+
+test.describe('signed in', () => {
+  test.use({ storageState: AINA });
+  test.beforeEach(async ({ page }) => { await page.goto('/'); });
+
+  test('Your events is shown with Events marked current', async ({ page }) => {
+    await expect(page.getByRole('heading', { level: 1, name: 'Your events' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Events' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('the nav is a rail on the left on wide screens and a pill at the bottom on phones', async ({ page, isMobile }) => {
+    const box = (await page.locator('.rail nav').boundingBox())!;
+    const { width, height } = page.viewportSize()!;
+    if (isMobile) {
+      expect(height - (box.y + box.height)).toBeLessThan(60);
+      expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThan(40);
+      expect(box.width).toBeGreaterThan(box.height);
+    } else {
+      expect(box.x).toBeLessThan(120);
+      expect(box.height).toBeGreaterThan(box.width);
+    }
+  });
+
+  test('the bottom pill never covers the end of the page', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'phones only');
+    const padding = await page.locator('main.page').evaluate(el => parseFloat(getComputedStyle(el).paddingBottom));
+    const pill = (await page.locator('.rail nav').boundingBox())!;
+    expect(padding).toBeGreaterThanOrEqual(pill.height + 28);
+  });
+
+  test('every nav item is at least 44px to tap', async ({ page }) => {
+    const links = await page.locator('.rail nav a').all();
+    expect(links).toHaveLength(2);
+    for (const link of links) {
+      const box = (await link.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  test('passes the accessibility scan', async ({ page }) => { await expectAccessible(page); });
+});

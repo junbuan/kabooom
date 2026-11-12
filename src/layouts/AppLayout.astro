@@ -1,0 +1,28 @@
+---
+import BaseHead from '../components/BaseHead.astro';
+import Rail from '../components/Rail.astro';
+import { sectionForPath } from '../lib/nav';
+
+// The layout for signed-in pages: the nav, then the page.
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const { title, description } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <BaseHead title={title} description={description} />
+  </head>
+  <body>
+    <Rail current={sectionForPath(Astro.url.pathname)} />
+    <main class="page">
+      <slot />
+    </main>
+    <script>
+      import '../scripts/main';
+    </script>
+  </body>
+</html>
