@@ -1,0 +1,146 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { createTestAuth } from './helpers/auth';
+import { createCaptureMailer, readCaptured } from '../../src/lib/mail/capture';
+import { user, emailLog } from '../../src/lib/db/schema';
+
+let t: Awaited<ReturnType<typeof createTestAuth>>;
+beforeEach(async () => { t = await createTestAuth(); });
+afterEach(async () => { await t.cleanup(); });
+
+const send = (email: string, ip?: string) => t.request('/email-otp/send-verification-otp', { email, type: 'sign-in' }, { ip });
+const signIn = (email: string, otp: string) => t.request('/sign-in/email-otp', { email, otp });
+const cookieOf = (res: Response) => res.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
+
+describe('signing in with an emailed code', () => {
+  it('emails a 6-digit code and signs in with it', async () => {
+    expect((await send('aina@example.com')).status).toBe(200);
+    const [mail] = await readCaptured(t.mailDir);
+    expect(mail.to).toBe('aina@example.com');
+    expect(mail.subject).toMatch(/^\d{6} is your Kaboom sign-in code$/);
+
+    const res = await signIn('aina@example.com', await t.codeFor('aina@example.com'));
+    expect(res.status).toBe(200);
+    expect(cookieOf(res)).toContain('better-auth.session_token=');
+
+    const session = await t.auth.api.getSession({ headers: new Headers({ cookie: cookieOf(res) }) });
+    expect(session?.user).toMatchObject({ email: 'aina@example.com', name: '', emailVerified: true });
+    const days = (new Date(session!.session.expiresAt).getTime() - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(29);
+    expect(days).toBeLessThanOrEqual(30);
+  });
+
+  it('treats capitals as the same address', async () => {
+    await send('Aina@Example.com');
+    await signIn('Aina@Example.com', await t.codeFor('aina@example.com'));
+    expect((await send('aina@example.com')).status).toBe(429); // same limit
+    await t.ageEmailLog('2 minutes');
+    await send('aina@example.com');
+    await signIn('aina@example.com', await t.codeFor('aina@example.com'));
+    expect(await t.db.select().from(user)).toHaveLength(1);
+  });
+
+  it('rejects a malformed address without sending or logging', async () => {
+    expect((await send('not-an-email')).status).toBe(400);
+    expect(await readCaptured(t.mailDir)).toHaveLength(0);
+    expect(await t.db.select().from(emailLog)).toHaveLength(0);
+  });
+
+  it('locks a code after three wrong tries', async () => {
+    await send('b@example.com');
+    const real = await t.codeFor('b@example.com');
+    const wrong = real === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 3; i++) {
+      const res = await signIn('b@example.com', wrong);
+      expect(res.status).toBe(400);
+      expect((await res.json()).code).toBe('INVALID_OTP');
+    }
+    const fourth = await signIn('b@example.com', wrong);
+    expect(fourth.status).toBe(403);
+    expect((await fourth.json()).code).toBe('TOO_MANY_ATTEMPTS');
+    expect((await signIn('b@example.com', real)).status).toBe(400);
+  });
+});
+
+describe('sending limits', () => {
+  it('refuses a second code within 60 seconds and keeps the first one valid', async () => {
+    await send('c@example.com');
+    const first = await t.codeFor('c@example.com');
+    const second = await send('c@example.com');
+    expect(second.status).toBe(429);
+    expect(await second.json()).toEqual({ code: 'CODE_THROTTLED', message: 'Please wait a minute before asking for another code.' });
+    expect(await readCaptured(t.mailDir)).toHaveLength(1);
+    expect((await signIn('c@example.com', first)).status).toBe(200);
+  });
+
+  it('a newer code replaces the older one', async () => {
+    await send('d@example.com');
+    const older = await t.codeFor('d@example.com');
+    await t.ageEmailLog('61 seconds');
+    expect((await send('d@example.com')).status).toBe(200);
+    const newer = await t.codeFor('d@example.com');
+    if (older !== newer) expect((await signIn('d@example.com', older)).status).toBe(400);
+    expect((await signIn('d@example.com', newer)).status).toBe(200);
+  });
+
+  it('allows five codes an hour to one address', async () => {
+    for (let i = 0; i < 5; i++) {
+      expect((await send('e@example.com')).status).toBe(200);
+      await t.ageEmailLog('61 seconds');
+    }
+    const sixth = await send('e@example.com');
+    expect(sixth.status).toBe(429);
+    expect(await sixth.json()).toEqual({ code: 'CODE_THROTTLED', message: 'Too many codes requested. Try again in an hour.' });
+    await t.ageEmailLog('61 minutes');
+    expect((await send('e@example.com')).status).toBe(200);
+  });
+
+  // The library's own default for sign-in paths is 3 requests per 10 seconds per network address,
+  // which a table of friends on one restaurant Wi-Fi would hit at once.
+  it('lets eight people on one network address sign in within the same few seconds', async () => {
+    const people = Array.from({ length: 8 }, (_, i) => `table${i}@example.com`);
+    for (const email of people) expect((await send(email, '198.51.100.20')).status).toBe(200);
+    for (const email of people) {
+      const res = await t.request('/sign-in/email-otp', { email, otp: await t.codeFor(email) }, { ip: '198.51.100.20' });
+      expect(res.status).toBe(200);
+    }
+    expect(await t.db.select().from(user)).toHaveLength(8);
+  });
+
+  it('allows 30 requests per 10 minutes from one network address', async () => {
+    for (let i = 0; i < 30; i++) expect((await send(`f${i}@example.com`, '198.51.100.9')).status).toBe(200);
+    expect((await send('f30@example.com', '198.51.100.9')).status).toBe(429);
+    expect((await send('f31@example.com', '198.51.100.10')).status).toBe(200);
+  });
+});
+
+describe('a failed send', () => {
+  it('is reported, logged, and does not count toward the limits', async () => {
+    await t.cleanup();
+    const capture = createCaptureMailer(`${process.env.TMPDIR ?? '/tmp'}/kaboom-flaky-${Date.now()}`);
+    const flaky = { kind: 'capture' as const, send: vi.fn().mockRejectedValueOnce(new Error('smtp down')).mockImplementation(m => capture.send(m)) };
+    t = await createTestAuth({ mailer: flaky });
+
+    const failed = await send('g@example.com');
+    expect(failed.status).toBe(503);
+    expect(await failed.json()).toEqual({ code: 'CODE_SEND_FAILED', message: "We couldn't send the code. Try again in a moment." });
+    expect(await t.db.select().from(emailLog)).toMatchObject([{ kind: 'signin_code', toEmail: 'g@example.com', status: 'failed', error: 'smtp down' }]);
+
+    expect((await send('g@example.com')).status).toBe(200);
+  });
+});
+
+describe('Google sign-in', () => {
+  it('starts when Google is configured', async () => {
+    await t.cleanup();
+    t = await createTestAuth({ google: { clientId: 'id', clientSecret: 'secret' } });
+    const res = await t.request('/sign-in/social', { provider: 'google', callbackURL: '/' });
+    expect(res.status).toBe(200);
+    const url = new URL((await res.json()).url);
+    expect(url.host).toBe('accounts.google.com');
+    expect(url.searchParams.get('redirect_uri')).toBe('http://localhost:4329/api/auth/callback/google');
+  });
+  it('is unavailable otherwise', async () => {
+    const res = await t.request('/sign-in/social', { provider: 'google', callbackURL: '/' });
+    expect(res.status).toBeGreaterThanOrEqual(400);
+  });
+});
