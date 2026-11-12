@@ -1,6 +1,9 @@
+import { swapFunctions } from 'astro:transitions/client';
 import { initAuthForms } from './auth';
 import { initLift } from './lift';
+import { initMorph } from './morph';
 import { initRail } from './rail';
+import { initContentSwap } from './swap';
 
 const env = {
   canHover: matchMedia('(hover: hover)').matches,
@@ -16,6 +19,11 @@ function setUpRail(): void {
   railNav = nav;
   initRail(nav, env);
 }
+
+setUpRail();
+// Order matters: the content swap is installed first, then the morph wraps it.
+initContentSwap(swapFunctions);
+initMorph(env);
 
 // Runs on the first load and after every client-side navigation.
 document.addEventListener('astro:page-load', () => {
