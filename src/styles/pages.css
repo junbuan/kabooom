@@ -25,8 +25,12 @@
   .btn.secondary:not([disabled]):hover { background: var(--tile-hover); }
 }
 
-/* A centred column for forms and short pages. */
+/* A centred column for forms and short pages. Beside the nav it lines up with the page's left edge instead. */
 .narrow { max-width: 480px; margin: 0 auto; }
+.page .narrow { margin: 0; }
+
+.account { display: grid; gap: 20px; }
+.account .btn.secondary { justify-self: start; }
 
 .field { display: grid; gap: 6px; }
 .field label { font-size: 0.875rem; font-weight: 600; color: var(--ink); }
