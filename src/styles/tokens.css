@@ -1,0 +1,32 @@
+/* The Kaboom palette, sampled from the poster. tests/unit/tokens.test.ts pins every value and its contrast. */
+:root {
+  --bg: #FDF7EA;
+  --tile: #F5EBDC;
+  --tile-hover: #EFE2CF;
+  --panel: #FCE4C6;
+  --strong: #364224;
+  --on-strong: #FDF7EA;
+  --ink: #3C3C2A;
+  --body-text: #4A4936;
+  --muted: #68665A;
+  --brand: #90623C;
+  /* Darker than the brand brown so small link text passes contrast on tiles. */
+  --link: #7E5230;
+  --olive: #605C42;
+  /* Decorative only: too light for text on cream. */
+  --khaki: #8C8466;
+  --tan: #AEA284;
+  /* Highlights only, never text on cream. */
+  --accent: #F6A426;
+  --focus: #1D6FE0;
+  --danger: #A63A2B;
+  --success: #47682F;
+  /* The poster's tan, khaki and olive, darkened where needed to reach 3:1 on cream. */
+  --tagline-1: #978B6B;
+  --tagline-2: #7C7558;
+  --tagline-3: #605C42;
+  --line: rgba(60, 60, 42, .12);
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --display: "Bree Serif", Georgia, serif;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+}

@@ -1,13 +1,31 @@
 ---
+import PlainLayout from '../layouts/PlainLayout.astro';
+import Logo from '../components/Logo.astro';
+
+// Only what works today. Unbuilt features are named once, as coming soon.
+const features = [
+  { title: 'Invite by email', text: "Send invitations straight to your friends' inboxes." },
+  { title: "See who's coming", text: "Going, maybe or can't go, in one list." },
+  { title: 'Everything in one place', text: 'Time, place and the shared Drive folder on one page.' },
+];
 ---
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Kaboom</title>
-  </head>
-  <body>
-    <h1>Kaboom</h1>
-  </body>
-</html>
+<PlainLayout>
+  <div class="landing">
+    <Logo />
+    <header class="landing-hero">
+      {/* The spaces live inside the separators: Astro drops whitespace-only gaps between elements. */}
+      <h1 class="tagline"><span class="t1">Plan it</span><span class="dot"> · </span><span class="t2">Split it</span><span class="dot"> · </span><span class="t3">Settle it</span></h1>
+      <p class="pitch">Kaboom is a free app that helps friends plan outings, see who's coming and keep every detail in one place.</p>
+      <a class="btn" href="/signin">Sign in</a>
+    </header>
+    <section class="tiles" aria-label="What Kaboom does">
+      {features.map(feature => (
+        <div class="tile">
+          <h2>{feature.title}</h2>
+          <p>{feature.text}</p>
+        </div>
+      ))}
+    </section>
+    <p class="coming">Coming soon: bill splitting, date voting and payment reminders.</p>
+  </div>
+</PlainLayout>
