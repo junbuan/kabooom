@@ -1,0 +1,33 @@
+/**
+ * Every email Kaboom sends. Each has a plain-text part and an HTML part that say the same thing.
+ * The HTML uses inline styles and loads nothing remote, which keeps it out of spam folders.
+ */
+export interface EmailContent {
+  subject: string;
+  html: string;
+  text: string;
+}
+
+/** Anything placed into HTML goes through here first, so it is always shown as text. */
+export function escapeHtml(value: string): string {
+  return value.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
+}
+
+const wrap = (inner: string) =>
+  `<div style="margin:0;padding:32px 16px;background:#FDF7EA;color:#3C3C2A;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">` +
+  `<div style="max-width:440px;margin:0 auto;padding:28px;border-radius:20px;background:#F5EBDC;">` +
+  `<p style="margin:0 0 18px;font-size:22px;font-weight:700;color:#90623C;">Kaboom</p>${inner}</div></div>`;
+
+export function signInCodeEmail(input: { code: string }): EmailContent {
+  const code = escapeHtml(input.code);
+  return {
+    subject: `${input.code} is your Kaboom sign-in code`,
+    text: `Your Kaboom sign-in code is ${input.code}\n\nIt expires in 10 minutes.\n\nIf you didn't ask for this, you can ignore this email.\n`,
+    html: wrap(
+      `<p style="margin:0 0 10px;font-size:16px;">Your Kaboom sign-in code is</p>` +
+      `<p style="margin:0 0 18px;font-size:34px;font-weight:700;letter-spacing:8px;font-family:ui-monospace,Menlo,Consolas,monospace;">${code}</p>` +
+      `<p style="margin:0 0 10px;font-size:15px;">It expires in 10 minutes.</p>` +
+      `<p style="margin:0;font-size:14px;color:#68665A;">If you didn't ask for this, you can ignore this email.</p>`,
+    ),
+  };
+}

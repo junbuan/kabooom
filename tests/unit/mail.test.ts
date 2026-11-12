@@ -1,0 +1,82 @@
+// @vitest-environment node
+import { describe, it, expect, vi } from 'vitest';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { selectMailer } from '../../src/lib/mail/mailer';
+import { createCaptureMailer, readCaptured } from '../../src/lib/mail/capture';
+import { createSmtpMailer } from '../../src/lib/mail/smtp';
+import { signInCodeEmail } from '../../src/lib/mail/templates';
+
+const smtp = { SMTP_HOST: 'smtp.gmail.com', SMTP_PORT: '465', SMTP_USER: 'u', SMTP_PASS: 'p', MAIL_FROM: 'Kaboom <k@example.com>' };
+const message = { to: 'a@example.com', subject: 'Hi', html: '<p>Hi</p>', text: 'Hi' };
+
+describe('selectMailer', () => {
+  it('captures when MAIL_CAPTURE_DIR is set', () => expect(selectMailer({ MAIL_CAPTURE_DIR: '/tmp/x' }).kind).toBe('capture'));
+  it('refuses to capture on Vercel', () =>
+    expect(() => selectMailer({ MAIL_CAPTURE_DIR: '/tmp/x', VERCEL: '1' })).toThrow('MAIL_CAPTURE_DIR is not allowed on Vercel'));
+  it('uses SMTP when every setting is present', () => expect(selectMailer(smtp).kind).toBe('smtp'));
+  it('names each missing SMTP setting', () => {
+    const { SMTP_PASS, MAIL_FROM, ...partial } = smtp;
+    expect(() => selectMailer(partial)).toThrow(/SMTP_PASS.*MAIL_FROM/);
+  });
+  it('fails clearly when nothing is configured', () =>
+    expect(() => selectMailer({})).toThrow(/SMTP_HOST.*SMTP_PORT.*SMTP_USER.*SMTP_PASS.*MAIL_FROM/));
+  it('refuses a port that is not a number', () =>
+    expect(() => selectMailer({ ...smtp, SMTP_PORT: 'ssl' })).toThrow('SMTP_PORT must be a number'));
+});
+
+describe('capture mailer', () => {
+  it('records messages oldest first, creating the folder', async () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'kaboom-mail-')), 'nested');
+    const mailer = createCaptureMailer(dir);
+    await mailer.send(message);
+    await mailer.send({ ...message, subject: 'Second' });
+    const captured = await readCaptured(dir);
+    expect(captured.map(m => m.subject)).toEqual(['Hi', 'Second']);
+    expect(captured[0]).toMatchObject(message);
+    expect(new Date(captured[0].sentAt).toISOString()).toBe(captured[0].sentAt);
+  });
+  it('reads a missing folder as empty', async () => expect(await readCaptured('/tmp/kaboom-no-such-folder')).toEqual([]));
+});
+
+describe('SMTP mailer', () => {
+  const sendMail = vi.fn(async () => ({}));
+  const createTransport = vi.fn(() => ({ sendMail })) as never;
+  const config = { host: 'smtp.gmail.com', port: 465, user: 'u', pass: 'p', from: 'Kaboom <k@example.com>' };
+
+  it('opens a small pooled, secure connection on port 465', () => {
+    createSmtpMailer(config, createTransport);
+    expect(createTransport).toHaveBeenLastCalledWith({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: 'u', pass: 'p' }, pool: true, maxConnections: 3 });
+  });
+  it('is not implicitly secure on other ports', () => {
+    createSmtpMailer({ ...config, port: 587 }, createTransport);
+    expect(createTransport).toHaveBeenLastCalledWith(expect.objectContaining({ port: 587, secure: false }));
+  });
+  it('sends with the configured From line', async () => {
+    await createSmtpMailer(config, createTransport).send(message);
+    expect(sendMail).toHaveBeenCalledWith({ from: 'Kaboom <k@example.com>', ...message });
+  });
+  it('passes a delivery failure on', async () => {
+    sendMail.mockRejectedValueOnce(new Error('smtp down'));
+    await expect(createSmtpMailer(config, createTransport).send(message)).rejects.toThrow('smtp down');
+  });
+});
+
+describe('signInCodeEmail', () => {
+  const email = signInCodeEmail({ code: '482913' });
+  it('leads the subject with the code', () => expect(email.subject).toBe('482913 is your Kaboom sign-in code'));
+  it('says when it expires and that it can be ignored', () => {
+    for (const body of [email.text, email.html]) {
+      expect(body).toContain('482913');
+      expect(body).toContain('expires in 10 minutes');
+      expect(body).toContain("If you didn't ask for this, you can ignore this email.");
+    }
+  });
+  it('carries no remote content', () => {
+    expect(email.html).not.toMatch(/<img|src=|<link|<script/i);
+    expect(email.html).toContain('style="');
+  });
+  it('never treats what it is given as markup', () =>
+    expect(signInCodeEmail({ code: '<b>1</b>' }).html).not.toContain('<b>'));
+});
