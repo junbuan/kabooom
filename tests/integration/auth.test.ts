@@ -144,3 +144,36 @@ describe('Google sign-in', () => {
     expect(res.status).toBeGreaterThanOrEqual(400);
   });
 });
+
+describe('simultaneous requests for one address', () => {
+  // Without a lock, every request saw "nothing sent yet" and all of them got through.
+  it('let exactly one through, send one email, and keep that code valid', async () => {
+    const results = await Promise.all(Array.from({ length: 10 }, () => send('h@example.com')));
+    expect(results.map(r => r.status).sort()).toEqual([200, 429, 429, 429, 429, 429, 429, 429, 429, 429]);
+    expect(await readCaptured(t.mailDir)).toHaveLength(1);
+    expect((await signIn('h@example.com', await t.codeFor('h@example.com'))).status).toBe(200);
+  });
+});
+
+describe("the sign-in library's own profile endpoint", () => {
+  const signedIn = async (email: string) => {
+    await send(email);
+    return cookieOf(await signIn(email, await t.codeFor(email)));
+  };
+
+  it('is switched off, so a name can only change through the 1–50 character rule', async () => {
+    const cookie = await signedIn('k@example.com');
+    const res = await t.request('/update-user', { name: 'x'.repeat(5000), image: 'https://tracker.example/pixel.gif' }, { cookie });
+    expect(res.status).toBe(404);
+    const [row] = await t.db.select().from(user);
+    expect(row.name).toBe('');
+    expect(row.image).toBeNull();
+  });
+
+  it("still lets Kaboom's own server code change a name", async () => {
+    const cookie = await signedIn('m@example.com');
+    await t.auth.api.updateUser({ body: { name: 'Mei' }, headers: new Headers({ cookie }) });
+    const [row] = await t.db.select().from(user);
+    expect(row.name).toBe('Mei');
+  });
+});

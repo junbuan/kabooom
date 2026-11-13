@@ -45,6 +45,10 @@ export function createAuth(deps: { db: Db; mailer: Mailer; config: AuthConfig })
       },
     },
     advanced: { ipAddress: { ipAddressHeaders: ['x-vercel-forwarded-for', 'x-forwarded-for'] } },
+    // The library's own "update my profile" endpoint takes any name and picture URL unchecked. Kaboom
+    // changes names only through its account action, which applies the 1–50 character rule. Server code
+    // calling auth.api.updateUser is not affected: this only closes the public /api/auth/update-user.
+    disabledPaths: ['/update-user'],
     socialProviders: config.google ? { google: config.google } : {},
     plugins: [
       emailOTP({
@@ -53,13 +57,15 @@ export function createAuth(deps: { db: Db; mailer: Mailer; config: AuthConfig })
         allowedAttempts: 3,
         async sendVerificationOTP({ email, otp, type }) {
           if (type !== 'sign-in') return;
+          const outcome = sendOutcome.getStore();
           try {
-            await sendSignInCode({ db, mailer }, { email, code: otp });
+            await sendSignInCode({ db, mailer }, { email, code: otp, reservationId: outcome?.reservationId });
           } catch (error) {
             // The library logs this and still answers "success"; handle.ts turns it into a real error.
-            const outcome = sendOutcome.getStore();
             if (outcome) outcome.failed = true;
             throw error;
+          } finally {
+            if (outcome) outcome.settled = true;
           }
         },
       }),
