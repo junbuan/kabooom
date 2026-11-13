@@ -1,0 +1,432 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { count, eq } from 'drizzle-orm';
+import { createTestDb, type TestDb } from './helpers/db';
+import { addUser, billFor, eventWithMembers } from './helpers/people';
+import { billPeople, billPhotos, bills, participants } from '../../src/lib/db/schema';
+import { RuleError } from '../../src/lib/errors';
+import { newId } from '../../src/lib/ids';
+import {
+  addGuest, approveMeal, clearMeal, deleteBill, enterMeal, enterMealFor, markNotOnBill, putBack, sendBack, updateBill,
+} from '../../src/lib/bills/write';
+import { getBillForUser, getBillPhoto, type BillView } from '../../src/lib/bills/read';
+import type { SessionUser } from '../../src/lib/session';
+
+let t: TestDb;
+let aina: SessionUser, fariq: SessionUser, junHao: SessionUser, mei: SessionUser, sam: SessionUser;
+
+beforeAll(async () => {
+  t = await createTestDb();
+  aina = await addUser(t.db, 'Aina');
+  fariq = await addUser(t.db, 'Fariq');
+  junHao = await addUser(t.db, 'Jun Hao');
+  mei = await addUser(t.db, 'Mei');
+  sam = await addUser(t.db, 'Sam');
+});
+afterAll(async () => { await t.drop(); });
+
+/** A fresh event: Aina organises it; Fariq, Jun Hao and Mei have joined, in that order. Sam is not in it. */
+const freshEvent = () => eventWithMembers(t.db, aina, [fariq, junHao, mei]);
+
+/** The refusal a rule throws, so a test can check its kind and message. */
+async function refusal(work: Promise<unknown>): Promise<RuleError> {
+  try {
+    await work;
+  } catch (error) {
+    if (error instanceof RuleError) return error;
+    throw error;
+  }
+  throw new Error('Expected the rule to refuse');
+}
+
+const view = (actor: SessionUser, billId: string) => getBillForUser(t.db, actor, billId);
+function person(v: BillView, name: string) {
+  const found = v.people.find(p => p.name === name);
+  if (!found) throw new Error(`${name} is not on the bill`);
+  return found;
+}
+const member = (participantId: string) => `member:${participantId}`;
+const rows = async (table: typeof bills | typeof billPhotos | typeof billPeople, where: ReturnType<typeof eq>) =>
+  (await t.db.select({ n: count() }).from(table).where(where))[0].n;
+
+/** A few bytes that start like a JPEG. */
+const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new Array<number>(200).fill(7)]);
+
+describe('adding a bill', () => {
+  it('a member adds a bill they paid', async () => {
+    const { eventId, pid } = await freshEvent();
+    const billId = await billFor(t.db, fariq, eventId);
+    const [bill] = await t.db.select().from(bills).where(eq(bills.id, billId));
+    expect(bill).toMatchObject({
+      eventId, payerParticipantId: pid(fariq), createdByParticipantId: pid(fariq),
+      description: 'Haidilao SS15', totalSen: 27550, splitMode: 'by_meal', status: 'open', closedAt: null,
+    });
+  });
+
+  it('the organiser can name the payer; others cannot', async () => {
+    const { eventId, pid } = await freshEvent();
+    const billId = await billFor(t.db, aina, eventId, { payerParticipantId: pid(fariq) });
+    expect((await view(aina, billId)).payer).toEqual({ participantId: pid(fariq), name: 'Fariq', isYou: false, payDetails: '' });
+    expect((await refusal(billFor(t.db, fariq, eventId, { payerParticipantId: pid(mei) }))).kind).toBe('forbidden');
+    // Naming yourself is what happens anyway.
+    const own = await billFor(t.db, mei, eventId, { payerParticipantId: pid(mei) });
+    expect((await view(mei, own)).payer.isYou).toBe(true);
+    // The organiser can only name someone who has joined the event.
+    expect((await refusal(billFor(t.db, aina, eventId, { payerParticipantId: 'nobody' }))).kind).toBe('not_found');
+  });
+
+  it('outsiders and invited-but-not-joined people get not_found', async () => {
+    const { eventId } = await freshEvent();
+    const invitee = await addUser(t.db, 'Nadia');
+    await t.db.insert(participants).values({ id: newId(), eventId, email: invitee.email, userId: invitee.id, role: 'guest' });
+    const billId = await billFor(t.db, aina, eventId);
+    for (const outsider of [sam, invitee]) {
+      expect((await refusal(billFor(t.db, outsider, eventId))).kind).toBe('not_found');
+      expect((await refusal(getBillForUser(t.db, outsider, billId))).kind).toBe('not_found');
+      expect((await refusal(getBillPhoto(t.db, outsider, billId))).kind).toBe('not_found');
+      expect((await refusal(enterMeal(t.db, outsider, billId, '10'))).kind).toBe('not_found');
+    }
+    expect((await refusal(getBillForUser(t.db, aina, 'no-such-bill'))).kind).toBe('not_found');
+    expect((await refusal(enterMeal(t.db, aina, 'no-such-bill', '10'))).kind).toBe('not_found');
+  });
+
+  it.each([
+    [{ description: '   ' }, 'Say what the bill was for.'],
+    [{ description: 'x'.repeat(81) }, 'Keep it to 80 characters or fewer.'],
+    [{ total: 'lots' }, 'Enter the total, like 275.50.'],
+    [{ total: '0.00' }, 'Enter the total, like 275.50.'],
+    [{ total: '12,50' }, 'Enter the total, like 275.50.'],
+    [{ total: '100000' }, "That's more than RM 99,999.99."],
+  ])("checks the bill's details: %j", async (input, message) => {
+    const { eventId } = await freshEvent();
+    expect(await refusal(billFor(t.db, fariq, eventId, input))).toMatchObject({ kind: 'validation', message });
+    expect(await rows(bills, eq(bills.eventId, eventId))).toBe(0);
+  });
+
+  it('keeps a real photo and refuses a file that only pretends to be one', async () => {
+    const { eventId } = await freshEvent();
+    const billId = await billFor(t.db, fariq, eventId, { photo: jpeg });
+    const [stored] = await t.db.select().from(billPhotos).where(eq(billPhotos.billId, billId));
+    expect(stored).toMatchObject({ contentType: 'image/jpeg', sizeBytes: jpeg.length });
+    expect(Buffer.from(jpeg).equals(stored.data)).toBe(true);
+    expect((await view(mei, billId)).hasPhoto).toBe(true);
+    const served = await getBillPhoto(t.db, mei, billId);
+    expect(served?.contentType).toBe('image/jpeg');
+    expect(Buffer.from(jpeg).equals(served!.data)).toBe(true);
+
+    const html = new TextEncoder().encode('<!doctype html><script>alert(1)</script>');
+    const huge = new Uint8Array(1_572_865);
+    huge.set([0xff, 0xd8, 0xff]);
+    for (const fake of [html, huge]) {
+      expect(await refusal(billFor(t.db, fariq, eventId, { photo: fake }))).toMatchObject({
+        kind: 'validation', message: "That photo can't be used. Try another.", fields: { photo: "That photo can't be used. Try another." },
+      });
+    }
+    expect(await rows(bills, eq(bills.eventId, eventId))).toBe(1);
+  });
+
+  it('replaces or removes the photo while the bill is open', async () => {
+    const { eventId } = await freshEvent();
+    const billId = await billFor(t.db, fariq, eventId);
+    expect((await view(fariq, billId)).hasPhoto).toBe(false);
+    expect(await getBillPhoto(t.db, fariq, billId)).toBeNull();
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+    await updateBill(t.db, fariq, billId, { photo: png });
+    expect((await getBillPhoto(t.db, fariq, billId))?.contentType).toBe('image/png');
+    await updateBill(t.db, aina, billId, { photo: jpeg });
+    expect((await getBillPhoto(t.db, fariq, billId))?.contentType).toBe('image/jpeg');
+    await updateBill(t.db, fariq, billId, { removePhoto: true });
+    expect((await view(fariq, billId)).hasPhoto).toBe(false);
+  });
+
+  it('stops at 50 bills', async () => {
+    const { eventId } = await freshEvent();
+    for (let i = 0; i < 50; i++) await billFor(t.db, fariq, eventId);
+    expect(await refusal(billFor(t.db, mei, eventId))).toMatchObject({ kind: 'limit', message: 'An event can have 50 bills at most.' });
+  });
+});
+
+describe('meals', () => {
+  it("a member's meal waits; the payer's and the organiser's are approved at once", async () => {
+    const { eventId } = await freshEvent();
+    const billId = await billFor(t.db, fariq, eventId);
+    await enterMeal(t.db, mei, billId, '40');
+    await enterMeal(t.db, fariq, billId, 'RM 50.00');
+    await enterMeal(t.db, aina, billId, '60');
+    const v = await view(mei, billId);
+    expect(['Mei', 'Fariq', 'Aina'].map(name => [person(v, name).status, person(v, name).mealSen])).toEqual([
+      ['waiting', 4000], ['approved', 5000], ['approved', 6000],
+    ]);
+    expect(v.you).toMatchObject({ name: 'Mei', isYou: true, isPayer: false, status: 'waiting' });
+    expect(person(v, 'Jun Hao')).toMatchObject({ status: 'not_entered', mealSen: null, note: null, share: null });
+  });
+
+  it('changing an approved meal sends it back to waiting, and clearing it empties it', async () => {
+    const { eventId, pid } = await freshEvent();
+    const billId = await billFor(t.db, fariq, eventId);
+    await enterMeal(t.db, mei, billId, '40');
+    await approveMeal(t.db, fariq, billId, member(pid(mei)), 4000);
+    expect(person(await view(mei, billId), 'Mei').status).toBe('approved');
+    // Saving the same amount again changes nothing, so it keeps its approval.
+    await enterMeal(t.db, mei, billId, '40.00');
+    expect(person(await view(mei, billId), 'Mei').status).toBe('approved');
+    await enterMeal(t.db, mei, billId, '45');
+    expect(person(await view(mei, billId), 'Mei')).toMatchObject({ status: 'waiting', mealSen: 4500 });
+    await clearMeal(t.db, mei, billId);
+    expect(person(await view(mei, billId), 'Mei')).toMatchObject({ status: 'not_entered', mealSen: null });
+    await clearMeal(t.db, mei, billId);
+  });
+
+  it('refuses a meal larger than the bill, and meals on an equal split', async () => {
+    const { eventId, pid } = await freshEvent();
+    const billId = await billFor(t.db, fariq, eventId);
+    expect(await refusal(enterMeal(t.db, mei, billId, '275.51'))).toMatchObject({ kind: 'validation', message: "That's more than the whole bill." });
+    expect(await refusal(enterMeal(t.db, mei, billId, 'forty'))).toMatchObject({ kind: 'validation', message: 'Enter an amount, like 12.50.' });
+    expect(await refusal(enterMeal(t.db, mei, billId, '12,50'))).toMatchObject({ kind: 'validation', message: 'Enter an amount, like 12.50.' });
+    expect(await refusal(enterMealFor(t.db, fariq, billId, pid(mei), '300'))).toMatchObject({ kind: 'validation', message: "That's more than the whole bill." });
+    // The whole bill, and nothing at all, are both allowed.
+    await enterMeal(t.db, mei, billId, '275.50');
+    await enterMeal(t.db, junHao, billId, '0');
+    const equal = await billFor(t.db, fariq, eventId, { splitMode: 'equal' });
+    expect(await refusal(enterMeal(t.db, mei, equal, '10'))).toMatchObject({ kind: 'conflict', message: 'This bill is split equally.' });
+    expect(await refusal(clearMeal(t.db, mei, equal))).toMatchObject({ kind: 'conflict', message: 'This bill is split equally.' });
+  });
+
+  it('approving a meal that changed meanwhile is refused', async () => {
+    const { eventId, pid } = await freshEvent();
+    const billId = await billFor(t.db, aina, eventId);
+    await enterMeal(t.db, fariq, billId, '50');
+    await enterMeal(t.db, fariq, billId, '55');
+    const stale = 'Fariq changed this meal. Check it again.';
+    expect(await refusal(approveMeal(t.db, aina, billId, member(pid(fariq)), 5000))).toMatchObject({ kind: 'conflict', message: stale });
+    expect(await refusal(sendBack(t.db, aina, billId, member(pid(fariq)), 5000, ''))).toMatchObject({ kind: 'conflict', message: stale });
+    expect(person(await view(aina, billId), 'Fariq')).toMatchObject({ status: 'waiting', mealSen: 5500 });
+    await approveMeal(t.db, aina, billId, member(pid(fariq)), 5500);
+    expect(person(await view(aina, billId), 'Fariq').status).toBe('approved');
+    // Approving it twice is refused too: it isn't waiting any more.
+    expect(await refusal(approveMeal(t.db, aina, billId, member(pid(fariq)), 5500))).toMatchObject({ kind: 'conflict', message: stale });
+  });
+
+  it('only the payer or the organiser approves, sends back, enters for others and adds guests', async () => {
+    const { eventId, pid } = await freshEvent();
+    const billId = await billFor(t.db, fariq, eventId);
+    await enterMeal(t.db, junHao, billId, '50');
+    const key = member(pid(junHao));
+    const attempts: (() => Promise<unknown>)[] = [
+      () => approveMeal(t.db, mei, billId, key, 5000),
+      () => sendBack(t.db, mei, billId, key, 5000, 'no'),
+      () => enterMealFor(t.db, mei, billId, pid(junHao), '40'),
+      () => addGuest(t.db, mei, billId, 'Uncle Lim', '30'),
+      () => markNotOnBill(t.db, mei, billId, key),
+      () => putBack(t.db, mei, billId, key),
+      () => updateBill(t.db, mei, billId, { description: 'Mine now' }),
+      () => deleteBill(t.db, mei, billId),
+    ];
+    for (const attempt of attempts) expect((await refusal(attempt())).kind).toBe('forbidden');
+    expect(person(await view(mei, billId), 'Jun Hao').status).toBe('waiting');
+
+    // The organiser can step in on someone else's bill, and the payer enters for others.
+    await approveMeal(t.db, aina, billId, key, 5000);
+    await enterMealFor(t.db, fariq, billId, pid(mei), '40');
+    const v = await view(mei, billId);
+    expect([person(v, 'Jun Hao').status, person(v, 'Mei').status, person(v, 'Mei').mealSen]).toEqual(['approved', 'approved', 4000]);
+    expect(v.canManage).toBe(false);
+  });
+
+  it('sending back keeps a note', async () => {
+    const { eventId, pid } = await freshEvent();
+    const billId = await billFor(t.db, fariq, eventId);
+    await enterMeal(t.db, junHao, billId, '50');
+    await enterMeal(t.db, mei, billId, '40');
+    const key = member(pid(junHao));
+    expect(await refusal(sendBack(t.db, fariq, billId, key, 5000, 'x'.repeat(121)))).toMatchObject({
+      kind: 'validation', message: 'Keep the note to 120 characters or fewer.',
+    });
+    await sendBack(t.db, fariq, billId, key, 5000, '  you also had the drink ');
+    await sendBack(t.db, fariq, billId, member(pid(mei)), 4000, '   ');
+    let v = await view(junHao, billId);
+    expect(person(v, 'Jun Hao')).toMatchObject({ status: 'sent_back', note: 'you also had the drink', mealSen: 5000 });
+    expect(person(v, 'Mei')).toMatchObject({ status: 'sent_back', note: null });
+    // A sent-back meal no longer counts as waiting.
+    expect(v.waitingSen).toBe(0);
+    await enterMeal(t.db, junHao, billId, '58');
+    v = await view(junHao, billId);
+    expect(person(v, 'Jun Hao')).toMatchObject({ status: 'waiting', note: null, mealSen: 5800 });
+  });
+
+  it('people not on Kaboom are approved, and there are at most 10', async () => {
+    const { eventId } = await freshEvent();
+    const billId = await billFor(t.db, fariq, eventId);
+    expect(await refusal(addGuest(t.db, fariq, billId, '  ', '30'))).toMatchObject({ kind: 'validation', message: 'Enter their name.' });
+    expect(await refusal(addGuest(t.db, fariq, billId, 'x'.repeat(51), '30'))).toMatchObject({ kind: 'validation', message: 'Keep it to 50 characters or fewer.' });
+    expect(await refusal(addGuest(t.db, fariq, billId, 'Uncle Lim', '300'))).toMatchObject({ kind: 'validation', message: "That's more than the whole bill." });
+    await addGuest(t.db, fariq, billId, ' Uncle Lim ', '30');
+    expect(person(await view(mei, billId), 'Uncle Lim')).toMatchObject({ status: 'approved', mealSen: 3000, isGuest: true, isYou: false, isPayer: false });
+    for (let i = 2; i <= 10; i++) await addGuest(t.db, aina, billId, `Guest ${i}`, '1');
+    expect(await refusal(addGuest(t.db, fariq, billId, 'Guest 11', '1'))).toMatchObject({
+      kind: 'limit', message: 'A bill can have 10 people not on Kaboom at most.',
+    });
+  });
+
+  it('anyone can be marked not on the bill and put back, the payer included', async () => {
+    const { eventId, pid } = await freshEvent();
+    const billId = await billFor(t.db, fariq, eventId);
+    await enterMeal(t.db, mei, billId, '40');
+    await approveMeal(t.db, fariq, billId, member(pid(mei)), 4000);
+    await addGuest(t.db, fariq, billId, 'Uncle Lim', '30');
+    const guestKey = person(await view(fariq, billId), 'Uncle Lim').key;
+    const keys = [member(pid(fariq)), member(pid(mei)), guestKey];
+    for (const key of keys) await markNotOnBill(t.db, fariq, billId, key);
+    await markNotOnBill(t.db, fariq, billId, guestKey);
+    let v = await view(fariq, billId);
+    expect(['Fariq', 'Mei', 'Uncle Lim'].map(name => person(v, name).status)).toEqual(['not_on_bill', 'not_on_bill', 'not_on_bill']);
+    expect(person(v, 'Mei').mealSen).toBeNull();
+    // Someone marked off can't enter a meal until they're put back.
+    expect(await refusal(enterMeal(t.db, mei, billId, '40'))).toMatchObject({ kind: 'conflict', message: "You're marked as not on this bill." });
+    expect(await refusal(enterMealFor(t.db, aina, billId, pid(mei), '40'))).toMatchObject({
+      kind: 'conflict', message: 'Mei is marked as not on this bill. Put them back first.',
+    });
+
+    for (const key of keys) await putBack(t.db, aina, billId, key);
+    v = await view(fariq, billId);
+    expect(['Fariq', 'Mei', 'Uncle Lim'].map(name => person(v, name).status)).toEqual(['not_entered', 'not_entered', 'approved']);
+    expect(person(v, 'Uncle Lim').mealSen).toBe(3000);
+
+    for (const key of ['member:nobody', 'guest:nobody', 'nonsense', member(pid(mei)).replace('member', 'guest')]) {
+      expect((await refusal(markNotOnBill(t.db, fariq, billId, key))).kind).toBe('not_found');
+    }
+    const other = await freshEvent();
+    expect((await refusal(markNotOnBill(t.db, fariq, billId, member(other.pid(mei))))).kind).toBe('not_found');
+  });
+
+  it("the total can't drop below a meal", async () => {
+    const { eventId, pid } = await freshEvent();
+    const billId = await billFor(t.db, aina, eventId);
+    await enterMeal(t.db, fariq, billId, '50');
+    expect(await refusal(updateBill(t.db, aina, billId, { total: '49.99' }))).toMatchObject({
+      kind: 'validation', message: "Fariq's meal (RM 50.00) is more than that. Send it back first.",
+    });
+    await updateBill(t.db, aina, billId, { total: '50' });
+    expect((await view(aina, billId)).totalSen).toBe(5000);
+    await sendBack(t.db, aina, billId, member(pid(fariq)), 5000, '');
+    await updateBill(t.db, aina, billId, { total: '40' });
+    expect((await view(aina, billId)).totalSen).toBe(4000);
+  });
+
+  it('changing the payer or the split keeps every entry', async () => {
+    const { eventId, pid } = await freshEvent();
+    const billId = await billFor(t.db, aina, eventId);
+    await enterMeal(t.db, fariq, billId, '50');
+    await enterMeal(t.db, mei, billId, '40');
+    await approveMeal(t.db, aina, billId, member(pid(mei)), 4000);
+    await markNotOnBill(t.db, aina, billId, member(pid(junHao)));
+    await addGuest(t.db, aina, billId, 'Uncle Lim', '30');
+    const entries = (v: BillView) => v.people.map(p => [p.name, p.status, p.mealSen, p.isPayer]);
+    const before = entries(await view(aina, billId));
+
+    await updateBill(t.db, aina, billId, { payerParticipantId: pid(fariq) });
+    await updateBill(t.db, fariq, billId, { splitMode: 'equal', description: 'Haidilao, SS15' });
+    await updateBill(t.db, fariq, billId, { splitMode: 'by_meal' });
+    const after = await view(aina, billId);
+    expect(after).toMatchObject({ description: 'Haidilao, SS15', splitMode: 'by_meal', payer: { participantId: pid(fariq), name: 'Fariq' } });
+    expect(entries(after).map(([name, status, meal]) => [name, status, meal])).toEqual(before.map(([name, status, meal]) => [name, status, meal]));
+    expect(person(after, 'Fariq').isPayer).toBe(true);
+    // The new payer approves from now on.
+    await approveMeal(t.db, fariq, billId, member(pid(fariq)), 5000);
+    expect(person(await view(aina, billId), 'Fariq').status).toBe('approved');
+    expect((await refusal(updateBill(t.db, aina, billId, { payerParticipantId: 'nobody' }))).kind).toBe('not_found');
+  });
+
+  it('deleting an open bill removes it and its photo', async () => {
+    const { eventId } = await freshEvent();
+    const billId = await billFor(t.db, fariq, eventId, { photo: jpeg });
+    await enterMeal(t.db, mei, billId, '40');
+    expect(await deleteBill(t.db, fariq, billId)).toEqual({ eventId });
+    expect(await rows(bills, eq(bills.id, billId))).toBe(0);
+    expect(await rows(billPhotos, eq(billPhotos.billId, billId))).toBe(0);
+    expect(await rows(billPeople, eq(billPeople.billId, billId))).toBe(0);
+
+    const closed = await billFor(t.db, fariq, eventId);
+    await t.db.update(bills).set({ status: 'closed', closedAt: new Date() }).where(eq(bills.id, closed));
+    const shut = { kind: 'conflict', message: 'This bill is closed.' };
+    expect(await refusal(deleteBill(t.db, aina, closed))).toMatchObject(shut);
+    expect(await refusal(enterMeal(t.db, mei, closed, '10'))).toMatchObject(shut);
+    expect(await refusal(updateBill(t.db, fariq, closed, { description: 'Later' }))).toMatchObject(shut);
+    expect(await refusal(addGuest(t.db, fariq, closed, 'Uncle Lim', '30'))).toMatchObject(shut);
+  });
+});
+
+describe('the bill view', () => {
+  it('lists people in bill order with the pool from the design', async () => {
+    const { eventId, pid } = await freshEvent();
+    const billId = await billFor(t.db, aina, eventId);
+    // Entered out of order on purpose: the list follows the bill order, not who entered first.
+    await enterMeal(t.db, mei, billId, '40');
+    await enterMeal(t.db, junHao, billId, '50');
+    await addGuest(t.db, aina, billId, 'Uncle Lim', '30');
+    await enterMeal(t.db, fariq, billId, '50');
+    await enterMeal(t.db, aina, billId, '60');
+    expect((await view(aina, billId)).waitingSen).toBe(14000);
+    for (const [who, sen] of [[mei, 4000], [junHao, 5000], [fariq, 5000]] as const) {
+      await approveMeal(t.db, aina, billId, member(pid(who)), sen);
+    }
+    const v = await view(fariq, billId);
+    expect(v.people.map(p => [p.name, p.status, p.mealSen])).toEqual([
+      ['Aina', 'approved', 6000], ['Fariq', 'approved', 5000], ['Jun Hao', 'approved', 5000], ['Mei', 'approved', 4000], ['Uncle Lim', 'approved', 3000],
+    ]);
+    expect(v).toMatchObject({
+      eventId, eventTitle: 'Steamboat Night', description: 'Haidilao SS15', totalSen: 27550, splitMode: 'by_meal', status: 'open',
+      hasPhoto: false, approvedSen: 23000, waitingSen: 0, poolLeftSen: 4550, closeBlocker: null, peopleLeft: 0,
+      canManage: false, canReopen: false,
+    });
+    expect(v.you).toMatchObject({ name: 'Fariq', key: member(pid(fariq)), isYou: true, isPayer: false });
+    expect(person(v, 'Aina').isPayer).toBe(true);
+    expect(v.payer).toEqual({ participantId: pid(aina), name: 'Aina', isYou: false, payDetails: '' });
+    expect(v.members).toEqual([
+      { participantId: pid(aina), name: 'Aina' }, { participantId: pid(fariq), name: 'Fariq' },
+      { participantId: pid(junHao), name: 'Jun Hao' }, { participantId: pid(mei), name: 'Mei' },
+    ]);
+    expect((await view(aina, billId)).canManage).toBe(true);
+  });
+
+  it('the pool can run over the bill', async () => {
+    const { eventId } = await freshEvent();
+    const billId = await billFor(t.db, aina, eventId, { total: '100' });
+    await enterMeal(t.db, aina, billId, '60');
+    await addGuest(t.db, aina, billId, 'Uncle Lim', '45');
+    expect(await view(aina, billId)).toMatchObject({ approvedSen: 10500, poolLeftSen: -500 });
+  });
+
+  it('someone who joins later shows up on an open bill as not entered', async () => {
+    const { eventId } = await freshEvent();
+    const billId = await billFor(t.db, aina, eventId);
+    const late = await addUser(t.db, 'Wei Ling');
+    await t.db.insert(participants).values({
+      id: newId(), eventId, email: late.email, userId: late.id, role: 'guest', answer: 'going', invitedAt: new Date(Date.now() + 60_000),
+    });
+    const v = await view(late, billId);
+    expect(v.people.at(-1)).toMatchObject({ name: 'Wei Ling', status: 'not_entered', isYou: true });
+  });
+
+  it('the view says what blocks closing', async () => {
+    const { eventId, pid } = await freshEvent();
+    const billId = await billFor(t.db, aina, eventId);
+    await enterMeal(t.db, aina, billId, '60');
+    await enterMeal(t.db, fariq, billId, '50');
+    await approveMeal(t.db, aina, billId, member(pid(fariq)), 5000);
+    expect(await view(aina, billId)).toMatchObject({ closeBlocker: 'people_left', peopleLeft: 2 });
+    await markNotOnBill(t.db, aina, billId, member(pid(junHao)));
+    await enterMeal(t.db, mei, billId, '40');
+    expect(await view(aina, billId)).toMatchObject({ closeBlocker: 'people_left', peopleLeft: 1, waitingSen: 4000 });
+    await approveMeal(t.db, aina, billId, member(pid(mei)), 4000);
+    expect(await view(aina, billId)).toMatchObject({ closeBlocker: null, peopleLeft: 0 });
+
+    const zeros = await billFor(t.db, aina, eventId);
+    for (const who of [aina, fariq, junHao, mei]) await enterMealFor(t.db, aina, zeros, pid(who), '0');
+    expect(await view(aina, zeros)).toMatchObject({ closeBlocker: 'nothing_entered', peopleLeft: 0 });
+
+    const equal = await billFor(t.db, aina, eventId, { splitMode: 'equal' });
+    expect(await view(aina, equal)).toMatchObject({ closeBlocker: null, peopleLeft: 0 });
+    for (const who of [aina, fariq, junHao, mei]) await markNotOnBill(t.db, aina, equal, member(pid(who)));
+    expect((await view(aina, equal)).closeBlocker).toBe('nobody_on_bill');
+  });
+});

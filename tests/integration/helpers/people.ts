@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import type { Db } from '../../../src/lib/db/client';
 import { participants, user } from '../../../src/lib/db/schema';
 import { createEvent } from '../../../src/lib/events';
+import { addBill, type BillInput } from '../../../src/lib/bills/write';
 import { newId } from '../../../src/lib/ids';
 import type { SessionUser } from '../../../src/lib/session';
 
@@ -43,4 +44,10 @@ export async function eventWithMembers(db: Db, organiser: SessionUser, members: 
 export async function participantOf(db: Db, eventId: string, person: SessionUser) {
   const [row] = await db.select().from(participants).where(and(eq(participants.eventId, eventId), eq(participants.userId, person.id)));
   return row;
+}
+
+/** A bill on `eventId` paid by `payer`: "Haidilao SS15", RM 275.50, split by what each person ate. Returns its id. */
+export async function billFor(db: Db, payer: SessionUser, eventId: string, overrides: Partial<BillInput> = {}): Promise<string> {
+  const { id } = await addBill(db, payer, eventId, { description: 'Haidilao SS15', total: '275.50', splitMode: 'by_meal', ...overrides });
+  return id;
 }

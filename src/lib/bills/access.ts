@@ -1,0 +1,68 @@
+import { and, eq } from 'drizzle-orm';
+import type { Db } from '../db/client';
+import { bills, participants, user } from '../db/schema';
+import { notFound } from '../errors';
+import { requireMember } from '../events';
+import type { SessionUser } from '../session';
+
+/** A bill as a rule sees it once the bill is locked. */
+export interface BillContext {
+  billId: string;
+  eventId: string;
+  status: 'open' | 'closed';
+  splitMode: 'by_meal' | 'equal';
+  totalSen: number;
+  payerParticipantId: string;
+  actorParticipantId: string;
+  actorIsOrganiser: boolean;
+  /** The payer or the organiser: they approve meals and run the bill. */
+  canManage: boolean;
+}
+
+/**
+ * Runs `work` in one transaction that first locks the bill's row and then re-reads it, so closing,
+ * reopening, paying and entering meals never interleave (spec §11). Anyone who hasn't joined the bill's
+ * event gets not_found, as for a bill that doesn't exist.
+ */
+export async function withBillLock<T>(db: Db, actor: SessionUser, billId: string, work: (tx: Db, bill: BillContext) => Promise<T>): Promise<T> {
+  return db.transaction(async tx => {
+    const [bill] = await tx.select().from(bills).where(eq(bills.id, billId)).for('update');
+    if (!bill) throw notFound();
+    const me = await requireMember(tx, actor, bill.eventId);
+    return work(tx, {
+      billId: bill.id,
+      eventId: bill.eventId,
+      status: bill.status as BillContext['status'],
+      splitMode: bill.splitMode as BillContext['splitMode'],
+      totalSen: bill.totalSen,
+      payerParticipantId: bill.payerParticipantId,
+      actorParticipantId: me.participantId,
+      actorIsOrganiser: me.isOrganiser,
+      canManage: me.isOrganiser || me.participantId === bill.payerParticipantId,
+    });
+  });
+}
+
+/**
+ * People on a bill are named by keys: `member:<participant id>` for someone in the event, and
+ * `guest:<bill_people id>` for someone not on Kaboom.
+ */
+export const memberKey = (participantId: string) => `member:${participantId}`;
+export const guestKey = (billPersonId: string) => `guest:${billPersonId}`;
+
+export function parsePersonKey(key: string): { kind: 'member' | 'guest'; id: string } {
+  const colon = key.indexOf(':');
+  const kind = key.slice(0, colon);
+  const id = key.slice(colon + 1);
+  if (colon < 0 || id === '' || (kind !== 'member' && kind !== 'guest')) throw notFound();
+  return { kind, id };
+}
+
+/** The name of someone who has joined `eventId`. Anyone else (not invited, invited only, another event) is not_found. */
+export async function joinedMemberName(db: Db, eventId: string, participantId: string): Promise<string> {
+  const [row] = await db.select({ name: user.name }).from(participants)
+    .innerJoin(user, eq(user.id, participants.userId))
+    .where(and(eq(participants.id, participantId), eq(participants.eventId, eventId), eq(participants.answer, 'going')));
+  if (!row) throw notFound();
+  return row.name;
+}

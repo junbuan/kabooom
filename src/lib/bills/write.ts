@@ -1,0 +1,365 @@
+import { and, asc, count, desc, eq, gt, inArray, isNotNull } from 'drizzle-orm';
+import type { Db } from '../db/client';
+import { billPeople, billPhotos, bills, events } from '../db/schema';
+import { conflict, forbidden, limitExceeded, notFound, validation } from '../errors';
+import { requireMember } from '../events';
+import { newId } from '../ids';
+import { formatAmount, MAX_TOTAL_SEN, parseAmount } from '../money';
+import { MAX_PHOTO_BYTES, sniffImageType, type PhotoType } from '../receipts/photo';
+import type { SessionUser } from '../session';
+import { joinedMemberName, parsePersonKey, withBillLock, type BillContext } from './access';
+
+/**
+ * Bills while they're open: adding and editing them, entering meals, approving, sending back, and who is
+ * on the bill (spec §6.1–6.5, §6.8, §11). Closing and settling up are in settle.ts.
+ */
+
+export const MAX_BILLS = 50;
+export const MAX_GUESTS = 10;
+const DESCRIPTION_MAX = 80;
+const GUEST_NAME_MAX = 50;
+const NOTE_MAX = 120;
+const SPLIT_MODES = ['by_meal', 'equal'] as const;
+
+export interface BillInput {
+  description: string;
+  /** As typed, like "275.50" or "RM 1,234.50". */
+  total: string;
+  splitMode: 'by_meal' | 'equal';
+  /** Who paid. The person adding the bill unless the organiser names another member. */
+  payerParticipantId?: string;
+  photo?: Uint8Array | null;
+}
+
+type Fields = Record<string, string>;
+type BillPersonRow = typeof billPeople.$inferSelect;
+
+const PHOTO_REFUSED = "That photo can't be used. Try another.";
+const NOT_ON_BILL = "You're marked as not on this bill.";
+
+function checkDescription(text: string, fields: Fields): string {
+  const description = text.trim();
+  if (description === '') fields.description = 'Say what the bill was for.';
+  else if (description.length > DESCRIPTION_MAX) fields.description = 'Keep it to 80 characters or fewer.';
+  return description;
+}
+
+function checkTotal(text: string, fields: Fields): number {
+  const sen = parseAmount(text);
+  if (sen === null || sen < 1) fields.total = 'Enter the total, like 275.50.';
+  else if (sen > MAX_TOTAL_SEN) fields.total = "That's more than RM 99,999.99.";
+  return sen ?? 0;
+}
+
+function checkSplitMode(mode: string, fields: Fields): void {
+  if (!(SPLIT_MODES as readonly string[]).includes(mode)) fields.splitMode = 'Choose how to split the bill.';
+}
+
+/** A photo is kept only when its bytes really are an image, and it is stored as the type they show. */
+function checkPhoto(bytes: Uint8Array, fields: Fields): { contentType: PhotoType; data: Buffer; sizeBytes: number } | null {
+  const contentType = sniffImageType(bytes);
+  if (!contentType || bytes.length > MAX_PHOTO_BYTES) {
+    fields.photo = PHOTO_REFUSED;
+    return null;
+  }
+  return { contentType, data: Buffer.from(bytes), sizeBytes: bytes.length };
+}
+
+function checkMeal(text: string, totalSen: number, fields: Fields): number {
+  const sen = parseAmount(text);
+  if (sen === null) fields.meal = 'Enter an amount, like 12.50.';
+  else if (sen > totalSen) fields.meal = "That's more than the whole bill.";
+  return sen ?? 0;
+}
+
+function settled(fields: Fields): void {
+  if (Object.keys(fields).length > 0) throw validation(fields);
+}
+
+function mustManage(bill: BillContext): void {
+  if (!bill.canManage) throw forbidden();
+}
+
+function mustBeOpen(bill: BillContext): void {
+  if (bill.status !== 'open') throw conflict('This bill is closed.');
+}
+
+function mustSplitByMeal(bill: BillContext): void {
+  if (bill.splitMode !== 'by_meal') throw conflict('This bill is split equally.');
+}
+
+async function savePhoto(tx: Db, billId: string, photo: { contentType: PhotoType; data: Buffer; sizeBytes: number }): Promise<void> {
+  await tx.insert(billPhotos).values({ billId, ...photo })
+    .onConflictDoUpdate({ target: billPhotos.billId, set: { ...photo, createdAt: new Date() } });
+}
+
+/** Adds a bill to an event. Any member may; the payer is the person adding it unless the organiser names someone. */
+export async function addBill(db: Db, actor: SessionUser, eventId: string, input: BillInput): Promise<{ id: string }> {
+  return db.transaction(async tx => {
+    const me = await requireMember(tx, actor, eventId);
+    const fields: Fields = {};
+    const description = checkDescription(input.description, fields);
+    const totalSen = checkTotal(input.total, fields);
+    checkSplitMode(input.splitMode, fields);
+    const photo = input.photo?.length ? checkPhoto(input.photo, fields) : null;
+    settled(fields);
+
+    let payer = me.participantId;
+    if (input.payerParticipantId && input.payerParticipantId !== me.participantId) {
+      if (!me.isOrganiser) throw forbidden();
+      await joinedMemberName(tx, eventId, input.payerParticipantId);
+      payer = input.payerParticipantId;
+    }
+
+    // Counted while holding the event's row, so two bills added at the same moment can't both slip past the limit.
+    await tx.select({ id: events.id }).from(events).where(eq(events.id, eventId)).for('update');
+    const [{ n }] = await tx.select({ n: count() }).from(bills).where(eq(bills.eventId, eventId));
+    if (n >= MAX_BILLS) throw limitExceeded('An event can have 50 bills at most.');
+
+    const id = newId();
+    await tx.insert(bills).values({
+      id, eventId, payerParticipantId: payer, createdByParticipantId: me.participantId, description, totalSen, splitMode: input.splitMode,
+    });
+    if (photo) await savePhoto(tx, id, photo);
+    return { id };
+  });
+}
+
+/** The row of a member on this bill, if they have one yet. A member with no row is "Not entered". */
+async function memberRow(tx: Db, bill: BillContext, participantId: string): Promise<BillPersonRow | undefined> {
+  const [row] = await tx.select().from(billPeople).where(and(eq(billPeople.billId, bill.billId), eq(billPeople.participantId, participantId)));
+  return row;
+}
+
+type Person =
+  | { kind: 'member'; participantId: string; name: string; row: BillPersonRow | undefined }
+  | { kind: 'guest'; name: string; row: BillPersonRow };
+
+/** Who a person key names on this bill. Anyone not on it (or in another event) is not_found. */
+async function personOf(tx: Db, bill: BillContext, key: string): Promise<Person> {
+  const { kind, id } = parsePersonKey(key);
+  if (kind === 'member') {
+    const name = await joinedMemberName(tx, bill.eventId, id);
+    return { kind, participantId: id, name, row: await memberRow(tx, bill, id) };
+  }
+  const [row] = await tx.select().from(billPeople)
+    .where(and(eq(billPeople.id, id), eq(billPeople.billId, bill.billId), isNotNull(billPeople.guestName)));
+  if (!row) throw notFound();
+  return { kind, name: row.guestName!, row };
+}
+
+type MemberEntry = Pick<BillPersonRow, 'mealSen' | 'status' | 'note' | 'enteredByParticipantId' | 'decidedByParticipantId'>;
+
+/** Writes a member's entry, creating their row on the first one. The bill is locked, so nobody else is writing it. */
+async function saveMemberEntry(tx: Db, bill: BillContext, participantId: string, row: BillPersonRow | undefined, entry: MemberEntry): Promise<void> {
+  if (row) await tx.update(billPeople).set({ ...entry, updatedAt: new Date() }).where(eq(billPeople.id, row.id));
+  else await tx.insert(billPeople).values({ id: newId(), billId: bill.billId, participantId, ...entry });
+}
+
+/** Changes an open bill's details. Entries and approvals stay; the total can't drop below any meal (spec §6.8). */
+export async function updateBill(
+  db: Db,
+  actor: SessionUser,
+  billId: string,
+  changes: Partial<BillInput> & { removePhoto?: boolean },
+): Promise<void> {
+  await withBillLock(db, actor, billId, async (tx, bill) => {
+    mustManage(bill);
+    mustBeOpen(bill);
+    const fields: Fields = {};
+    const description = changes.description === undefined ? undefined : checkDescription(changes.description, fields);
+    const totalSen = changes.total === undefined ? undefined : checkTotal(changes.total, fields);
+    if (changes.splitMode !== undefined) checkSplitMode(changes.splitMode, fields);
+    const photo = changes.photo?.length ? checkPhoto(changes.photo, fields) : null;
+    settled(fields);
+
+    if (changes.payerParticipantId !== undefined && changes.payerParticipantId !== bill.payerParticipantId) {
+      await joinedMemberName(tx, bill.eventId, changes.payerParticipantId);
+    }
+    if (totalSen !== undefined && totalSen !== bill.totalSen) {
+      // Waiting and approved meals count; a sent-back one doesn't, which is why sending it back is the way out.
+      const [largest] = await tx.select().from(billPeople)
+        .where(and(eq(billPeople.billId, bill.billId), inArray(billPeople.status, ['waiting', 'approved']), gt(billPeople.mealSen, totalSen)))
+        .orderBy(desc(billPeople.mealSen), asc(billPeople.createdAt), asc(billPeople.id))
+        .limit(1);
+      if (largest) {
+        const name = largest.guestName ?? await joinedMemberName(tx, bill.eventId, largest.participantId!);
+        throw validation({ total: `${name}'s meal (${formatAmount(largest.mealSen!)}) is more than that. Send it back first.` });
+      }
+    }
+
+    await tx.update(bills).set({
+      ...(description === undefined ? {} : { description }),
+      ...(totalSen === undefined ? {} : { totalSen }),
+      ...(changes.splitMode === undefined ? {} : { splitMode: changes.splitMode }),
+      ...(changes.payerParticipantId === undefined ? {} : { payerParticipantId: changes.payerParticipantId }),
+      updatedAt: new Date(),
+    }).where(eq(bills.id, bill.billId));
+    if (photo) await savePhoto(tx, bill.billId, photo);
+    else if (changes.removePhoto) await tx.delete(billPhotos).where(eq(billPhotos.billId, bill.billId));
+  });
+}
+
+/** Deletes an open bill with its entries and photo. */
+export async function deleteBill(db: Db, actor: SessionUser, billId: string): Promise<{ eventId: string }> {
+  return withBillLock(db, actor, billId, async (tx, bill) => {
+    mustManage(bill);
+    mustBeOpen(bill);
+    await tx.delete(bills).where(eq(bills.id, bill.billId));
+    return { eventId: bill.eventId };
+  });
+}
+
+/**
+ * Enters or changes the actor's own meal. It waits for approval, unless the actor may approve on this bill
+ * (the payer or the organiser), when it is approved at once. Saving the same amount again changes nothing.
+ */
+export async function enterMeal(db: Db, actor: SessionUser, billId: string, meal: string): Promise<void> {
+  await withBillLock(db, actor, billId, async (tx, bill) => {
+    mustBeOpen(bill);
+    mustSplitByMeal(bill);
+    const fields: Fields = {};
+    const mealSen = checkMeal(meal, bill.totalSen, fields);
+    settled(fields);
+    const row = await memberRow(tx, bill, bill.actorParticipantId);
+    if (row?.status === 'not_on_bill') throw conflict(NOT_ON_BILL);
+    if (row && row.mealSen === mealSen && (row.status === 'waiting' || row.status === 'approved')) return;
+    const me = bill.actorParticipantId;
+    await saveMemberEntry(tx, bill, me, row, {
+      mealSen,
+      status: bill.canManage ? 'approved' : 'waiting',
+      note: null,
+      enteredByParticipantId: me,
+      decidedByParticipantId: bill.canManage ? me : null,
+    });
+  });
+}
+
+/** Takes back the actor's own meal: they're "Not entered" again. */
+export async function clearMeal(db: Db, actor: SessionUser, billId: string): Promise<void> {
+  await withBillLock(db, actor, billId, async (tx, bill) => {
+    mustBeOpen(bill);
+    mustSplitByMeal(bill);
+    const row = await memberRow(tx, bill, bill.actorParticipantId);
+    if (!row) return;
+    if (row.status === 'not_on_bill') throw conflict(NOT_ON_BILL);
+    await tx.delete(billPeople).where(eq(billPeople.id, row.id));
+  });
+}
+
+/** The payer or the organiser enters a member's meal for them. It is approved at once. */
+export async function enterMealFor(db: Db, actor: SessionUser, billId: string, participantId: string, meal: string): Promise<void> {
+  await withBillLock(db, actor, billId, async (tx, bill) => {
+    mustManage(bill);
+    mustBeOpen(bill);
+    const name = await joinedMemberName(tx, bill.eventId, participantId);
+    const fields: Fields = {};
+    const mealSen = checkMeal(meal, bill.totalSen, fields);
+    settled(fields);
+    const row = await memberRow(tx, bill, participantId);
+    if (row?.status === 'not_on_bill') throw conflict(`${name} is marked as not on this bill. Put them back first.`);
+    const me = bill.actorParticipantId;
+    await saveMemberEntry(tx, bill, participantId, row, {
+      mealSen, status: 'approved', note: null, enteredByParticipantId: me, decidedByParticipantId: me,
+    });
+  });
+}
+
+/** The payer or the organiser adds someone who isn't on Kaboom, with their meal. It is approved at once. */
+export async function addGuest(db: Db, actor: SessionUser, billId: string, name: string, meal: string): Promise<void> {
+  await withBillLock(db, actor, billId, async (tx, bill) => {
+    mustManage(bill);
+    mustBeOpen(bill);
+    const fields: Fields = {};
+    const guestName = name.trim();
+    if (guestName === '') fields.name = 'Enter their name.';
+    else if (guestName.length > GUEST_NAME_MAX) fields.name = 'Keep it to 50 characters or fewer.';
+    const mealSen = checkMeal(meal, bill.totalSen, fields);
+    settled(fields);
+    const [{ n }] = await tx.select({ n: count() }).from(billPeople)
+      .where(and(eq(billPeople.billId, bill.billId), isNotNull(billPeople.guestName)));
+    if (n >= MAX_GUESTS) throw limitExceeded('A bill can have 10 people not on Kaboom at most.');
+    const me = bill.actorParticipantId;
+    await tx.insert(billPeople).values({
+      id: newId(), billId: bill.billId, guestName, mealSen, status: 'approved', enteredByParticipantId: me, decidedByParticipantId: me,
+    });
+  });
+}
+
+/**
+ * The entry a decision is about. It must still be waiting, at the amount the approver saw: anything else
+ * means it changed underneath them (spec §11).
+ */
+async function waitingEntry(tx: Db, bill: BillContext, key: string, expectedMealSen: number): Promise<BillPersonRow> {
+  const person = await personOf(tx, bill, key);
+  if (person.row?.status !== 'waiting' || person.row.mealSen !== expectedMealSen) {
+    throw conflict(`${person.name} changed this meal. Check it again.`);
+  }
+  return person.row;
+}
+
+/** Approves a waiting meal, as long as it is still the amount the approver saw. */
+export async function approveMeal(db: Db, actor: SessionUser, billId: string, personKey: string, expectedMealSen: number): Promise<void> {
+  await withBillLock(db, actor, billId, async (tx, bill) => {
+    mustManage(bill);
+    mustBeOpen(bill);
+    const row = await waitingEntry(tx, bill, personKey, expectedMealSen);
+    await tx.update(billPeople)
+      .set({ status: 'approved', note: null, decidedByParticipantId: bill.actorParticipantId, updatedAt: new Date() })
+      .where(eq(billPeople.id, row.id));
+  });
+}
+
+/** Returns a waiting meal to the person, with an optional note ("you also had the drink"). */
+export async function sendBack(
+  db: Db, actor: SessionUser, billId: string, personKey: string, expectedMealSen: number, note: string,
+): Promise<void> {
+  await withBillLock(db, actor, billId, async (tx, bill) => {
+    mustManage(bill);
+    mustBeOpen(bill);
+    const text = note.trim();
+    if (text.length > NOTE_MAX) throw validation({ note: 'Keep the note to 120 characters or fewer.' });
+    const row = await waitingEntry(tx, bill, personKey, expectedMealSen);
+    await tx.update(billPeople)
+      .set({ status: 'sent_back', note: text === '' ? null : text, decidedByParticipantId: bill.actorParticipantId, updatedAt: new Date() })
+      .where(eq(billPeople.id, row.id));
+  });
+}
+
+/**
+ * Marks someone as not on this bill: they pay nothing on it. A member's entry is dropped; a guest's meal is
+ * kept, since nobody else can enter it again when they're put back.
+ */
+export async function markNotOnBill(db: Db, actor: SessionUser, billId: string, personKey: string): Promise<void> {
+  await withBillLock(db, actor, billId, async (tx, bill) => {
+    mustManage(bill);
+    mustBeOpen(bill);
+    const person = await personOf(tx, bill, personKey);
+    if (person.row?.status === 'not_on_bill') return;
+    const me = bill.actorParticipantId;
+    if (person.kind === 'guest') {
+      await tx.update(billPeople).set({ status: 'not_on_bill', decidedByParticipantId: me, updatedAt: new Date() }).where(eq(billPeople.id, person.row.id));
+    } else {
+      await saveMemberEntry(tx, bill, person.participantId, person.row, {
+        mealSen: null, status: 'not_on_bill', note: null, enteredByParticipantId: null, decidedByParticipantId: me,
+      });
+    }
+  });
+}
+
+/** Puts someone back on the bill: a member as "Not entered", a guest approved with the meal they had. */
+export async function putBack(db: Db, actor: SessionUser, billId: string, personKey: string): Promise<void> {
+  await withBillLock(db, actor, billId, async (tx, bill) => {
+    mustManage(bill);
+    mustBeOpen(bill);
+    const person = await personOf(tx, bill, personKey);
+    if (person.row?.status !== 'not_on_bill') return;
+    if (person.kind === 'guest') {
+      await tx.update(billPeople)
+        .set({ status: 'approved', decidedByParticipantId: bill.actorParticipantId, updatedAt: new Date() })
+        .where(eq(billPeople.id, person.row.id));
+    } else {
+      await tx.delete(billPeople).where(eq(billPeople.id, person.row.id));
+    }
+  });
+}

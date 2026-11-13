@@ -1,9 +1,14 @@
 import pg from 'pg';
-import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { drizzle, type NodePgQueryResultHKT } from 'drizzle-orm/node-postgres';
+import type { PgDatabase } from 'drizzle-orm/pg-core';
 import * as schema from './schema';
 import { requireEnv } from '../env';
 
-export type Db = NodePgDatabase<typeof schema>;
+/**
+ * The database, or a transaction on it. Rules take either, so one rule can call another inside a
+ * transaction that holds a lock (src/lib/bills/access.ts).
+ */
+export type Db = PgDatabase<NodePgQueryResultHKT, typeof schema>;
 
 /** Opens a small connection pool on a database. Nothing connects until the first query. */
 export function createDb(url: string, opts: { max?: number } = {}): { db: Db; pool: pg.Pool } {
