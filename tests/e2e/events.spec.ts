@@ -1,0 +1,66 @@
+import { test, expect, type Browser } from '@playwright/test';
+import { signIn, uniqueEmail, inviteLinkFor, expectAccessible } from './helpers';
+
+async function organiserWithEvent(browser: Browser, title = 'Steamboat Night') {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await signIn(page, uniqueEmail('host'), 'Aina');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'New event' }).click();
+  await page.getByLabel('Title').fill(title);
+  await page.getByLabel('Date').fill('2027-01-30');
+  await page.getByLabel('Time').fill('19:00');
+  await page.getByLabel('Place').fill('Haidilao SS15');
+  await page.getByRole('button', { name: 'Create event' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+  return { context, page, url: page.url() };
+}
+
+test('an organiser creates an event and finds it under Upcoming', async ({ browser }) => {
+  const { page } = await organiserWithEvent(browser);
+  await expect(page.getByText('Sat, 30 Jan · 7:00 PM · Haidilao SS15')).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Events' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Upcoming' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Steamboat Night/ })).toBeVisible();
+});
+
+test('a friend joins through the emailed link', async ({ browser }) => {
+  const { page: host, url } = await organiserWithEvent(browser);
+  const friend = uniqueEmail('friend');
+  await host.getByLabel('Email addresses').fill(`${friend}, not-an-email`);
+  await host.getByRole('button', { name: 'Send invitations' }).click();
+  await expect(host.getByText('1 invited · 1 not a valid email')).toBeVisible();
+
+  const guest = await (await browser.newContext()).newPage();
+  await guest.goto(await inviteLinkFor(friend));
+  await expect(guest.getByText('Aina invited you to Steamboat Night')).toBeVisible();
+  await expectAccessible(guest);
+  await guest.getByRole('link', { name: 'Sign in to respond' }).click();
+  // The page swaps in after the click returns; signIn would otherwise open a fresh /signin without `next`.
+  await expect(guest).toHaveURL(/\/signin\?next=%2Finvite%2F/);
+  await signIn(guest, friend, 'Fariq');
+  await expect(guest).toHaveURL(url);
+  await expect(guest.getByText('Fariq')).toBeVisible();
+  await expect(guest.getByLabel('Email addresses')).toHaveCount(0);
+});
+
+test('someone with an account sees the invitation at home and joins with Join', async ({ browser }) => {
+  const friend = uniqueEmail('member');
+  const other = await (await browser.newContext()).newPage();
+  await signIn(other, friend, 'Mei');
+  const { page: host } = await organiserWithEvent(browser);
+  await host.getByLabel('Email addresses').fill(friend);
+  await host.getByRole('button', { name: 'Send invitations' }).click();
+  await other.goto('/');
+  await expect(other.getByRole('heading', { level: 2, name: 'Invitations' })).toBeVisible();
+  await other.getByRole('button', { name: 'Join' }).click();
+  await expect(other.getByRole('heading', { level: 2, name: /Members/ })).toBeVisible();
+});
+
+test('a broken link and an outsider both get a clear page', async ({ browser, page }) => {
+  const { url } = await organiserWithEvent(browser);
+  await page.goto('/invite/not-a-real-token');
+  await expect(page.getByRole('heading', { level: 1, name: "This invitation link doesn't work" })).toBeVisible();
+  await signIn(page, uniqueEmail('outsider'), 'Sam');
+  expect((await page.goto(url))?.status()).toBe(404);
+});

@@ -1,0 +1,35 @@
+---
+import PlainLayout from '../../layouts/PlainLayout.astro';
+import ErrorPanel from '../../components/ErrorPanel.astro';
+import Logo from '../../components/Logo.astro';
+import { getDb } from '../../lib/db/client';
+import { formatEventTime } from '../../lib/datetime';
+import { openInvite } from '../../lib/invites';
+
+// Where an invitation email leads. Signed out: what the invitation is for. Signed in: opening it joins (spec §5).
+const token = Astro.params.token ?? '';
+const result = await openInvite(getDb(), token, Astro.locals.user);
+if (result.kind === 'ok') return Astro.redirect(`/events/${result.eventId}`);
+
+const HEADINGS = {
+  invalid: "This invitation link doesn't work",
+  used: 'This invitation was already used',
+  cancelled: 'This event was cancelled',
+} as const;
+if (result.kind === 'invalid') Astro.response.status = 404;
+const signInHref = `/signin?next=${encodeURIComponent(`/invite/${token}`)}`;
+---
+{result.kind === 'summary' ? (
+  <PlainLayout title={result.title}>
+    <div class="narrow auth">
+      <Logo />
+      <h1>{`${result.hostName} invited you to ${result.title}`}</h1>
+      <p class="auth-lead">{`${formatEventTime(result.startsAt)} · ${result.place}`}</p>
+      <div><a class="btn" href={signInHref} data-lift>Sign in to respond</a></div>
+    </div>
+  </PlainLayout>
+) : (
+  <PlainLayout title="Invitation">
+    <ErrorPanel heading={HEADINGS[result.kind]} text="Ask the organiser to send you a new invitation." href="/" label="Back to Kaboom" />
+  </PlainLayout>
+)}

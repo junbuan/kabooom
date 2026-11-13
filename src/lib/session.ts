@@ -34,6 +34,8 @@ export function classifyPath(pathname: string): Access {
   if (pathname.startsWith('/_astro/') || PUBLIC_FILES.has(pathname)) return 'asset';
   if (pathname.startsWith('/api/auth/')) return 'auth-api';
   if (pathname === '/' || pathname === '/404' || pathname === '/500') return 'public';
+  // An invitation link shows a summary to someone signed out, so it can't send them to sign in first.
+  if (pathname.startsWith('/invite/')) return 'public';
   if (pathname === '/signin') return 'signin';
   if (pathname === '/welcome') return 'welcome';
   return 'private';

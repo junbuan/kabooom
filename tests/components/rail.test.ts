@@ -9,7 +9,8 @@ describe('Rail', () => {
     expect(html).toMatch(/<a[^>]+href="\/"[^>]+data-nav="events"[^>]+aria-label="Events"[^>]+aria-current="page"/);
     expect(html).toMatch(/<a[^>]+href="\/account"[^>]+data-nav="account"[^>]+aria-label="Account"/);
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
-    expect(html.match(/data-icon="/g)).toHaveLength(2);
+    expect(html).toMatch(/<a[^>]+href="\/events\/new"[^>]+data-nav="new"[^>]+aria-label="New event"/);
+    expect(html.match(/data-icon="/g)).toHaveLength(3);
     expect(html).toContain('--i: 0');
   });
   it('hides the indicator on a page outside the nav', async () => {

@@ -1,0 +1,130 @@
+---
+import { actions, isInputError } from 'astro:actions';
+import AppLayout from '../../../layouts/AppLayout.astro';
+import { getDb } from '../../../lib/db/client';
+import { formatEventTime } from '../../../lib/datetime';
+import { RuleError } from '../../../lib/errors';
+import { getEventForUser, type EventView } from '../../../lib/events';
+import { summariseInvites } from '../../../lib/invites';
+
+// The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
+const user = Astro.locals.user;
+if (!user) return Astro.redirect(`/signin?next=${encodeURIComponent(Astro.url.pathname)}`);
+const eventId = Astro.params.id ?? '';
+const here = `/events/${eventId}`;
+
+// Joining and retrying land on a fresh copy of the page, so reloading it never posts them again.
+const joinResult = Astro.getActionResult(actions.events.join);
+if (joinResult && !joinResult.error) return Astro.redirect(here);
+const retryResult = Astro.getActionResult(actions.events.retryInvite);
+if (retryResult && !retryResult.error) return Astro.redirect(here);
+const inviteResult = Astro.getActionResult(actions.events.invite);
+
+let event: EventView;
+try {
+  event = await getEventForUser(getDb(), user, eventId);
+} catch (error) {
+  // Someone outside the event gets the same 404 as for an event that doesn't exist.
+  if (error instanceof RuleError && error.kind === 'not_found') return new Response(null, { status: 404 });
+  throw error;
+}
+
+const when = `${formatEventTime(event.startsAt)} · ${event.place}`;
+const waiting = event.waitingCount > 0 ? `and ${event.waitingCount} more invited` : '';
+const STATUS = { sent: 'Sent', pending: 'Sending', failed: 'Not sent' } as const;
+const SAY_MESSAGE = new Set(['BAD_REQUEST', 'TOO_MANY_REQUESTS', 'CONFLICT']);
+
+let addresses = '';
+let inviteError: string | undefined;
+let inviteSummary: string | undefined;
+if (inviteResult?.error) {
+  // Nothing typed is lost: the box comes back holding what was sent.
+  const sent = (await Astro.request.clone().formData()).get('addresses');
+  if (typeof sent === 'string') addresses = sent;
+  inviteError = isInputError(inviteResult.error)
+    ? inviteResult.error.fields.addresses?.[0] ?? 'Something went wrong. Try again.'
+    : SAY_MESSAGE.has(inviteResult.error.code) ? inviteResult.error.message : 'Something went wrong. Try again.';
+} else if (inviteResult) {
+  inviteSummary = summariseInvites(inviteResult.data.map(outcome => outcome.result));
+  // Addresses that weren't valid come back in the box, ready to fix and send again.
+  addresses = inviteResult.data.filter(outcome => outcome.result === 'invalid').map(outcome => outcome.email).join('\n');
+}
+const retryError = retryResult?.error
+  ? (SAY_MESSAGE.has(retryResult.error.code) ? retryResult.error.message : 'Something went wrong. Try again.')
+  : undefined;
+---
+<AppLayout title={event.title}>
+  <div class="event-page">
+    <header class="event-head" data-morph-dest={`event-${event.id}`}>
+      <h1 class="page-title" data-morph-title>{event.title}</h1>
+      <p class="event-when">{when}</p>
+    </header>
+
+    {!event.you.joined ? (
+      <form method="POST" action={actions.events.join}>
+        <input type="hidden" name="eventId" value={event.id} />
+        <button class="btn" type="submit" data-lift>Join</button>
+      </form>
+    ) : (
+      <>
+        <section class="event-section" aria-labelledby="members-heading">
+          <h2 id="members-heading">Members ({event.members.length})</h2>
+          <ul class="member-list">
+            {event.members.map(member => (
+              <li>
+                <span>{member.name}</span>
+                {member.isOrganiser && <span class="tag">Organiser</span>}
+              </li>
+            ))}
+          </ul>
+          {waiting && <p class="event-note">{waiting}</p>}
+        </section>
+
+        {event.you.isOrganiser && (
+          <section class="event-section" aria-labelledby="invite-heading">
+            <h2 id="invite-heading">Invite by email</h2>
+            <form class="auth-form" method="POST" action={actions.events.invite}>
+              <input type="hidden" name="eventId" value={event.id} />
+              <div class="field">
+                <label for="field-addresses">Email addresses</label>
+                <textarea
+                  id="field-addresses"
+                  name="addresses"
+                  rows="3"
+                  maxlength="10000"
+                  required
+                  autocomplete="off"
+                  aria-invalid={inviteError ? 'true' : undefined}
+                  aria-describedby={inviteError ? 'addresses-hint addresses-error' : 'addresses-hint'}
+                >{addresses}</textarea>
+                <p class="field-hint" id="addresses-hint">Separate them with commas or new lines. Up to 20 at a time.</p>
+                <p class="field-error" id="addresses-error">{inviteError}</p>
+              </div>
+              {inviteSummary && <p class="notice" role="status">{inviteSummary}</p>}
+              <div><button class="btn" type="submit">Send invitations</button></div>
+            </form>
+            {retryError && <p class="auth-error" role="alert">{retryError}</p>}
+            {event.invites.length > 0 && <h3 class="sub-heading">Waiting to join</h3>}
+            {event.invites.length > 0 && (
+              <ul class="invite-list">
+                {event.invites.map(invite => (
+                  <li>
+                    <span class="invite-email">{invite.email}</span>
+                    <span class="invite-status" data-status={invite.sendStatus}>{STATUS[invite.sendStatus]}</span>
+                    {invite.canRetry && (
+                      <form method="POST" action={actions.events.retryInvite}>
+                        <input type="hidden" name="eventId" value={event.id} />
+                        <input type="hidden" name="participantId" value={invite.participantId} />
+                        <button class="link-btn" type="submit" aria-label={`Retry ${invite.email}`}>Retry</button>
+                      </form>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+      </>
+    )}
+  </div>
+</AppLayout>

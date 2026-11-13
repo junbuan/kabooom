@@ -19,7 +19,7 @@ describe('classifyPath', () => {
   it.each([
     ['/_astro/main.abc.css', 'asset'], ['/favicon.svg', 'asset'], ['/robots.txt', 'asset'], ['/favicon.ico', 'asset'],
     ['/api/auth/get-session', 'auth-api'], ['/', 'public'], ['/404', 'public'], ['/500', 'public'],
-    ['/signin', 'signin'], ['/welcome', 'welcome'], ['/account', 'private'], ['/events/abc', 'private'], ['/nope', 'private'],
+    ['/invite/abc', 'public'], ['/signin', 'signin'], ['/welcome', 'welcome'], ['/account', 'private'], ['/events/abc', 'private'], ['/nope', 'private'],
   ])('%s is %s', (path, access) => expect(classifyPath(path)).toBe(access));
 
   // A page address may contain a dot (an event id is free text in the route), so looking like a file

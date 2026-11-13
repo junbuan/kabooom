@@ -1,0 +1,39 @@
+---
+import { actions, isInputError } from 'astro:actions';
+import AppLayout from '../../layouts/AppLayout.astro';
+import Field from '../../components/Field.astro';
+
+const result = Astro.getActionResult(actions.events.create);
+if (result && !result.error) return Astro.redirect(`/events/${result.data.id}`);
+
+const FIELDS = ['title', 'date', 'time', 'place'] as const;
+type FieldName = (typeof FIELDS)[number];
+const values: Record<FieldName, string> = { title: '', date: '', time: '', place: '' };
+const errors: Partial<Record<FieldName, string>> = {};
+let formError: string | undefined;
+if (result?.error) {
+  // Nothing typed is lost: the form comes back holding what was sent.
+  const sent = await Astro.request.clone().formData();
+  for (const name of FIELDS) {
+    const value = sent.get(name);
+    if (typeof value === 'string') values[name] = value;
+  }
+  if (isInputError(result.error)) for (const name of FIELDS) errors[name] = result.error.fields[name]?.[0];
+  else formError = result.error.code === 'BAD_REQUEST' ? result.error.message : 'Something went wrong. Try again.';
+}
+---
+<AppLayout title="New event">
+  <div class="narrow">
+    <h1 class="page-title">New event</h1>
+    <form class="auth-form event-form" method="POST" action={actions.events.create}>
+      <Field label="Title" name="title" value={values.title} maxlength="80" required error={errors.title} />
+      <div class="field-pair">
+        <Field label="Date" name="date" type="date" value={values.date} required error={errors.date} />
+        <Field label="Time" name="time" type="time" value={values.time} required error={errors.time} />
+      </div>
+      <Field label="Place" name="place" value={values.place} maxlength="120" required error={errors.place} />
+      <p class="auth-error" role="alert">{formError}</p>
+      <div><button class="btn" type="submit">Create event</button></div>
+    </form>
+  </div>
+</AppLayout>

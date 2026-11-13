@@ -86,3 +86,28 @@ export async function ageSession(email: string): Promise<void> {
     [email],
   );
 }
+
+/** The path of the invitation link (`/invite/<token>`) in the newest invitation emailed to an address. */
+export async function inviteLinkFor(email: string): Promise<string> {
+  const deadline = Date.now() + 5000;
+  for (;;) {
+    const mail = (await readCaptured(MAIL_DIR)).filter(m => m.to === email.toLowerCase() && m.subject.includes(' invited you to ')).at(-1);
+    const path = mail?.text.match(/\/invite\/[A-Za-z0-9_-]+/)?.[0];
+    if (path) return path;
+    if (Date.now() > deadline) throw new Error(`No invitation arrived for ${email}`);
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+}
+
+/** Puts a person straight into an event as a joined member, without signing them in. */
+export async function seedMember(eventId: string, name: string): Promise<{ userId: string; email: string }> {
+  const userId = `seed${Date.now()}${serial++}`;
+  const email = uniqueEmail(name.toLowerCase().replace(/[^a-z0-9]+/g, '.'));
+  await sql(`insert into "user" (id, name, email, email_verified, created_at, updated_at) values ($1, $2, $3, true, now(), now())`, [userId, name, email]);
+  await sql(
+    `insert into participants (id, event_id, email, user_id, role, answer, send_status, invited_at, answered_at)
+     values ($1, $2, $3, $4, 'guest', 'going', 'sent', clock_timestamp(), clock_timestamp())`,
+    [`p${userId}`, eventId, email, userId],
+  );
+  return { userId, email };
+}

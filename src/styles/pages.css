@@ -148,3 +148,54 @@
   .tagline span { display: block; }
   .tagline .dot { display: none; }
 }
+
+/* Hints under a field, and a textarea that matches the inputs. */
+.field-hint { font-size: 0.875rem; color: var(--muted); }
+.field textarea {
+  width: 100%;
+  min-height: 96px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--tile);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.4;
+  resize: vertical;
+}
+.field textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* Date and time side by side, stacking on the narrowest phones. */
+.field-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 374px) { .field-pair { grid-template-columns: 1fr; } }
+.event-form { margin-top: 24px; }
+
+/* Your events. */
+.events-empty { display: grid; gap: 4px; justify-items: start; }
+.event-groups { display: grid; gap: 40px; margin-top: 28px; }
+.event-group { display: grid; gap: 14px; }
+.event-group h2, .event-section h2 { font-size: 1.5rem; line-height: 1.2; }
+.event-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; padding: 0; list-style: none; }
+.event-item { display: grid; gap: 10px; align-content: start; }
+.event-item form .btn { width: 100%; }
+.event-tile { display: grid; gap: 6px; padding: 24px; border-radius: 24px; }
+.event-tile h3 { font-size: 1.375rem; line-height: 1.2; }
+.event-tile p { margin-top: 0; }
+.event-people { font-size: 0.875rem; color: var(--muted); }
+@media (hover: hover) { .event-tile:hover { background: var(--tile-hover); } }
+.event-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.event-note { font-size: 0.9375rem; color: var(--muted); }
+
+/* An event's page. */
+.event-page { display: grid; gap: 36px; max-width: 640px; }
+.event-head { display: grid; gap: 8px; }
+.event-when { color: var(--body-text); }
+.event-section { display: grid; gap: 14px; }
+.member-list, .invite-list { display: grid; gap: 2px; padding: 0; list-style: none; }
+.member-list li { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.tag { padding: 2px 10px; border-radius: 99px; background: var(--panel); font-size: 0.8125rem; color: var(--ink); }
+.invite-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; }
+.sub-heading { margin-top: 8px; font-size: 1.125rem; line-height: 1.2; }
+.invite-email { overflow-wrap: anywhere; }
+.invite-status { font-size: 0.875rem; color: var(--muted); }
+.invite-status[data-status="failed"] { color: var(--danger); }

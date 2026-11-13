@@ -1,10 +1,16 @@
 ---
+import { actions } from 'astro:actions';
 import AppLayout from '../layouts/AppLayout.astro';
 import PlainLayout from '../layouts/PlainLayout.astro';
 import Logo from '../components/Logo.astro';
+import EventTile from '../components/EventTile.astro';
+import { getDb } from '../lib/db/client';
+import { listEventsForUser, type EventLists } from '../lib/events';
 
 // One address, two pages: the landing page for visitors, Your events for someone signed in.
 const user = Astro.locals.user;
+const lists: EventLists | null = user ? await listEventsForUser(getDb(), user) : null;
+const nothing = !lists || lists.invitations.length + lists.upcoming.length + lists.past.length === 0;
 
 // Only what works today. Unbuilt features are named once, as coming soon.
 const features = [
@@ -16,7 +22,49 @@ const features = [
 {user ? (
   <AppLayout title="Your events">
     <h1 class="page-title">Your events</h1>
-    <p class="empty">No events yet.</p>
+    {nothing || !lists ? (
+      <div class="events-empty">
+        <p class="empty">No events yet.</p>
+        <div><a class="btn" href="/events/new" data-lift>Create your first event</a></div>
+      </div>
+    ) : (
+      <div class="event-groups">
+        {lists.invitations.length > 0 && (
+          <section class="event-group" aria-labelledby="group-invitations">
+            <h2 id="group-invitations">Invitations</h2>
+            <ul class="event-list">
+              {lists.invitations.map(event => (
+                <li class="event-item">
+                  <EventTile event={event} />
+                  {/* Joining lands on the event page, so the form posts there. */}
+                  <form method="POST" action={`/events/${event.id}${actions.events.join.queryString}`}>
+                    <input type="hidden" name="eventId" value={event.id} />
+                    <button class="btn" type="submit" aria-label={`Join ${event.title}`}>Join</button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {lists.upcoming.length > 0 && (
+          <section class="event-group" aria-labelledby="group-upcoming">
+            <h2 id="group-upcoming">Upcoming</h2>
+            <ul class="event-list">
+              {lists.upcoming.map(event => <li class="event-item"><EventTile event={event} /></li>)}
+            </ul>
+          </section>
+        )}
+        {lists.past.length > 0 && (
+          <section class="event-group" aria-labelledby="group-past">
+            <h2 id="group-past">Past</h2>
+            <ul class="event-list">
+              {lists.past.map(event => <li class="event-item"><EventTile event={event} /></li>)}
+            </ul>
+            {lists.olderPastHidden && <p class="event-note">Only your 30 most recent past events are shown.</p>}
+          </section>
+        )}
+      </div>
+    )}
   </AppLayout>
 ) : (
   <PlainLayout>

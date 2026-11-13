@@ -37,6 +37,23 @@ export function splitAddresses(text: string): string[] {
   return [...seen];
 }
 
+const SUMMARY: readonly [InviteResult, (n: number) => string][] = [
+  ['invited', n => `${n} invited`],
+  ['already_invited', n => `${n} already invited`],
+  ['already_member', n => `${n} already in this event`],
+  ['invalid', n => (n === 1 ? '1 not a valid email' : `${n} not valid emails`)],
+  ['limit', n => `${n} over the limit`],
+];
+
+/** How a round of invitations went, in one line: only the outcomes that happened, in a fixed order. */
+export function summariseInvites(results: readonly InviteResult[]): string {
+  return SUMMARY
+    .map(([kind, say]) => ({ count: results.filter(r => r === kind).length, say }))
+    .filter(part => part.count > 0)
+    .map(part => part.say(part.count))
+    .join(' · ');
+}
+
 /** The organiser's own row in an event, and the event. Members who aren't the organiser get `forbidden`. */
 async function organiserOf(db: Db, actor: SessionUser, eventId: string) {
   const [row] = await db.select().from(participants).where(and(eq(participants.eventId, eventId), eq(participants.userId, actor.id)));

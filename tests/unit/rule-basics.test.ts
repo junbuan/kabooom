@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { RuleError, validation, notFound, conflict, limitExceeded } from '../../src/lib/errors';
 import { newId, newInviteToken, hashToken } from '../../src/lib/ids';
+import { summariseInvites } from '../../src/lib/invites';
 
 describe('rule errors', () => {
   it('carry a kind, and a validation error leads with its first message', () => {
@@ -23,4 +24,12 @@ describe('ids', () => {
     expect(hash).toMatch(/^[0-9a-f]{64}$/);
     expect(hashToken(token)).toBe(hash);
   });
+});
+
+describe('summarising invitation outcomes', () => {
+  it.each([
+    [['invited', 'invalid'], '1 invited · 1 not a valid email'],
+    [['invited', 'invited', 'already_invited', 'already_member', 'invalid', 'invalid', 'limit'], '2 invited · 1 already invited · 1 already in this event · 2 not valid emails · 1 over the limit'],
+    [[], ''],
+  ] as const)('%j reads %j', (results, text) => expect(summariseInvites([...results])).toBe(text));
 });

@@ -38,6 +38,15 @@ export const ICON_MOTION: Partial<Record<IconName, { duration: number; parts: Pa
       { select: 'path', origin: '12px 21px', keyframes: [{ transform: 'none' }, { transform: 'scaleY(1.06)', offset: 0.35 }, { transform: 'none' }] },
     ],
   },
+  // The plus gives a quarter turn and swells a little, then settles back.
+  plus: {
+    duration: 500,
+    parts: [{
+      select: 'path',
+      origin: '12px 12px',
+      keyframes: [{ transform: 'none' }, { transform: 'rotate(90deg) scale(1.1)', offset: 0.5 }, { transform: 'none' }],
+    }],
+  },
 };
 
 const playing = new WeakMap<Element, Animation[]>();
