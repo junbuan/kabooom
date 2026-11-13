@@ -1,0 +1,177 @@
+import { z } from 'zod';
+import { and, asc, eq, sql } from 'drizzle-orm';
+import type { Db } from './db/client';
+import { events, participants, user } from './db/schema';
+import { isWithinFiveYears, parseMalaysiaDateTime, startOfMalaysiaDay } from './datetime';
+import { notFound, validation } from './errors';
+import { newId } from './ids';
+import type { SessionUser } from './session';
+
+/**
+ * Events: creating, seeing, listing and joining (spec §5; Phase 1 §7.1).
+ * A member is someone who has joined: their participant row has an account and `answer` 'going'.
+ * The organiser is a member from the start.
+ */
+
+const RETRY_AFTER_MS = 2 * 60 * 1000;
+const PAST_SHOWN = 30;
+
+/** The new-event form. `now` is read when it's checked, so a long-open form still checks against today. */
+export function eventInputSchemaAt(now?: Date) {
+  return z.object({
+    title: z.string().trim().min(1, 'Give the event a name.').max(80, 'Keep it to 80 characters or fewer.'),
+    date: z.string(),
+    time: z.string(),
+    place: z.string().trim().min(1, 'Say where it is.').max(120, 'Keep it to 120 characters or fewer.'),
+  }).superRefine((input, ctx) => {
+    const at = parseMalaysiaDateTime(input.date, input.time);
+    if (!at) ctx.addIssue({ code: 'custom', path: ['date'], message: 'Pick a date and time.' });
+    else if (!isWithinFiveYears(at, now ?? new Date())) ctx.addIssue({ code: 'custom', path: ['date'], message: "That's more than five years away." });
+  });
+}
+
+export const eventInputSchema = eventInputSchemaAt();
+
+export interface EventInput { title: string; date: string; time: string; place: string }
+export interface EventTile { id: string; title: string; startsAt: Date; place: string; memberCount: number; isOrganiser: boolean }
+export interface EventLists { invitations: EventTile[]; upcoming: EventTile[]; past: EventTile[]; olderPastHidden: boolean }
+export interface EventMember { participantId: string; userId: string; name: string; isOrganiser: boolean }
+export interface PendingInvite { participantId: string; email: string; sendStatus: 'pending' | 'sent' | 'failed'; canRetry: boolean }
+export interface EventView {
+  id: string;
+  title: string;
+  startsAt: Date;
+  place: string;
+  organiserName: string;
+  you: { participantId: string; isOrganiser: boolean; joined: boolean };
+  /** Empty unless you have joined. In bill order. */
+  members: EventMember[];
+  /** Invited people who haven't joined yet; 0 unless you have joined. */
+  waitingCount: number;
+  /** For the organiser: everyone invited who hasn't joined yet. Empty for anyone else. */
+  invites: PendingInvite[];
+}
+export interface MemberContext { eventId: string; participantId: string; isOrganiser: boolean }
+
+/** Turns a failed zod check into a rule error with one message per field. */
+function invalid(error: z.ZodError): never {
+  const fields: Record<string, string> = {};
+  for (const issue of error.issues) {
+    const field = String(issue.path[0] ?? 'form');
+    fields[field] ??= issue.message;
+  }
+  throw validation(fields);
+}
+
+/** Creates an event; the actor becomes its organiser and first member. */
+export async function createEvent(db: Db, actor: SessionUser, input: EventInput, now = new Date()): Promise<{ id: string }> {
+  const parsed = eventInputSchemaAt(now).safeParse(input);
+  if (!parsed.success) invalid(parsed.error);
+  const { title, date, time, place } = parsed.data;
+  const id = newId();
+  await db.transaction(async tx => {
+    await tx.insert(events).values({ id, hostId: actor.id, title, location: place, startsAt: parseMalaysiaDateTime(date, time)! });
+    await tx.insert(participants).values({
+      id: newId(), eventId: id, email: actor.email.toLowerCase(), userId: actor.id, role: 'host', answer: 'going',
+      sendStatus: 'sent', invitedAt: now, answeredAt: now,
+    });
+  });
+  return { id };
+}
+
+/** Members of an event (people who have joined), in bill order: the organiser, then by invitation time. */
+export async function listMembers(db: Db, eventId: string): Promise<EventMember[]> {
+  const rows = await db
+    .select({ participantId: participants.id, userId: participants.userId, name: user.name, role: participants.role })
+    .from(participants)
+    .innerJoin(user, eq(user.id, participants.userId))
+    .where(and(eq(participants.eventId, eventId), eq(participants.answer, 'going')))
+    .orderBy(sql`${participants.role} = 'host' desc`, asc(participants.invitedAt), asc(participants.id));
+  return rows.map(r => ({ participantId: r.participantId, userId: r.userId!, name: r.name, isOrganiser: r.role === 'host' }));
+}
+
+async function myRow(db: Db, actor: SessionUser, eventId: string) {
+  const [row] = await db.select().from(participants).where(and(eq(participants.eventId, eventId), eq(participants.userId, actor.id)));
+  return row;
+}
+
+/** Lets in only people who have joined the event; everyone else gets not_found. */
+export async function requireMember(db: Db, actor: SessionUser, eventId: string): Promise<MemberContext> {
+  const row = await myRow(db, actor, eventId);
+  if (!row || row.answer !== 'going') throw notFound();
+  return { eventId, participantId: row.id, isOrganiser: row.role === 'host' };
+}
+
+function canRetry(row: { sendStatus: string; lastSentAt: Date | null; invitedAt: Date }, now: Date): boolean {
+  if (row.sendStatus === 'failed') return true;
+  return row.sendStatus === 'pending' && now.getTime() - (row.lastSentAt ?? row.invitedAt).getTime() > RETRY_AFTER_MS;
+}
+
+/** One event as the actor may see it. Invited people who haven't joined see only the basics. */
+export async function getEventForUser(db: Db, actor: SessionUser, eventId: string, now = new Date()): Promise<EventView> {
+  const me = await myRow(db, actor, eventId);
+  if (!me) throw notFound();
+  const [event] = await db.select().from(events).where(eq(events.id, eventId));
+  if (!event) throw notFound();
+  const [organiser] = await db.select({ name: user.name }).from(user).where(eq(user.id, event.hostId));
+  const joined = me.answer === 'going';
+  const isOrganiser = me.role === 'host';
+  const view: EventView = {
+    id: event.id,
+    title: event.title,
+    startsAt: event.startsAt,
+    place: event.location,
+    organiserName: organiser?.name ?? '',
+    you: { participantId: me.id, isOrganiser, joined },
+    members: [],
+    waitingCount: 0,
+    invites: [],
+  };
+  if (!joined) return view;
+
+  view.members = await listMembers(db, eventId);
+  const waiting = await db.select().from(participants)
+    .where(and(eq(participants.eventId, eventId), eq(participants.role, 'guest'), sql`${participants.answer} <> 'going'`))
+    .orderBy(asc(participants.invitedAt), asc(participants.id));
+  view.waitingCount = waiting.length;
+  if (isOrganiser) {
+    view.invites = waiting.map(row => ({
+      participantId: row.id,
+      email: row.email,
+      sendStatus: row.sendStatus as PendingInvite['sendStatus'],
+      canRetry: canRetry(row, now),
+    }));
+  }
+  return view;
+}
+
+/** The actor's events: invitations not yet answered, upcoming ones, and past ones (Phase 1 §7.1). */
+export async function listEventsForUser(db: Db, actor: SessionUser, now = new Date()): Promise<EventLists> {
+  const memberCount = sql<number>`(select count(*)::int from ${participants} p2 where p2.event_id = ${events.id} and p2.answer = 'going')`;
+  const rows = await db
+    .select({
+      id: events.id, title: events.title, startsAt: events.startsAt, place: events.location,
+      answer: participants.answer, role: participants.role, memberCount,
+    })
+    .from(participants)
+    .innerJoin(events, eq(events.id, participants.eventId))
+    .where(and(eq(participants.userId, actor.id), sql`${events.cancelledAt} is null`))
+    .orderBy(asc(events.startsAt), asc(events.id));
+
+  const today = startOfMalaysiaDay(now).getTime();
+  const tile = (r: (typeof rows)[number]): EventTile =>
+    ({ id: r.id, title: r.title, startsAt: r.startsAt, place: r.place, memberCount: Number(r.memberCount), isOrganiser: r.role === 'host' });
+  const invitations = rows.filter(r => r.answer !== 'going' && r.startsAt.getTime() >= today).map(tile);
+  const upcoming = rows.filter(r => r.answer === 'going' && r.startsAt.getTime() >= today).map(tile);
+  const allPast = rows.filter(r => r.answer === 'going' && r.startsAt.getTime() < today).map(tile).reverse();
+  return { invitations, upcoming, past: allPast.slice(0, PAST_SHOWN), olderPastHidden: allPast.length > PAST_SHOWN };
+}
+
+/** Joins an event the actor was invited to. Joining again changes nothing. */
+export async function joinEvent(db: Db, actor: SessionUser, eventId: string): Promise<void> {
+  const row = await myRow(db, actor, eventId);
+  if (!row) throw notFound();
+  if (row.answer === 'going') return;
+  await db.update(participants).set({ answer: 'going', answeredAt: new Date() })
+    .where(and(eq(participants.id, row.id), sql`${participants.answer} <> 'going'`));
+}

@@ -1,5 +1,7 @@
+import { and, eq } from 'drizzle-orm';
 import type { Db } from '../../../src/lib/db/client';
-import { user } from '../../../src/lib/db/schema';
+import { participants, user } from '../../../src/lib/db/schema';
+import { createEvent } from '../../../src/lib/events';
 import { newId } from '../../../src/lib/ids';
 import type { SessionUser } from '../../../src/lib/session';
 
@@ -9,4 +11,36 @@ export async function addUser(db: Db, name: string): Promise<SessionUser> {
   const row = { id: newId(), name, email: `${slug}-${newId().toLowerCase()}@example.com`, emailVerified: true, updatedAt: new Date() };
   await db.insert(user).values(row);
   return { id: row.id, name, email: row.email, image: null };
+}
+
+/**
+ * An event organised by `organiser` with `members` already joined, in the order given: each is invited a
+ * second after the last, so the bill order in tests is fixed (organiser first, then members in order).
+ * `pid` gives a person's participant id in the event.
+ */
+export async function eventWithMembers(db: Db, organiser: SessionUser, members: SessionUser[]): Promise<{ eventId: string; pid: (u: SessionUser) => string }> {
+  const { id: eventId } = await createEvent(db, organiser, { title: 'Steamboat Night', date: '2027-01-30', time: '19:00', place: 'Haidilao SS15' });
+  const start = Date.now();
+  for (const [i, member] of members.entries()) {
+    const at = new Date(start + (i + 1) * 1000);
+    await db.insert(participants).values({
+      id: newId(), eventId, email: member.email, userId: member.id, role: 'guest', answer: 'going', sendStatus: 'sent', invitedAt: at, answeredAt: at,
+    });
+  }
+  const rows = await db.select({ id: participants.id, userId: participants.userId }).from(participants).where(eq(participants.eventId, eventId));
+  const ids = new Map(rows.map(r => [r.userId, r.id]));
+  return {
+    eventId,
+    pid: (u: SessionUser) => {
+      const id = ids.get(u.id);
+      if (!id) throw new Error(`${u.name} is not in this event`);
+      return id;
+    },
+  };
+}
+
+/** The participant row of `person` in `eventId`. */
+export async function participantOf(db: Db, eventId: string, person: SessionUser) {
+  const [row] = await db.select().from(participants).where(and(eq(participants.eventId, eventId), eq(participants.userId, person.id)));
+  return row;
 }
