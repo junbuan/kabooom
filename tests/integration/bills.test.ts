@@ -2,8 +2,8 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { count, eq } from 'drizzle-orm';
 import { createTestDb, type TestDb } from './helpers/db';
 import { addUser, billFor, eventWithMembers } from './helpers/people';
+import { refusal } from './helpers/rules';
 import { billPeople, billPhotos, bills, participants } from '../../src/lib/db/schema';
-import { RuleError } from '../../src/lib/errors';
 import { newId } from '../../src/lib/ids';
 import {
   addGuest, approveMeal, clearMeal, deleteBill, enterMeal, enterMealFor, markNotOnBill, putBack, sendBack, updateBill,
@@ -26,17 +26,6 @@ afterAll(async () => { await t.drop(); });
 
 /** A fresh event: Aina organises it; Fariq, Jun Hao and Mei have joined, in that order. Sam is not in it. */
 const freshEvent = () => eventWithMembers(t.db, aina, [fariq, junHao, mei]);
-
-/** The refusal a rule throws, so a test can check its kind and message. */
-async function refusal(work: Promise<unknown>): Promise<RuleError> {
-  try {
-    await work;
-  } catch (error) {
-    if (error instanceof RuleError) return error;
-    throw error;
-  }
-  throw new Error('Expected the rule to refuse');
-}
 
 const view = (actor: SessionUser, billId: string) => getBillForUser(t.db, actor, billId);
 function person(v: BillView, name: string) {

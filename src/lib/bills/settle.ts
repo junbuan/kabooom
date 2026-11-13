@@ -1,0 +1,155 @@
+import { and, eq, isNotNull } from 'drizzle-orm';
+import type { Db } from '../db/client';
+import { billPeople, billShares, bills } from '../db/schema';
+import { conflict, forbidden, notFound, RuleError } from '../errors';
+import { newId } from '../ids';
+import type { SessionUser } from '../session';
+import { memberKey, parsePersonKey, withBillLock, type BillContext } from './access';
+import { closeBlockerOf, loadOpenPeople, someonePaid, type PaymentStatus } from './read';
+import { splitByMeal, splitEqually } from './split';
+
+/** Closing a bill, reopening it, and settling up (spec §6.6, §6.7, §7). */
+
+const PAYMENT_CHANGED = 'This payment changed. Check it again.';
+
+function mustManage(bill: BillContext): void {
+  if (!bill.canManage) throw forbidden();
+}
+
+function mustBeClosed(bill: BillContext): void {
+  if (bill.status !== 'closed') throw conflict('This bill is still open.');
+}
+
+/**
+ * Closes a bill: re-checks that it may close, works out every share to the sen (spec §7) and stores them,
+ * so later changes to the event never alter it. The payer's own share is paid from the start.
+ */
+export async function closeBill(db: Db, actor: SessionUser, billId: string): Promise<void> {
+  await withBillLock(db, actor, billId, async (tx, bill) => {
+    mustManage(bill);
+    if (bill.status !== 'open') throw conflict('This bill is closed.');
+    const people = await loadOpenPeople(tx, bill.eventId, bill.billId);
+    const { closeBlocker, peopleLeft } = closeBlockerOf(bill.splitMode, people);
+    if (closeBlocker === 'people_left') {
+      throw conflict(peopleLeft === 1
+        ? '1 person still needs approving or marking as not on this bill.'
+        : `${peopleLeft} people still need approving or marking as not on this bill.`);
+    }
+    if (closeBlocker === 'nothing_entered') throw conflict('Nobody has entered a meal yet. Switch to split equally?');
+    if (closeBlocker === 'nobody_on_bill') throw conflict('Nobody is on this bill.');
+
+    // By meal, everyone left is approved; equally, everyone not marked off shares.
+    const sharing = people.filter(person => person.status !== 'not_on_bill');
+    const rowIds = new Map<string, string>();
+    for (const person of sharing) {
+      let rowId = person.rowId;
+      if (!rowId) {
+        // A member with no entry (equal split) gets a row to hold their share. It stays "Not entered", so a
+        // bill reopened and switched to by-meal never shows anyone as approved who wasn't.
+        rowId = newId();
+        await tx.insert(billPeople).values({ id: rowId, billId: bill.billId, participantId: person.participantId, status: 'not_entered' });
+      }
+      rowIds.set(person.key, rowId);
+    }
+    const amounts = bill.splitMode === 'by_meal'
+      ? splitByMeal(bill.totalSen, sharing.map(person => ({ key: person.key, mealSen: person.mealSen ?? 0 })))
+      : splitEqually(bill.totalSen, sharing.map(person => person.key));
+
+    const now = new Date();
+    await tx.insert(billShares).values(sharing.map(person => {
+      const isPayer = person.participantId === bill.payerParticipantId;
+      return {
+        billPersonId: rowIds.get(person.key)!,
+        billId: bill.billId,
+        amountSen: amounts.get(person.key)!,
+        paymentStatus: isPayer ? 'paid' : 'owed',
+        paidAt: isPayer ? now : null,
+        paidByParticipantId: isPayer ? bill.payerParticipantId : null,
+      };
+    }));
+    await tx.update(bills).set({ status: 'closed', closedAt: now, updatedAt: now }).where(eq(bills.id, bill.billId));
+  });
+}
+
+/** Reopens a closed bill and discards its shares, as long as nobody but the payer has paid yet. */
+export async function reopenBill(db: Db, actor: SessionUser, billId: string): Promise<void> {
+  await withBillLock(db, actor, billId, async (tx, bill) => {
+    mustManage(bill);
+    if (bill.status !== 'closed') throw conflict('This bill is already open.');
+    const shares = await tx.select({ participantId: billPeople.participantId, paymentStatus: billShares.paymentStatus })
+      .from(billShares)
+      .innerJoin(billPeople, eq(billPeople.id, billShares.billPersonId))
+      .where(eq(billShares.billId, bill.billId));
+    if (someonePaid(shares, bill.payerParticipantId)) throw conflict("Someone has already paid, so this bill can't be reopened.");
+    await tx.delete(billShares).where(eq(billShares.billId, bill.billId));
+    await tx.update(bills).set({ status: 'open', closedAt: null, updatedAt: new Date() }).where(eq(bills.id, bill.billId));
+  });
+}
+
+type ShareState = { billPersonId: string; paymentStatus: PaymentStatus };
+
+/** The share a person key names on this closed bill. Someone without one (marked off, joined later) is not_found. */
+async function shareOf(tx: Db, bill: BillContext, key: string): Promise<ShareState> {
+  const { kind, id } = parsePersonKey(key);
+  const who = kind === 'member' ? eq(billPeople.participantId, id) : and(eq(billPeople.id, id), isNotNull(billPeople.guestName));
+  const [share] = await tx.select({ billPersonId: billShares.billPersonId, paymentStatus: billShares.paymentStatus })
+    .from(billPeople)
+    .innerJoin(billShares, eq(billShares.billPersonId, billPeople.id))
+    .where(and(eq(billPeople.billId, bill.billId), who));
+  if (!share) throw notFound();
+  return share as ShareState;
+}
+
+/** Moves a share from one payment status to the next; any other starting point means it changed meanwhile. */
+async function moveShare(
+  tx: Db,
+  share: ShareState,
+  from: PaymentStatus,
+  changes: Partial<typeof billShares.$inferInsert> & { paymentStatus: PaymentStatus },
+): Promise<void> {
+  if (share.paymentStatus !== from) throw conflict(PAYMENT_CHANGED);
+  await tx.update(billShares).set(changes).where(eq(billShares.billPersonId, share.billPersonId));
+}
+
+/** "I've paid": the person who owes says they've paid their share. */
+export async function markIPaid(db: Db, actor: SessionUser, billId: string): Promise<void> {
+  await withBillLock(db, actor, billId, async (tx, bill) => {
+    mustBeClosed(bill);
+    // Someone with no share on this bill (marked off, or joined later) has nothing to pay.
+    const share = await shareOf(tx, bill, memberKey(bill.actorParticipantId)).catch((error: unknown) => {
+      if (error instanceof RuleError && error.kind === 'not_found') throw forbidden();
+      throw error;
+    });
+    await moveShare(tx, share, 'owed', { paymentStatus: 'says_paid', saysPaidAt: new Date() });
+  });
+}
+
+/** "Got it": the payer or the organiser confirms a payment someone said they made. */
+export async function confirmPaid(db: Db, actor: SessionUser, billId: string, personKey: string): Promise<void> {
+  await withBillLock(db, actor, billId, async (tx, bill) => {
+    mustManage(bill);
+    mustBeClosed(bill);
+    const share = await shareOf(tx, bill, personKey);
+    await moveShare(tx, share, 'says_paid', { paymentStatus: 'paid', paidAt: new Date(), paidByParticipantId: bill.actorParticipantId });
+  });
+}
+
+/** "Mark paid": the payer or the organiser records a payment nobody has said they made, such as cash. */
+export async function markPaid(db: Db, actor: SessionUser, billId: string, personKey: string): Promise<void> {
+  await withBillLock(db, actor, billId, async (tx, bill) => {
+    mustManage(bill);
+    mustBeClosed(bill);
+    const share = await shareOf(tx, bill, personKey);
+    await moveShare(tx, share, 'owed', { paymentStatus: 'paid', paidAt: new Date(), paidByParticipantId: bill.actorParticipantId });
+  });
+}
+
+/** "Not yet": the payer or the organiser hasn't received a payment someone said they made. */
+export async function notYet(db: Db, actor: SessionUser, billId: string, personKey: string): Promise<void> {
+  await withBillLock(db, actor, billId, async (tx, bill) => {
+    mustManage(bill);
+    mustBeClosed(bill);
+    const share = await shareOf(tx, bill, personKey);
+    await moveShare(tx, share, 'says_paid', { paymentStatus: 'owed', saysPaidAt: null });
+  });
+}
