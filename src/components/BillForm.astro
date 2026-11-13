@@ -1,0 +1,55 @@
+---
+import Field from './Field.astro';
+
+// The Add a bill and Edit bill form. With a receipt reader set up, choosing a photo fills in Total and
+// What it was (scripts/receipt.ts); without scripts it still works as a plain form.
+type FieldName = 'description' | 'total' | 'photo' | 'splitMode';
+
+interface Props {
+  /** The action's query string, such as `?_action=bills.add`. */
+  action: string;
+  eventId: string;
+  /** Set when editing. */
+  billId?: string;
+  scanUrl: string | null;
+  values: { description: string; total: string; splitMode: 'by_meal' | 'equal'; payerParticipantId: string };
+  errors: Partial<Record<FieldName, string>>;
+  formError?: string;
+  /** Who can be picked as the payer; null hides the choice. */
+  payers: { participantId: string; name: string }[] | null;
+  hasPhoto?: boolean;
+  submitLabel: string;
+}
+
+const { action, eventId, billId, scanUrl, values, errors, formError, payers, hasPhoto = false, submitLabel } = Astro.props;
+const photoHelp = [scanUrl ? 'photo-hint' : null, errors.photo ? 'field-photo-error' : null].filter(Boolean).join(' ') || undefined;
+---
+<form class="auth-form bill-form" method="POST" action={action} enctype="multipart/form-data" data-receipt data-event-id={eventId} data-scan-url={scanUrl ?? undefined}>
+  {billId ? <input type="hidden" name="billId" value={billId} /> : <input type="hidden" name="eventId" value={eventId} />}
+  <p class="auth-error" role="alert">{formError}</p>
+  <div class="field">
+    <label for="field-photo">Receipt photo</label>
+    <input id="field-photo" class="file-input" name="photo" type="file" accept="image/*" aria-invalid={errors.photo ? 'true' : undefined} aria-describedby={photoHelp} />
+    {scanUrl && <p class="field-hint" id="photo-hint">Receipt photos are read by Google Gemini.</p>}
+    <p class="field-error" id="field-photo-error">{errors.photo}</p>
+    {hasPhoto && <label class="check"><input type="checkbox" name="removePhoto" /> Remove photo</label>}
+  </div>
+  <p class="receipt-status" role="status" data-receipt-status></p>
+  <Field label="What it was" name="description" value={values.description} maxlength="80" required error={errors.description} />
+  <Field label="Total" name="total" value={values.total} inputmode="decimal" autocomplete="off" placeholder="0.00" required error={errors.total} />
+  {payers && (
+    <div class="field">
+      <label for="field-payer">Paid by</label>
+      <select id="field-payer" name="payerParticipantId">
+        {payers.map(payer => <option value={payer.participantId} selected={payer.participantId === values.payerParticipantId}>{payer.name}</option>)}
+      </select>
+    </div>
+  )}
+  <fieldset class="field choice">
+    <legend>Split</legend>
+    <label><input type="radio" name="splitMode" value="by_meal" checked={values.splitMode === 'by_meal'} /> By what each person ate</label>
+    <label><input type="radio" name="splitMode" value="equal" checked={values.splitMode === 'equal'} /> Equally</label>
+    <p class="field-error">{errors.splitMode}</p>
+  </fieldset>
+  <div><button class="btn" type="submit">{submitLabel}</button></div>
+</form>

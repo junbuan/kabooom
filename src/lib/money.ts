@@ -30,3 +30,8 @@ export function formatAmount(sen: number): string {
   const ringgit = Math.floor(abs / 100).toLocaleString('en-US');
   return `${sign}RM ${ringgit}.${String(abs % 100).padStart(2, '0')}`;
 }
+
+/** An amount as an amount box takes it: "1234.50", without "RM" or thousands commas. */
+export function plainAmount(sen: number): string {
+  return formatAmount(sen).replace('RM ', '').replaceAll(',', '');
+}

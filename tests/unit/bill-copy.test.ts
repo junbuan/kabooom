@@ -1,0 +1,68 @@
+import { describe, it, expect } from 'vitest';
+import { actionErrorMessage, closeHint, personStatusLabel, positionLine } from '../../src/lib/bills/copy';
+import type { BillPosition } from '../../src/lib/bills/read';
+
+describe('positionLine', () => {
+  it.each([
+    [{ kind: 'enter_meal' }, 'Enter your meal'],
+    [{ kind: 'waiting' }, 'Waiting for approval'],
+    [{ kind: 'sent_back', note: 'you also had the drink' }, 'Sent back: you also had the drink'],
+    [{ kind: 'sent_back', note: null }, 'Sent back'],
+    [{ kind: 'payer_open', waiting: 2, ready: false }, '2 meals waiting for you'],
+    [{ kind: 'payer_open', waiting: 1, ready: false }, '1 meal waiting for you'],
+    [{ kind: 'payer_open', waiting: 0, ready: true }, 'Ready to close'],
+    [{ kind: 'payer_open', waiting: 0, ready: false }, 'Waiting for meals'],
+    [{ kind: 'waiting_for_close', payerName: 'Fariq' }, 'Waiting for Fariq to close'],
+    [{ kind: 'not_on_bill' }, 'Not on this bill'],
+    [{ kind: 'owe', amountSen: 5989, payerName: 'Aina' }, 'You owe Aina RM 59.89'],
+    [{ kind: 'says_paid', payerName: 'Aina' }, 'Waiting for Aina to confirm'],
+    [{ kind: 'paid' }, 'Paid'],
+    [{ kind: 'payer_closed', unpaid: 3 }, '3 still to pay'],
+    [{ kind: 'payer_closed', unpaid: 0 }, 'Everyone has paid'],
+  ] as [BillPosition, string][])('%j reads %j', (position, line) => expect(positionLine(position)).toBe(line));
+});
+
+describe('personStatusLabel', () => {
+  it.each([
+    ['not_entered', false, 'by_meal', 'Not entered'],
+    ['waiting', false, 'by_meal', 'Waiting'],
+    ['approved', false, 'by_meal', 'Approved'],
+    ['approved', true, 'by_meal', 'Approved · not on Kaboom'],
+    ['sent_back', false, 'by_meal', 'Sent back'],
+    ['not_on_bill', false, 'by_meal', 'Not on this bill'],
+    ['not_on_bill', true, 'by_meal', 'Not on this bill · not on Kaboom'],
+    // Split equally, nobody enters anything: you're either on the bill or not.
+    ['not_entered', false, 'equal', 'On this bill'],
+    ['waiting', true, 'equal', 'On this bill · not on Kaboom'],
+    ['not_on_bill', false, 'equal', 'Not on this bill'],
+  ] as const)('%s (guest: %s, %s) reads %j', (status, isGuest, splitMode, label) =>
+    expect(personStatusLabel({ status, isGuest }, splitMode)).toBe(label));
+});
+
+describe('closeHint', () => {
+  it.each([
+    [{ closeBlocker: 'people_left', peopleLeft: 3, poolLeftSen: 100 }, '3 people still need approving or marking as not on this bill.'],
+    [{ closeBlocker: 'people_left', peopleLeft: 1, poolLeftSen: 100 }, '1 person still needs approving or marking as not on this bill.'],
+    [{ closeBlocker: 'nothing_entered', peopleLeft: 0, poolLeftSen: 100 }, 'Nobody has entered a meal yet. Switch to split equally?'],
+    [{ closeBlocker: 'nobody_on_bill', peopleLeft: 0, poolLeftSen: 100 }, 'Nobody is on this bill.'],
+    [{ closeBlocker: null, peopleLeft: 0, poolLeftSen: -450 }, "The meals add up to more than the bill, so everyone's share is scaled down."],
+    [{ closeBlocker: null, peopleLeft: 0, poolLeftSen: 0 }, null],
+  ] as const)('%j', (view, hint) => expect(closeHint(view, 'by_meal')).toBe(hint));
+
+  it('says nothing about the meals on an equal split', () =>
+    expect(closeHint({ closeBlocker: null, peopleLeft: 0, poolLeftSen: -450 }, 'equal')).toBeNull());
+});
+
+describe('actionErrorMessage', () => {
+  it.each([
+    [{ code: 'CONFLICT', message: 'This bill is closed.' }, 'This bill is closed.'],
+    [{ code: 'BAD_REQUEST', message: 'Enter an amount, like 12.50.' }, 'Enter an amount, like 12.50.'],
+    [{ code: 'TOO_MANY_REQUESTS', message: 'A bill can have 10 people not on Kaboom at most.' }, 'A bill can have 10 people not on Kaboom at most.'],
+    [{ code: 'CONTENT_TOO_LARGE', message: 'Request body exceeds 2097152 bytes' }, "That photo can't be used. Try another."],
+    [{ code: 'PAYLOAD_TOO_LARGE', message: 'Request body exceeds 2097152 bytes' }, "That photo can't be used. Try another."],
+    [{ code: 'NOT_FOUND', message: 'Not found' }, 'Something went wrong. Try again.'],
+    [{ code: 'INTERNAL_SERVER_ERROR', message: 'connect ECONNREFUSED' }, 'Something went wrong. Try again.'],
+    // A form that failed its own checks carries zod's wording, which isn't for people.
+    [{ code: 'BAD_REQUEST', message: 'Failed to validate: [...]', type: 'AstroActionInputError' }, 'Something went wrong. Try again.'],
+  ])('%j reads %j', (error, text) => expect(actionErrorMessage(error)).toBe(text));
+});

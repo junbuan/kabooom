@@ -1,0 +1,54 @@
+---
+import { actions } from 'astro:actions';
+import AppLayout from '../../../../layouts/AppLayout.astro';
+import BillForm from '../../../../components/BillForm.astro';
+import { canReread, placeErrors, sentValues, type BillFormValues } from '../../../../lib/bills/form';
+import { getDb } from '../../../../lib/db/client';
+import { RuleError } from '../../../../lib/errors';
+import { getEventForUser, type EventView } from '../../../../lib/events';
+import { getReceiptReader } from '../../../../lib/receipts/reader';
+
+// The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
+const user = Astro.locals.user;
+if (!user) return Astro.redirect(`/signin?next=${encodeURIComponent(Astro.url.pathname)}`);
+
+const result = Astro.getActionResult(actions.bills.add);
+if (result && !result.error) return Astro.redirect(`/events/${result.data.eventId}/bills/${result.data.billId}`);
+
+let event: EventView;
+try {
+  event = await getEventForUser(getDb(), user, Astro.params.id ?? '');
+} catch (error) {
+  if (error instanceof RuleError && error.kind === 'not_found') return new Response(null, { status: 404 });
+  throw error;
+}
+// Bills are for people who have joined; someone only invited sees the same 404 as an outsider.
+if (!event.you.joined) return new Response(null, { status: 404 });
+
+let values: BillFormValues = { description: '', total: '', splitMode: 'by_meal', payerParticipantId: event.you.participantId };
+let placed: ReturnType<typeof placeErrors> = { errors: {} };
+if (result?.error) {
+  // Nothing typed is lost: the form comes back holding what was sent (except the photo, which browsers can't refill).
+  if (canReread(result.error)) values = sentValues(await Astro.request.clone().formData(), values);
+  placed = placeErrors(result.error);
+}
+const scanUrl = getReceiptReader() ? '/api/receipts/scan' : null;
+// Only the organiser can say someone else paid (spec §6.1).
+const payers = event.you.isOrganiser ? event.members.map(m => ({ participantId: m.participantId, name: m.name })) : null;
+---
+<AppLayout title="Add a bill">
+  <div class="narrow bill-form-page">
+    <a class="back-link" href={`/events/${event.id}`}>‹ {event.title}</a>
+    <h1 class="page-title">Add a bill</h1>
+    <BillForm
+      action={actions.bills.add.queryString}
+      eventId={event.id}
+      scanUrl={scanUrl}
+      values={values}
+      errors={placed.errors}
+      formError={placed.formError}
+      payers={payers}
+      submitLabel="Save bill"
+    />
+  </div>
+</AppLayout>

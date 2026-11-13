@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseAmount, formatAmount } from '../../src/lib/money';
+import { parseAmount, formatAmount, plainAmount } from '../../src/lib/money';
 
 describe('parseAmount', () => {
   it.each([
@@ -13,4 +13,9 @@ describe('parseAmount', () => {
 describe('formatAmount', () => {
   it.each([[0, 'RM 0.00'], [5, 'RM 0.05'], [1250, 'RM 12.50'], [123450, 'RM 1,234.50'], [27550, 'RM 275.50'], [-1200, '-RM 12.00']])(
     '%i sen is %j', (sen, text) => expect(formatAmount(sen)).toBe(text));
+});
+
+describe('plainAmount', () => {
+  it.each([[27550, '275.50'], [123450, '1234.50'], [5, '0.05'], [0, '0.00'], [9_999_999, '99999.99']])(
+    '%i sen is %s in an amount box', (sen, text) => expect(plainAmount(sen)).toBe(text));
 });

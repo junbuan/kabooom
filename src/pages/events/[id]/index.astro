@@ -1,11 +1,15 @@
 ---
 import { actions, isInputError } from 'astro:actions';
 import AppLayout from '../../../layouts/AppLayout.astro';
+import Icon from '../../../components/Icon.astro';
+import { positionLine } from '../../../lib/bills/copy';
+import { listBillsForEvent } from '../../../lib/bills/read';
 import { getDb } from '../../../lib/db/client';
 import { formatEventTime } from '../../../lib/datetime';
 import { RuleError } from '../../../lib/errors';
 import { getEventForUser, type EventView } from '../../../lib/events';
 import { summariseInvites } from '../../../lib/invites';
+import { formatAmount } from '../../../lib/money';
 
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
 const user = Astro.locals.user;
@@ -30,6 +34,10 @@ try {
 }
 
 const when = `${formatEventTime(event.startsAt)} · ${event.place}`;
+// Bills are for people who have joined (spec §6).
+const billList = event.you.joined ? await listBillsForEvent(getDb(), user, event.id) : null;
+const billLine = (bill: NonNullable<typeof billList>['bills'][number]) =>
+  `${bill.description} · ${formatAmount(bill.totalSen)} · paid by ${bill.payerName}${bill.splitMode === 'equal' ? ' · equally' : ''}`;
 const waiting = event.waitingCount > 0 ? `and ${event.waitingCount} more invited` : '';
 const STATUS = { sent: 'Sent', pending: 'Sending', failed: 'Not sent' } as const;
 const SAY_MESSAGE = new Set(['BAD_REQUEST', 'TOO_MANY_REQUESTS', 'CONFLICT']);
@@ -67,6 +75,32 @@ const retryError = retryResult?.error
       </form>
     ) : (
       <>
+        {billList && (
+          <section class="event-section" aria-labelledby="bills-heading">
+            <div class="section-head">
+              <h2 id="bills-heading">Bills</h2>
+              <a class="btn secondary small" href={`/events/${event.id}/bills/new`} data-lift><Icon name="plus" /> Add a bill</a>
+            </div>
+            {billList.bills.length === 0 ? (
+              <p class="event-note">No bills yet. Add one when someone pays.</p>
+            ) : (
+              <>
+                <ul class="bill-list">
+                  {billList.bills.map(bill => (
+                    <li>
+                      <a class="bill-row" href={`/events/${event.id}/bills/${bill.id}`}>
+                        <span class="bill-row-title">{billLine(bill)}</span>
+                        <span class="bill-row-status" data-status={bill.status}>{`${bill.status === 'open' ? 'Open' : 'Closed'} · ${positionLine(bill.position)}`}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+                <p class="bill-totals">{`You owe ${formatAmount(billList.youOweSen)} · Owed to you ${formatAmount(billList.owedToYouSen)}`}</p>
+              </>
+            )}
+          </section>
+        )}
+
         <section class="event-section" aria-labelledby="members-heading">
           <h2 id="members-heading">Members ({event.members.length})</h2>
           <ul class="member-list">

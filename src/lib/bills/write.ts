@@ -72,6 +72,19 @@ function checkMeal(text: string, totalSen: number, fields: Fields): number {
   return sen ?? 0;
 }
 
+/**
+ * The checks on a bill's own fields, which don't depend on anything stored. The add and edit forms run
+ * them too, so each message can show beside its field; the rules always check again.
+ */
+export function checkBillFields(input: { description: string; total: string; splitMode: string; photo: Uint8Array | null }): Record<string, string> {
+  const fields: Fields = {};
+  checkDescription(input.description, fields);
+  checkTotal(input.total, fields);
+  checkSplitMode(input.splitMode, fields);
+  if (input.photo?.length) checkPhoto(input.photo, fields);
+  return fields;
+}
+
 function settled(fields: Fields): void {
   if (Object.keys(fields).length > 0) throw validation(fields);
 }

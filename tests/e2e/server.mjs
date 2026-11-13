@@ -25,6 +25,8 @@ Object.assign(process.env, {
   BETTER_AUTH_URL: BASE_URL,
   BETTER_AUTH_SECRET: 'e2e-only-secret-k9Zr2pQ7wX4eT6uY8',
   MAIL_CAPTURE_DIR: MAIL_DIR,
+  // Every receipt photo reads as RM 275.50 at "Test Restaurant", so the receipt form can be tested without Google.
+  RECEIPT_FAKE_TOTAL: '275.50',
 });
 
 await import('../../dist/server/entry.mjs');

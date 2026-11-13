@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { getDb } from '../../../lib/db/client';
 import { RuleError } from '../../../lib/errors';
 import { requireMember } from '../../../lib/events';
-import { formatAmount } from '../../../lib/money';
+import { plainAmount } from '../../../lib/money';
 import { MAX_PHOTO_BYTES, sniffImageType } from '../../../lib/receipts/photo';
 import { getReceiptReader } from '../../../lib/receipts/reader';
 
@@ -50,6 +50,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const reading = await reader.read({ bytes, contentType });
   if (!reading) return json({ unreadable: true });
-  // "1234.50": what the Total field takes, without "RM " or thousands commas.
-  return json({ total: formatAmount(reading.totalSen).replace('RM ', '').replaceAll(',', ''), merchant: reading.merchant });
+  // "1234.50": what the Total field takes.
+  return json({ total: plainAmount(reading.totalSen), merchant: reading.merchant });
 };
