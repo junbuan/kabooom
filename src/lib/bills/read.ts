@@ -175,9 +175,15 @@ export function closeBlockerOf(
   return { closeBlocker: approved === 0 ? 'nothing_entered' : null, peopleLeft: 0 };
 }
 
-/** Whether anyone other than the payer has said they paid or been marked paid, which stops a reopen (spec §6.6). */
-export function someonePaid(shares: readonly { participantId: string | null; paymentStatus: string }[], payerParticipantId: string): boolean {
-  return shares.some(share => share.participantId !== payerParticipantId && share.paymentStatus !== 'owed');
+/**
+ * Whether anyone other than the payer has said they paid or been marked paid, which stops a reopen (spec §6.6).
+ * A share of RM 0.00 starts settled without anyone paying, so it doesn't count.
+ */
+export function someonePaid(
+  shares: readonly { participantId: string | null; paymentStatus: string; amountSen: number }[],
+  payerParticipantId: string,
+): boolean {
+  return shares.some(share => share.participantId !== payerParticipantId && share.amountSen > 0 && share.paymentStatus !== 'owed');
 }
 
 /** The bill, if the actor has joined its event. Anyone else gets not_found, as for a bill that doesn't exist. */
@@ -237,7 +243,7 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
     poolLeftSen: bill.totalSen - approvedSen,
     canManage,
     canReopen: status === 'closed' && canManage
-      && !someonePaid(records.map(p => ({ participantId: p.participantId, paymentStatus: p.share?.paymentStatus ?? 'owed' })), bill.payerParticipantId),
+      && !someonePaid(records.map(p => ({ participantId: p.participantId, paymentStatus: p.share?.paymentStatus ?? 'owed', amountSen: p.share?.amountSen ?? 0 })), bill.payerParticipantId),
     ...blocker,
     members: members.map(m => ({ participantId: m.participantId, name: m.name })),
   };

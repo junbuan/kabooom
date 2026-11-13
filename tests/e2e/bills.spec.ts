@@ -28,6 +28,7 @@ test('adds a bill from a receipt photo, read by the (fake) reader', async ({ pag
   await expect(page.getByRole('status')).toHaveText('Read RM 275.50 at Test Restaurant. Check it before saving.');
   await expect(page.getByLabel('Total')).toHaveValue('275.50');
   await expect(page.getByLabel('What it was')).toHaveValue('Test Restaurant');
+  await expectAccessible(page);
   await page.getByLabel('What it was').fill('Haidilao SS15');
   await page.getByRole('button', { name: 'Save bill' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Haidilao SS15' })).toBeVisible();
@@ -106,6 +107,28 @@ test('the payer adds someone not on Kaboom and marks a member off', async ({ bro
   await expect(page.getByRole('row', { name: /Mei/ })).toContainText('Not on this bill');
   await expect(page.getByRole('row', { name: /Mei/ }).getByRole('button', { name: 'Put back' })).toBeVisible();
   await expectAccessible(page);
+});
+
+test("the payer edits a bill, and the total can't drop below a meal", async ({ browser }) => {
+  const { page, eventUrl } = await organiser(browser);
+  await addBill(page, eventUrl);
+  await page.getByLabel('Your meal').fill('60.00');
+  await page.getByRole('button', { name: 'Save' }).first().click();
+  await expect(page.getByRole('row', { name: /Aina/ })).toContainText('Approved');
+  await page.getByRole('link', { name: 'Edit' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Edit bill' })).toBeVisible();
+  await expect(page.getByLabel('Total')).toHaveValue('275.50');
+  await expectAccessible(page);
+  await page.getByLabel('Total').fill('50.00');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText("Aina's meal (RM 60.00) is more than that. Send it back first.")).toBeVisible();
+  await expect(page.getByLabel('Total')).toHaveValue('50.00');
+  await expectAccessible(page);
+  await page.getByLabel('What it was').fill('Haidilao, SS15');
+  await page.getByLabel('Total').fill('280.00');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Haidilao, SS15' })).toBeVisible();
+  await expect(page.getByText('RM 280.00', { exact: true })).toBeVisible();
 });
 
 test('close is held back until everyone is accounted for', async ({ browser }) => {

@@ -58,12 +58,15 @@ export async function closeBill(db: Db, actor: SessionUser, billId: string): Pro
     const now = new Date();
     await tx.insert(billShares).values(sharing.map(person => {
       const isPayer = person.participantId === bill.payerParticipantId;
+      const amountSen = amounts.get(person.key)!;
+      // The payer paid their share with the bill, and a share of RM 0.00 has nothing to pay: both start settled.
+      const settled = isPayer || amountSen === 0;
       return {
         billPersonId: rowIds.get(person.key)!,
         billId: bill.billId,
-        amountSen: amounts.get(person.key)!,
-        paymentStatus: isPayer ? 'paid' : 'owed',
-        paidAt: isPayer ? now : null,
+        amountSen,
+        paymentStatus: settled ? 'paid' : 'owed',
+        paidAt: settled ? now : null,
         paidByParticipantId: isPayer ? bill.payerParticipantId : null,
       };
     }));
@@ -76,7 +79,7 @@ export async function reopenBill(db: Db, actor: SessionUser, billId: string): Pr
   await withBillLock(db, actor, billId, async (tx, bill) => {
     mustManage(bill);
     if (bill.status !== 'closed') throw conflict('This bill is already open.');
-    const shares = await tx.select({ participantId: billPeople.participantId, paymentStatus: billShares.paymentStatus })
+    const shares = await tx.select({ participantId: billPeople.participantId, paymentStatus: billShares.paymentStatus, amountSen: billShares.amountSen })
       .from(billShares)
       .innerJoin(billPeople, eq(billPeople.id, billShares.billPersonId))
       .where(eq(billShares.billId, bill.billId));

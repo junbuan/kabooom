@@ -32,7 +32,7 @@ const shareOf = (v: BillView, name: string) => v.people.find(p => p.name === nam
 
 /**
  * The design's worked example (spec §7), ready to close: RM 275.50, with meals Aina 60, Fariq 50,
- * Jun Hao 50, Mei 40 and Uncle Lim (not on Kaboom) 30, all approved. Fariq enters his own; the payer enters the rest.
+ * Jun Hao 50, Mei 40 and Uncle Lim (not on Kaboom) 30, all approved. Fariq enters their own meal; the payer enters the rest.
  */
 async function designExample(eventId: string, pid: (u: SessionUser) => string, payer = aina): Promise<string> {
   const billId = await billFor(t.db, payer, eventId);
@@ -133,6 +133,38 @@ describe('closing a bill', () => {
     expect(await refusal(reopenBill(t.db, aina, billId))).toMatchObject({
       kind: 'conflict', message: "Someone has already paid, so this bill can't be reopened.",
     });
+  });
+
+  it('a share of RM 0.00 is settled at close, so nobody is told they owe nothing', async () => {
+    const { eventId, pid } = await freshEvent();
+    const billId = await billFor(t.db, aina, eventId);
+    for (const [who, meal] of [[aina, '60'], [fariq, '0'], [junHao, '50'], [mei, '40']] as const) {
+      await enterMealFor(t.db, aina, billId, pid(who), meal);
+    }
+    await closeBill(t.db, aina, billId);
+    expect(shareOf(await view(fariq, billId), 'Fariq')).toEqual({ amountSen: 0, paymentStatus: 'paid' });
+    expect(await listBillsForEvent(t.db, fariq, eventId)).toMatchObject({ youOweSen: 0, bills: [{ position: { kind: 'paid' } }] });
+    expect((await listBillsForEvent(t.db, aina, eventId)).bills[0].position).toEqual({ kind: 'payer_closed', unpaid: 2 });
+    expect((await refusal(markIPaid(t.db, fariq, billId))).kind).toBe('conflict');
+    // Nobody has really paid yet, so the bill can still be reopened.
+    expect((await view(aina, billId)).canReopen).toBe(true);
+    await reopenBill(t.db, aina, billId);
+    expect((await view(aina, billId)).status).toBe('open');
+
+    // A tiny equal split leaves someone a share of nothing too: RM 0.02 among three.
+    const tiny = await billFor(t.db, aina, eventId, { splitMode: 'equal', total: '0.02' });
+    await markNotOnBill(t.db, aina, tiny, member(pid(mei)));
+    await closeBill(t.db, aina, tiny);
+    expect(shares(await view(aina, tiny))).toEqual([['Aina', 1, 'paid'], ['Fariq', 1, 'owed'], ['Jun Hao', 0, 'paid']]);
+  });
+
+  it('two closes at once make one set of shares', async () => {
+    const { eventId, pid } = await freshEvent();
+    const billId = await designExample(eventId, pid);
+    const results = await Promise.allSettled([closeBill(t.db, aina, billId), closeBill(t.db, aina, billId)]);
+    expect(results.map(r => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(results.find(r => r.status === 'rejected')).toMatchObject({ reason: { kind: 'conflict', message: 'This bill is closed.' } });
+    expect((await t.db.select({ n: count() }).from(billShares).where(eq(billShares.billId, billId)))[0].n).toBe(5);
   });
 
   it('an equal split closed and reopened leaves nobody approved by accident', async () => {

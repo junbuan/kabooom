@@ -22,6 +22,21 @@ test('an organiser creates an event and finds it under Upcoming', async ({ brows
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Events' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Upcoming' })).toBeVisible();
   await expect(page.getByRole('link', { name: /Steamboat Night/ })).toBeVisible();
+  await expectAccessible(page);
+});
+
+test('the new event form keeps what was typed and explains a mistake beside the field', async ({ page }) => {
+  await signIn(page, uniqueEmail('host'), 'Aina');
+  await page.goto('/events/new');
+  await expectAccessible(page);
+  await page.getByLabel('Title').fill('   ');
+  await page.getByLabel('Date').fill('2027-01-30');
+  await page.getByLabel('Time').fill('19:00');
+  await page.getByLabel('Place').fill('Haidilao SS15');
+  await page.getByRole('button', { name: 'Create event' }).click();
+  await expect(page.getByText('Give the event a name.')).toBeVisible();
+  await expect(page.getByLabel('Place')).toHaveValue('Haidilao SS15');
+  await expectAccessible(page);
 });
 
 test('a friend joins through the emailed link', async ({ browser }) => {
@@ -48,11 +63,18 @@ test('someone with an account sees the invitation at home and joins with Join', 
   const friend = uniqueEmail('member');
   const other = await (await browser.newContext()).newPage();
   await signIn(other, friend, 'Mei');
-  const { page: host } = await organiserWithEvent(browser);
+  const { page: host, url } = await organiserWithEvent(browser);
   await host.getByLabel('Email addresses').fill(friend);
   await host.getByRole('button', { name: 'Send invitations' }).click();
+  await expect(host.getByRole('status')).toHaveText('1 invited');
+  // Before joining, the event page shows only the basics and Join.
+  await other.goto(url);
+  await expect(other.getByRole('button', { name: 'Join' })).toBeVisible();
+  await expect(other.getByRole('heading', { level: 2, name: /Members/ })).toHaveCount(0);
+  await expectAccessible(other);
   await other.goto('/');
   await expect(other.getByRole('heading', { level: 2, name: 'Invitations' })).toBeVisible();
+  await expectAccessible(other);
   await other.getByRole('button', { name: 'Join' }).click();
   await expect(other.getByRole('heading', { level: 2, name: /Members/ })).toBeVisible();
 });

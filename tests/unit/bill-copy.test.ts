@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { actionErrorMessage, closeHint, personStatusLabel, positionLine, shareDetail } from '../../src/lib/bills/copy';
+import { actionErrorMessage, closeHint, personStatusLabel, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
 import type { BillPosition } from '../../src/lib/bills/read';
 
 describe('positionLine', () => {
@@ -74,4 +74,13 @@ describe('shareDetail', () => {
     // Meals adding up to more than the bill: the share is less than the meal.
     [5000, 4800, '(meal RM 50.00 less RM 2.00 of the discount)'],
   ])('a meal of %i sen and a share of %i sen reads %j', (meal, share, text) => expect(shareDetail(meal, share)).toBe(text));
+});
+
+describe('shareStatusLine', () => {
+  it.each([
+    [{ amountSen: 5989, paymentStatus: 'owed' }, null],
+    [{ amountSen: 5989, paymentStatus: 'says_paid' }, 'Waiting for Aina to confirm'],
+    [{ amountSen: 5989, paymentStatus: 'paid' }, 'Paid'],
+    [{ amountSen: 0, paymentStatus: 'paid' }, 'Nothing to pay'],
+  ] as const)('%j', (share, line) => expect(shareStatusLine(share, 'Aina')).toBe(line));
 });

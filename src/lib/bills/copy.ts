@@ -1,5 +1,5 @@
 import { formatAmount } from '../money';
-import type { BillPosition, BillView, PersonStatus } from './read';
+import type { BillPosition, BillView, PaymentStatus, PersonStatus } from './read';
 
 /** The words the bill screens use, kept in one place so the pages and the tests agree. */
 
@@ -74,4 +74,12 @@ export function shareDetail(mealSen: number, shareSen: number): string {
   return rest >= 0
     ? `(meal ${formatAmount(mealSen)} + ${formatAmount(rest)} of the rest)`
     : `(meal ${formatAmount(mealSen)} less ${formatAmount(-rest)} of the discount)`;
+}
+
+/** Where the viewer's own share of a closed bill stands; null while it is owed (the page shows I've paid). */
+export function shareStatusLine(share: { amountSen: number; paymentStatus: PaymentStatus }, payerName: string): string | null {
+  if (share.amountSen === 0) return 'Nothing to pay';
+  if (share.paymentStatus === 'says_paid') return `Waiting for ${payerName} to confirm`;
+  if (share.paymentStatus === 'paid') return 'Paid';
+  return null;
 }

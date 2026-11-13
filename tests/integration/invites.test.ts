@@ -119,7 +119,7 @@ describe('opening an invitation link', () => {
     expect(await openInvite(t.db, fariqToken, fariq)).toEqual({ kind: 'ok', eventId });
     expect(await openInvite(t.db, fariqToken, sam)).toEqual({ kind: 'used' });
 
-    // Mei is already in the event through her own address; her work-address invitation is tidied away.
+    // Mei is already in the event through their own address; the invitation to their work address is tidied away.
     await t.db.insert(participants).values({ id: newId(), eventId, email: mei.email, userId: mei.id, role: 'guest', answer: 'going' });
     expect(await openInvite(t.db, await invitedToken('mei.work@example.com'), mei)).toEqual({ kind: 'ok', eventId });
     expect(await rowFor(eventId, 'mei.work@example.com')).toBeUndefined();
@@ -151,8 +151,14 @@ describe('linking invitations to an account', () => {
     const { eventId } = await organiserWithEvent();
     const mei = await addUser(t.db, 'Mei');
     await t.db.insert(participants).values({ id: newId(), eventId, email: mei.email, role: 'guest' });
+    // In a second event Mei is already in through a link sent to another address, so an invitation to their own address there is spare.
+    const second = await organiserWithEvent();
+    await t.db.insert(participants).values({ id: newId(), eventId: second.eventId, email: 'forwarded@example.com', userId: mei.id, role: 'guest', answer: 'going' });
+    await t.db.insert(participants).values({ id: newId(), eventId: second.eventId, email: mei.email, role: 'guest' });
     await linkInvitesForUser(t.db, mei.id);
     expect(await rowFor(eventId, mei.email)).toMatchObject({ userId: mei.id, answer: 'invited' });
+    expect(await rowFor(second.eventId, mei.email)).toBeUndefined();
+    expect(await rowFor(second.eventId, 'forwarded@example.com')).toMatchObject({ userId: mei.id, answer: 'going' });
   });
 
   it('happens on every sign-in', async () => {

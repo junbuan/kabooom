@@ -145,7 +145,10 @@ export async function getEventForUser(db: Db, actor: SessionUser, eventId: strin
   return view;
 }
 
-/** The actor's events: invitations not yet answered, upcoming ones, and past ones (Phase 1 §7.1). */
+/**
+ * The actor's events (spec §5): invitations not yet joined, whatever their date, since bills are often split
+ * after the event; then upcoming and past ones they've joined.
+ */
 export async function listEventsForUser(db: Db, actor: SessionUser, now = new Date()): Promise<EventLists> {
   const memberCount = sql<number>`(select count(*)::int from ${participants} p2 where p2.event_id = ${events.id} and p2.answer = 'going')`;
   const rows = await db
@@ -161,7 +164,7 @@ export async function listEventsForUser(db: Db, actor: SessionUser, now = new Da
   const today = startOfMalaysiaDay(now).getTime();
   const tile = (r: (typeof rows)[number]): EventTile =>
     ({ id: r.id, title: r.title, startsAt: r.startsAt, place: r.place, memberCount: Number(r.memberCount), isOrganiser: r.role === 'host' });
-  const invitations = rows.filter(r => r.answer !== 'going' && r.startsAt.getTime() >= today).map(tile);
+  const invitations = rows.filter(r => r.answer !== 'going').map(tile);
   const upcoming = rows.filter(r => r.answer === 'going' && r.startsAt.getTime() >= today).map(tile);
   const allPast = rows.filter(r => r.answer === 'going' && r.startsAt.getTime() < today).map(tile).reverse();
   return { invitations, upcoming, past: allPast.slice(0, PAST_SHOWN), olderPastHidden: allPast.length > PAST_SHOWN };

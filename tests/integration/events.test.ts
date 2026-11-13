@@ -101,6 +101,18 @@ describe('Your events', () => {
     expect(lists.olderPastHidden).toBe(false);
   });
 
+  it('keeps an invitation under Invitations until it is joined, even once the event has happened', async () => {
+    const aina = await addUser(t.db, 'Aina');
+    const mei = await addUser(t.db, 'Mei');
+    // Last night's dinner, added afterwards so its bill can be split; Mei hasn't joined yet.
+    const dinner = await createEvent(t.db, aina, { ...details, title: 'Last night', date: '2026-11-12', time: '19:00' }, now);
+    const nextWeek = await createEvent(t.db, aina, { ...details, title: 'Next week', date: '2026-11-20', time: '19:00' }, now);
+    for (const { id } of [dinner, nextWeek]) await invite(id, mei);
+    const lists = await listEventsForUser(t.db, mei, now);
+    expect(lists.invitations.map(e => e.title)).toEqual(['Last night', 'Next week']);
+    expect([lists.upcoming, lists.past]).toEqual([[], []]);
+  });
+
   it('shows the 30 most recent past events and says when older ones are hidden', async () => {
     const aina = await addUser(t.db, 'Aina');
     for (let day = 1; day <= 31; day++) await createEvent(t.db, aina, { ...details, date: `2026-10-${String(day).padStart(2, '0')}` }, now);

@@ -1,7 +1,7 @@
 ---
 import { actions } from 'astro:actions';
 import AppLayout from '../../../../../layouts/AppLayout.astro';
-import { actionErrorMessage, closeHint, personStatusLabel, shareDetail } from '../../../../../lib/bills/copy';
+import { actionErrorMessage, closeHint, personStatusLabel, shareDetail, shareStatusLine } from '../../../../../lib/bills/copy';
 import { getBillForUser, type BillPersonView, type BillView } from '../../../../../lib/bills/read';
 import { getDb } from '../../../../../lib/db/client';
 import { RuleError } from '../../../../../lib/errors';
@@ -40,6 +40,7 @@ const hint = manage ? closeHint(bill, bill.splitMode) : null;
 const participantOf = (person: BillPersonView) => person.key.replace(/^member:/, '');
 // Closed: what the viewer owes, if anything. The payer's own share was paid when they paid the bill.
 const myShare = !open && you?.share && !you.isPayer ? you.share : null;
+const myShareLine = myShare ? shareStatusLine(myShare, bill.payer.name) : null;
 const nameOf = (person: BillPersonView) => (person.isYou ? `You (${person.name})` : person.name);
 ---
 <AppLayout title={bill.description}>
@@ -173,8 +174,7 @@ const nameOf = (person: BillPersonView) => (person.isYou ? `You (${person.name})
                 <button class="btn" type="submit">I've paid</button>
               </form>
             )}
-            {myShare.paymentStatus === 'says_paid' && <p class="pay-status">{`Waiting for ${bill.payer.name} to confirm`}</p>}
-            {myShare.paymentStatus === 'paid' && <p class="pay-status" data-paid>Paid</p>}
+            {myShareLine && <p class="pay-status" data-paid={myShare.paymentStatus === 'paid' ? '' : undefined}>{myShareLine}</p>}
           </section>
         )}
 
@@ -215,7 +215,7 @@ const nameOf = (person: BillPersonView) => (person.isYou ? `You (${person.name})
                         </form>
                       </>
                     )}
-                    {person.share.paymentStatus === 'paid' && <span class="pay-status" data-paid>Paid</span>}
+                    {person.share.paymentStatus === 'paid' && <span class="pay-status" data-paid>{person.share.amountSen === 0 ? 'Nothing to pay' : 'Paid'}</span>}
                   </span>
                 )}
               </li>
