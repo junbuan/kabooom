@@ -7,7 +7,7 @@ const json = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 const example = readFileSync('.env.example', 'utf8');
 const readme = readFileSync('README.md', 'utf8');
 const names = ['DATABASE_URL', 'BETTER_AUTH_SECRET', 'BETTER_AUTH_URL', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET',
-  'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'MAIL_FROM', 'MAIL_CAPTURE_DIR'];
+  'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'MAIL_FROM', 'MAIL_CAPTURE_DIR', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'RECEIPT_FAKE_TOTAL'];
 
 describe('deployment', () => {
   it('builds on Vercel through the build script', () =>
@@ -27,4 +27,5 @@ describe('deployment', () => {
     expect(readme).toContain(name);
   });
   it('the README gives the Google redirect address', () => expect(readme).toContain('/api/auth/callback/google'));
+  it('the README tells the owner how to get a Gemini key', () => expect(readme).toContain('Google AI Studio'));
 });

@@ -2,7 +2,13 @@
 
 Kaboom is a free web app that helps friends organise outings: plan it, split it, settle it.
 
-This repository holds the **foundation**: the Kaboom look and motion, sign-in with Google or an emailed code, a display name, an account page, and an empty "Your events" home. Events, invitations and RSVP come next; bill splitting, date voting and payment reminders after that. The design is in [`docs/superpowers/specs`](docs/superpowers/specs).
+What works today:
+
+- **Sign-in** with Google or an emailed code, a display name, and an account page.
+- **Events.** Create an event with a time and place, invite friends by email, and see who has joined. A friend joins by opening the emailed link, or with **Join** on their home page if they already have an account.
+- **Bill split.** Anyone in the event adds a bill, optionally from a receipt photo that Google Gemini reads. Everyone enters what they ate; the person who paid (or the organiser) approves each meal. The service charge, tax and rounding are shared in proportion to what each person ate, exactly to the sen. Once the bill is closed, everyone sees their share, the payer's "How to pay me" note, and an **I've paid** button.
+
+Date voting and payment reminders come next. The design is in [`docs/superpowers/specs`](docs/superpowers/specs).
 
 ## Run it on your computer
 
@@ -34,9 +40,11 @@ Open http://localhost:4321.
 
 The Google button only appears when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set, so you can ignore Google on your own computer.
 
+**Receipt photos locally.** Without a Gemini key, the Add a bill form just asks for the total. To try the receipt reading without Google, add `RECEIPT_FAKE_TOTAL=275.50` to `.env`: every photo then reads as RM 275.50 at "Test Restaurant". Never set it on Vercel; Kaboom refuses to start with it there.
+
 ## Put it online
 
-Five one-time steps. All of them are free.
+Six one-time steps. All of them are free.
 
 ### 1. Vercel
 
@@ -63,13 +71,21 @@ Five one-time steps. All of them are free.
 
 ### 4. Email (Gmail)
 
-Kaboom sends sign-in codes (and later, invitations) through a Gmail account.
+Kaboom sends sign-in codes and invitations through a Gmail account.
 
 1. Create a Gmail account for Kaboom, or use one you already have.
 2. In that Google Account, turn on **2-Step Verification** (Security → 2-Step Verification).
 3. Go to [App passwords](https://myaccount.google.com/apppasswords), create one named Kaboom, and copy the 16 characters.
 
-### 5. Environment variables
+### 5. Receipt reading (Gemini)
+
+Optional. Without it, people type the total of each bill themselves.
+
+1. Open [Google AI Studio](https://aistudio.google.com) and sign in with a Google account.
+2. Click **Get API key**, then **Create API key**, and copy it.
+3. It becomes `GEMINI_API_KEY` below.
+
+### 6. Environment variables
 
 In the Vercel project: **Settings → Environment Variables**. Add each of these, then **redeploy**.
 
@@ -85,8 +101,10 @@ In the Vercel project: **Settings → Environment Variables**. Add each of these
 | `SMTP_USER` | The Gmail address | Step 4 |
 | `SMTP_PASS` | The Gmail app password | Step 4 (the 16 characters, not the account password) |
 | `MAIL_FROM` | Who emails appear to come from | `Kaboom <your.address@gmail.com>` |
+| `GEMINI_API_KEY` | Reads totals off receipt photos (optional) | Step 5 |
+| `GEMINI_MODEL` | Which Gemini model reads them (optional) | Leave it unset for `gemini-3.5-flash`; see Good to know |
 
-Do **not** set `MAIL_CAPTURE_DIR` on Vercel. It is for your own computer and the tests only, and Kaboom refuses to start with it there, so real email can never be switched off by mistake.
+Do **not** set `MAIL_CAPTURE_DIR` or `RECEIPT_FAKE_TOTAL` on Vercel. They are for your own computer and the tests only, and Kaboom refuses to start with either there, so real email and real receipt reading can never be switched off by mistake.
 
 If you later move to your own domain, change `BETTER_AUTH_URL` and the two addresses in step 3 to match.
 
@@ -99,6 +117,8 @@ Google sign-in cannot be tested automatically, so try these once on the live sit
 - [ ] Sign in with **Google**, using the same email address. You land on Your events, and the Account page still shows the display name you chose: it is one account, not two.
 - [ ] Sign out, ask for a code, then ask for another straight away. You see "Please wait a minute before asking for another code."
 - [ ] Open the site on your phone. The nav sits at the bottom of the screen.
+- [ ] Create an event and invite another address of yours. The invitation arrives, and its link brings you into the event.
+- [ ] Add a bill with a photo of a real receipt. After a few seconds the total fills in (if it says "Couldn't read this receipt", see Good to know).
 
 If a page shows "Something went wrong", open the Vercel project's **Logs** tab. A missing setting is named there, for example `Email is not configured. Missing: SMTP_PASS`.
 
@@ -126,7 +146,9 @@ npm run check
 - **The database sleeps.** Neon's free database goes to sleep when nobody is using Kaboom and wakes on the next visit. The first page after a quiet spell can take a second or two longer.
 - **Preview deployments.** Vercel also builds a preview of every branch you push. Only the live site's build updates the database's tables; previews never do. Unless you turn on Neon's preview branches, a preview uses the live database, so try a branch that changes the database on your own computer first.
 - **Vercel's free plan** is for non-commercial use. That suits an app for friends; check Vercel's terms before Kaboom charges money.
-- **Sending limits.** One sign-in code per address per minute, five per hour, and three tries per code.
+- **Sending limits.** One sign-in code per address per minute, five per hour, and three tries per code. An organiser can send 100 invitations a day.
+- **Receipt photos go to Google.** When a reader is set up, each receipt photo is sent to Google Gemini to read the total. On the free tier, Google may use what it is sent to improve its products, so don't photograph anything private. The photo itself is kept with the bill in your own database.
+- **If every receipt says "Couldn't read this receipt".** Your key's free tier may not include `gemini-3.5-flash`. Set `GEMINI_MODEL` to `gemini-3.5-flash-lite` in Vercel and redeploy. The same message also appears once the free tier's daily limit is used up; people can still type the total.
 
 ## How it is built
 
@@ -134,6 +156,8 @@ npm run check
 - Postgres through [Drizzle](https://orm.drizzle.team); table definitions in `src/lib/db/schema.ts`, migrations in `drizzle/`.
 - [Better Auth](https://www.better-auth.com) for sign-in, wrapped in `src/lib/auth/`.
 - Email through one `Mailer` in `src/lib/mail/`.
+- The rules for events, invitations and bills in `src/lib/` (`events.ts`, `invites.ts`, `bills/`), each checked on the server; the split arithmetic in `src/lib/bills/split.ts`, in whole sen.
+- Receipt reading in `src/lib/receipts/`: Gemini, or a fake for tests.
 - The motion (spring, lift, page morph, nav highlight, icon animations) in `src/scripts/`, ported from the personal site.
 
 After changing `src/lib/db/schema.ts`, run `npm run db:generate` to write a new migration, and commit it.
