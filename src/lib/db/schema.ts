@@ -1,4 +1,5 @@
-import { bigint, bigserial, boolean, index, integer, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { bigint, bigserial, boolean, check, customType, index, integer, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 
 /**
  * Every table in one place, so one migration system owns them all.
@@ -69,11 +70,50 @@ export const rateLimit = pgTable('rate_limit', {
  * One row per email Kaboom tried to send. It enforces the sending limits and helps diagnose delivery.
  * `kind` is 'signin_code' or 'invite'; `status` is 'sent' or 'failed'.
  */
+/** An outing. Phase 1 §6.2; this step shows only some of its columns. */
+export const events = pgTable('events', {
+  id: text('id').primaryKey(),
+  hostId: text('host_id').notNull().references(() => user.id),
+  title: text('title').notNull(),
+  category: text('category').notNull().default('other'),
+  description: text('description').notNull().default(''),
+  location: text('location').notNull(),
+  startsAt: at('starts_at').notNull(),
+  driveUrl: text('drive_url'),
+  cancelledAt: at('cancelled_at'),
+  createdAt: at('created_at').notNull().defaultNow(),
+  updatedAt: at('updated_at').notNull().defaultNow(),
+}, t => [index('events_host_id_idx').on(t.hostId), index('events_starts_at_idx').on(t.startsAt)]);
+
+/**
+ * One row per person per event (Phase 1 §6.3): an invitation until an account is attached, and a
+ * membership once they have joined (`answer` 'going'). `role` is 'host' or 'guest'.
+ */
+export const participants = pgTable('participants', {
+  id: text('id').primaryKey(),
+  eventId: text('event_id').notNull().references(() => events.id, { onDelete: 'cascade' }),
+  email: text('email').notNull(),
+  userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+  role: text('role').notNull(),
+  answer: text('answer').notNull().default('invited'),
+  inviteTokenHash: text('invite_token_hash').unique(),
+  sendStatus: text('send_status').notNull().default('pending'),
+  lastSentAt: at('last_sent_at'),
+  invitedAt: at('invited_at').notNull().defaultNow(),
+  answeredAt: at('answered_at'),
+}, t => [
+  uniqueIndex('participants_event_email_idx').on(t.eventId, t.email),
+  uniqueIndex('participants_event_user_idx').on(t.eventId, t.userId).where(sql`${t.userId} is not null`),
+  index('participants_user_id_idx').on(t.userId),
+  index('participants_email_idx').on(t.email),
+]);
+
 export const emailLog = pgTable('email_log', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),
   kind: text('kind').notNull(),
   toEmail: text('to_email').notNull(),
   sentBy: text('sent_by').references(() => user.id, { onDelete: 'set null' }),
+  participantId: text('participant_id').references(() => participants.id, { onDelete: 'set null' }),
   status: text('status').notNull(),
   error: text('error'),
   createdAt: at('created_at').notNull().defaultNow(),
@@ -81,3 +121,70 @@ export const emailLog = pgTable('email_log', {
   index('email_log_to_created_idx').on(t.toEmail, t.createdAt),
   index('email_log_by_created_idx').on(t.sentBy, t.createdAt),
 ]);
+
+/** Raw bytes; node-postgres hands them over as a Buffer. */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
+
+/** A bill: amounts are whole sen. `splitMode` is 'by_meal' or 'equal'; `status` is 'open' or 'closed'. */
+export const bills = pgTable('bills', {
+  id: text('id').primaryKey(),
+  eventId: text('event_id').notNull().references(() => events.id, { onDelete: 'cascade' }),
+  payerParticipantId: text('payer_participant_id').notNull().references(() => participants.id),
+  createdByParticipantId: text('created_by_participant_id').notNull().references(() => participants.id),
+  description: text('description').notNull(),
+  totalSen: integer('total_sen').notNull(),
+  splitMode: text('split_mode').notNull().default('by_meal'),
+  status: text('status').notNull().default('open'),
+  closedAt: at('closed_at'),
+  createdAt: at('created_at').notNull().defaultNow(),
+  updatedAt: at('updated_at').notNull().defaultNow(),
+}, t => [index('bills_event_id_idx').on(t.eventId)]);
+
+/** A bill's receipt photo, kept apart so reading bills never loads the bytes. */
+export const billPhotos = pgTable('bill_photos', {
+  billId: text('bill_id').primaryKey().references(() => bills.id, { onDelete: 'cascade' }),
+  contentType: text('content_type').notNull(),
+  data: bytea('data').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  createdAt: at('created_at').notNull().defaultNow(),
+});
+
+/**
+ * A person on a bill: a member of the event, or someone not on Kaboom (by name), never both.
+ * `status` is 'not_entered', 'waiting', 'approved', 'sent_back' or 'not_on_bill'.
+ */
+export const billPeople = pgTable('bill_people', {
+  id: text('id').primaryKey(),
+  billId: text('bill_id').notNull().references(() => bills.id, { onDelete: 'cascade' }),
+  participantId: text('participant_id').references(() => participants.id),
+  guestName: text('guest_name'),
+  mealSen: integer('meal_sen'),
+  status: text('status').notNull().default('not_entered'),
+  note: text('note'),
+  enteredByParticipantId: text('entered_by_participant_id'),
+  decidedByParticipantId: text('decided_by_participant_id'),
+  createdAt: at('created_at').notNull().defaultNow(),
+  updatedAt: at('updated_at').notNull().defaultNow(),
+}, t => [
+  check('bill_people_member_or_guest', sql`(${t.participantId} is null) <> (${t.guestName} is null)`),
+  uniqueIndex('bill_people_bill_participant_idx').on(t.billId, t.participantId).where(sql`${t.participantId} is not null`),
+  index('bill_people_bill_id_idx').on(t.billId),
+]);
+
+/** What each person owes on a closed bill. `paymentStatus` is 'owed', 'says_paid' or 'paid'. */
+export const billShares = pgTable('bill_shares', {
+  billPersonId: text('bill_person_id').primaryKey().references(() => billPeople.id, { onDelete: 'cascade' }),
+  billId: text('bill_id').notNull().references(() => bills.id, { onDelete: 'cascade' }),
+  amountSen: integer('amount_sen').notNull(),
+  paymentStatus: text('payment_status').notNull(),
+  saysPaidAt: at('says_paid_at'),
+  paidAt: at('paid_at'),
+  paidByParticipantId: text('paid_by_participant_id'),
+}, t => [index('bill_shares_bill_id_idx').on(t.billId)]);
+
+/** "How to pay me", kept apart from the sign-in library's user table. */
+export const profiles = pgTable('profiles', {
+  userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+  payDetails: text('pay_details').notNull().default(''),
+  updatedAt: at('updated_at').notNull().defaultNow(),
+});

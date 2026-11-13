@@ -8,6 +8,13 @@
       "when": 1794503489462,
       "tag": "0000_abandoned_killmonger",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1794590208763,
+      "tag": "0001_pretty_fenris",
+      "breakpoints": true
     }
   ]
 }
