@@ -1,0 +1,26 @@
+import { describe, it, expect } from 'vitest';
+import { RuleError, validation, notFound, conflict, limitExceeded } from '../../src/lib/errors';
+import { newId, newInviteToken, hashToken } from '../../src/lib/ids';
+
+describe('rule errors', () => {
+  it('carry a kind, and a validation error leads with its first message', () => {
+    const e = validation({ total: 'Enter the total, like 275.50.' });
+    expect(e).toBeInstanceOf(RuleError);
+    expect([e.kind, e.message, e.fields.total]).toEqual(['validation', 'Enter the total, like 275.50.', 'Enter the total, like 275.50.']);
+    expect([notFound().kind, conflict('x').kind, limitExceeded('y').message]).toEqual(['not_found', 'conflict', 'y']);
+  });
+});
+
+describe('ids', () => {
+  it('are 12 base-62 characters and do not repeat', () => {
+    const ids = new Set(Array.from({ length: 2000 }, newId));
+    expect(ids.size).toBe(2000);
+    for (const id of ids) expect(id).toMatch(/^[0-9A-Za-z]{12}$/);
+  });
+  it('invite tokens come with a hash that can be recomputed', () => {
+    const { token, hash } = newInviteToken();
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(hashToken(token)).toBe(hash);
+  });
+});
