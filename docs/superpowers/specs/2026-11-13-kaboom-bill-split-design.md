@@ -52,6 +52,16 @@ A bill needs an event and people in it, so this also builds the smallest useful 
 - **No emails about bills in this step.** The event page shows what is waiting for you. Reminders are Phase 4.
 - **The add-bill screen says "Receipt photos are read by Google Gemini."** On the free tier Google may use what is sent to improve its products.
 
+### 2.5 Calls settled after a builder's read-through (for the owner to check)
+
+- **"Joined" means the person said yes.** The owner's words are "everyone that joined the event". Opening an invitation link and signing in joins. Someone whose account was attached without opening a link sees the event under Invitations, with a **Join** button. Only people who have joined are listed on bills and can see them.
+- **A failed invitation email can be retried** from the organiser's invite list, by a "Not sent · Retry" button. Without it, a failed invitation could never be fixed in this step.
+- **The payer may be off the bill**, for example when they paid but didn't eat. They then have no share, and everyone on the bill owes their share to them.
+- **The total cannot drop below any single meal.** An edit that would do so is refused with a message saying whose meal it is.
+- **People can clear their own entry**, which returns it to Not entered, as well as change it.
+- **Every change to a bill locks that bill** for the length of the change, so closing, reopening, paying and entering meals never interleave.
+- **Event tiles are plain** in this step: the foundation's lift and its card-to-page morph, but no covers or category icons yet.
+
 ## 3. Goals, non-goals, anti-goals
 
 **Goals**
@@ -85,15 +95,15 @@ This slice builds Phase 1's tables in full, so the rest of Phase 1 later adds sc
 |---|---|---|
 | Tables | `events`, `participants`, and `email_log.participant_id`, exactly as Phase 1 §6.2–6.4 | Phase 1 |
 | Create | Title (1–80 characters), date and time (Malaysia time), place (1–120). Category defaults to `other`; description, Drive link and cancelling are not shown yet. The creator is the organiser (`role: host`) | Phase 1 §7.1, reduced |
-| Invite | Organiser only. Up to 20 addresses per submission, 50 people per event, 100 invitation emails per organiser per day. Each address gets the invitation email from Phase 1 §9. An address that already has an account is attached at once | Phase 1 §7.2 `inviteByEmail` |
-| Join | `/invite/[token]` and linking by email on every sign-in, exactly as Phase 1 §7.2 (`openInvite`, `linkInvitesForUser`), including the "used", "invalid" and cancelled-link pages | Phase 1 §7.2, §10.8 |
-| Members | A member is a participant with an account attached. Members see each other's names; only the organiser sees invited email addresses | Phase 1 §7.1 member view |
-| Your events | The home page lists the events you are in: upcoming first, soonest first, then past ones | Phase 1 §10.5, reduced |
+| Invite | Organiser only. Up to 20 addresses per submission, 50 people per event, 100 invitation emails per organiser per day. Each address gets the invitation email from Phase 1 §9. An address that already has an account is attached at once. An invitation whose email failed, or is still sending after two minutes, shows "Not sent" with a **Retry** button that follows Phase 1's resend rules (a new token, counted toward the daily limit) | Phase 1 §7.2 `inviteByEmail`, `resendInvite` (failed rows only) |
+| Join | `/invite/[token]` and linking by email on every sign-in, as Phase 1 §7.2 (`openInvite`, `linkInvitesForUser`), including the "used", "invalid" and cancelled-link pages. **In addition:** whenever `openInvite` ends in `ok`, the person has joined, so their `answer` becomes `going` (with `answered_at`) if it was `invited`. The organiser is `going` from the start. A person attached without opening a link (an existing account, or linked by email) sees the event under Invitations with a **Join** button, which also sets `going` | Phase 1 §7.2, §10.8 |
+| Members | A member is a participant who has joined (`answer` is `going`). Members see each other's names and the bills. Someone invited but not yet joined sees only the event's title, date and time, place, and the **Join** button. Only the organiser sees invited email addresses | Phase 1 §7.1 member view |
+| Your events | The home page has three groups: Invitations (not yet joined, each with **Join**), Upcoming (soonest first) and Past (most recent first). Tiles are plain, with the foundation's lift and its card-to-page morph on the title; no covers or category icons yet | Phase 1 §7.1 home groups, §10.5 reduced |
 | Event page | Title, date and time, place, members, the organiser's invite box, and the bills section (§9) | Phase 1 §10.7, reduced |
 | Nav | Adds the **New event** item (a plus icon) between Events and Account | Phase 1 §10.2 |
-| Privacy | Anyone not in the event gets the 404 page for it and for all of its bills | Phase 1 §15 |
+| Privacy | Anyone not invited to the event gets the 404 page for it. Anyone who hasn't joined gets the 404 page for its bills and photos | Phase 1 §15 |
 
-RSVP answers are not shown yet: joining attaches the account and leaves `answer` as `invited`. Every member is listed on bills until RSVP ships.
+"Maybe" and "Can't go" arrive with RSVP. Until then, joining is the only answer. When RSVP ships, only people answering "Going" stay listed on new bills.
 
 ## 6. Bills: how they behave
 
@@ -111,7 +121,7 @@ If Gemini cannot read it, the form says "Couldn't read this receipt — type the
 
 ### 6.2 Who is on a bill
 
-- Every member of the event, while the bill is open. Someone who joins later appears on open bills as "Not entered".
+- Every member of the event (everyone who has joined, §5), while the bill is open. Someone who joins later appears on open bills as "Not entered".
 - Plus anyone the payer or the organiser adds by name as **not on Kaboom** (1–50 characters, up to 10 per bill).
 - The payer or the organiser can mark anyone **Not on this bill**, and put them back.
 - Closing the bill freezes the list.
@@ -127,6 +137,7 @@ If Gemini cannot read it, the form says "Couldn't read this receipt — type the
 | Not on this bill | Pays nothing on this bill | The payer or organiser can put them back |
 
 - An amount entered by someone who may approve on that bill (the payer, or the organiser) is approved at once. This includes their own.
+- While the bill is open, a person can change their own entry or clear it. A Waiting entry stays Waiting; an Approved entry goes back to Waiting; a cleared entry returns to Not entered.
 - A meal is RM 0.00 to the bill's total. A meal larger than the whole bill is refused as a typo.
 - People not on Kaboom have no account, so their entries are always made by the payer or the organiser, and are approved.
 
@@ -160,12 +171,16 @@ Closing computes the shares (§7) and stores them, so later changes to the event
 | Paid | "Paid" | "Paid" | — |
 
 - The payer's own share is Paid from the start: they paid the bill.
+- The payer may be marked Not on this bill, for example when they paid but didn't eat. They then have no share, and everyone on the bill owes their share to them.
 - A person not on Kaboom can only be marked paid by the payer or the organiser.
 - The organiser can do anything the payer can on any bill.
 
 ### 6.8 Edits while open
 
 The payer or the organiser can change the description, total, photo, payer and split mode while the bill is open. Entries and approvals stay, and the pool updates.
+
+- The total cannot drop below any single meal on the bill. Such an edit is refused with "Fariq's meal (RM 50.00) is more than that. Send it back first."
+- Changing the payer keeps every approval. The new payer approves from then on, and becomes the person owed when the bill closes.
 
 ### 6.9 The event page's bill list
 
@@ -241,7 +256,7 @@ All amounts are whole numbers of sen. The total is at most 9,999,999 sen, so eve
 | Setting | Meaning |
 |---|---|
 | `GEMINI_API_KEY` | Required to scan. A free key from Google AI Studio. Without it, the scan button is hidden and people type the total |
-| `GEMINI_MODEL` | Optional. The default is the current stable Flash model on Gemini's free tier. Google's pages currently show both `gemini-3.5-flash` and `gemini-3.6-flash`, so confirm the exact ID and its free-tier eligibility when planning |
+| `GEMINI_MODEL` | Optional. The default is the current stable Flash model on Gemini's free tier. Google's pages currently show both `gemini-3.5-flash` and `gemini-3.6-flash`, so confirm the exact ID and its free-tier eligibility when planning. If the model isn't available on the key, Google's error counts as a failed reading like any other, and the live test (§13) shows it |
 | `RECEIPT_FAKE_TOTAL` | Development and tests only. A fake reader returns this total and the shop name "Test Restaurant". Refused on Vercel, like `MAIL_CAPTURE_DIR` |
 
 The SDK is `@google/genai` (3.x). Like the mailer, the reader sits behind a small interface with a Gemini implementation and a fake.
@@ -322,19 +337,23 @@ New tables, in addition to Phase 1's `events` and `participants`. Ids are text u
 
 ## 11. Rules
 
-All rules live in rules modules (Phase 1 §5.2): each function takes the database and the acting user, and checks permission and state on the server. Anyone not in the event gets `NotFound`.
+All rules live in rules modules (Phase 1 §5.2): each function takes the database and the acting user, and checks permission and state on the server. Anyone who hasn't joined the event gets `NotFound` for its bills.
+
+Every rule that changes a bill, its people or its shares runs in one transaction that first locks the bill's row (`SELECT … FOR UPDATE`) and then re-checks the state. So closing, reopening, paying and entering meals never interleave. A group's bills see little contention, so the cost is negligible.
 
 | Function | Who | Checks |
 |---|---|---|
 | `addBill` | Any member | Fields (§6.1). Payer is the actor unless the organiser picks another member. Photo checks (§8.2). 50 bills per event |
-| `updateBill` | Payer, organiser | Open |
+| `updateBill` | Payer, organiser | Open. The total is not below any single meal (§6.8) |
 | `deleteBill` | Payer, organiser | Open |
-| `enterMeal` (own) | A member on the bill | Open; by-meal mode; amount (§6.3). Approved at once when the actor may approve |
+| `enterMeal`, `clearMeal` (own) | A member on the bill | Open; by-meal mode; amount (§6.3). Approved at once when the actor may approve |
 | `enterMealFor`, `addGuest` | Payer, organiser | Open. Approved at once. 10 guests per bill |
 | `approveMeal`, `sendBack` | Payer, organiser | Open; the entry is Waiting **and its amount is still the one the approver saw**. Otherwise `Conflict`: "Fariq changed his meal. Check it again" |
 | `markNotOnBill`, `putBack` | Payer, organiser | Open |
-| `closeBill` | Payer, organiser | §6.6. In one transaction that locks the bill row (`SELECT … FOR UPDATE`): re-check, compute (§7), write shares, set closed |
-| `reopenBill` | Payer, organiser | §6.6, in one locked transaction |
+| `closeBill` | Payer, organiser | §6.6. Re-check, compute (§7), write the shares, set closed |
+| `reopenBill` | Payer, organiser | §6.6 |
+| `joinEvent` | An invited person | Their participant row is attached to them and its answer is `invited`. It becomes `going` |
+| `retryInvite` | Organiser | The invitation's email status is `failed`, or `pending` for over two minutes. Follows Phase 1's resend rules |
 | `markIPaid` | The person who owes | Closed; their share is Owed |
 | `confirmPaid`, `markPaid`, `notYet` | Payer, organiser | Closed; the share's status allows it (§6.7) |
 | `setPayDetails` | Anyone signed in | 0–200 characters |
@@ -375,6 +394,8 @@ One new step in the README: create a free API key in Google AI Studio, and add i
 ## 16. Done means
 
 - [ ] An organiser creates an event, invites two friends by email, and both join through their links.
+- [ ] Someone invited with an existing account sees the event under Invitations, can't see its bills until they tap **Join**, and is listed on bills after joining.
+- [ ] A failed invitation email can be retried.
 - [ ] A member photographs a receipt and the total and shop name appear (fake reader in tests; real Gemini with a key).
 - [ ] Without a key, or when reading fails, the total can be typed and the photo is still kept.
 - [ ] Members enter their meals; the payer approves or sends back; the pool updates.
