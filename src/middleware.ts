@@ -3,6 +3,12 @@ import { getAuth } from './lib/auth';
 import { withRetry } from './lib/db/client';
 import { classifyPath, decide } from './lib/session';
 
+/** Adds the sign-in library's cookies (a renewed or a cleared session) to a response. */
+function withSessionCookies(response: Response, cookies: string[]): Response {
+  for (const cookie of cookies) response.headers.append('Set-Cookie', cookie);
+  return response;
+}
+
 /**
  * Runs before every page and action: finds out who is signed in, puts them on `locals.user`,
  * and turns away requests that may not go ahead (see `decide` in lib/session.ts).
@@ -17,15 +23,19 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const access = classifyPath(url.pathname);
   if (access === 'asset' || access === 'auth-api') return next();
 
-  let session;
+  let result;
   try {
     // A free database sleeps when idle; one retry covers the moment it takes to wake.
-    session = await withRetry(() => getAuth().api.getSession({ headers: request.headers }));
+    result = await withRetry(() => getAuth().api.getSession({ headers: request.headers, returnHeaders: true }));
   } catch (error) {
     locals.user = null;
     locals.sessionFailed = true;
     throw error;
   }
+  const session = result.response;
+  // Loading a session can renew it (sessions last 30 days and renew while in use). The renewal is a new
+  // cookie, and it must reach the browser, or the browser still drops the session 30 days after sign-in.
+  const sessionCookies = result.headers?.getSetCookie() ?? [];
   locals.user = session
     ? { id: session.user.id, name: session.user.name, email: session.user.email, image: session.user.image ?? null }
     : null;
@@ -34,11 +44,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (decision.kind === 'redirect') {
     // 303 after a form post, so the browser fetches the next page with GET.
     const status = request.method === 'GET' || request.method === 'HEAD' ? 302 : 303;
-    return new Response(null, { status, headers: { Location: decision.to, 'X-Robots-Tag': 'noindex' } });
+    const redirect = new Response(null, { status, headers: { Location: decision.to, 'X-Robots-Tag': 'noindex' } });
+    return withSessionCookies(redirect, sessionCookies);
   }
 
   const response = await next();
   // Only the landing page may appear in search engines.
   if (url.pathname !== '/') response.headers.set('X-Robots-Tag', 'noindex');
-  return response;
+  return withSessionCookies(response, sessionCookies);
 });

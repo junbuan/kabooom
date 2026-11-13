@@ -72,3 +72,15 @@ export async function signIn(page: Page, email: string, name?: string): Promise<
     await page.waitForURL(url => !url.pathname.startsWith('/welcome'));
   }
 }
+
+/**
+ * Makes a person's session look 29 days old: it expires in a day and was last renewed long ago, so the
+ * next request that loads it should renew it.
+ */
+export async function ageSession(email: string): Promise<void> {
+  await sql(
+    `update session set expires_at = now() + interval '1 day', updated_at = now() - interval '29 days'
+     where user_id = (select id from "user" where email = $1)`,
+    [email],
+  );
+}
