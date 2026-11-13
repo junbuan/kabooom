@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { selectMailer } from '../../src/lib/mail/mailer';
 import { createCaptureMailer, readCaptured } from '../../src/lib/mail/capture';
 import { createSmtpMailer } from '../../src/lib/mail/smtp';
-import { signInCodeEmail } from '../../src/lib/mail/templates';
+import { inviteEmail, signInCodeEmail } from '../../src/lib/mail/templates';
 
 const smtp = { SMTP_HOST: 'smtp.gmail.com', SMTP_PORT: '465', SMTP_USER: 'u', SMTP_PASS: 'p', MAIL_FROM: 'Kaboom <k@example.com>' };
 const message = { to: 'a@example.com', subject: 'Hi', html: '<p>Hi</p>', text: 'Hi' };
@@ -79,4 +79,19 @@ describe('signInCodeEmail', () => {
   });
   it('never treats what it is given as markup', () =>
     expect(signInCodeEmail({ code: '<b>1</b>' }).html).not.toContain('<b>'));
+});
+
+describe('inviteEmail', () => {
+  const email = inviteEmail({ hostName: 'Aina', title: 'Steamboat <Night>', startsAt: new Date('2026-10-31T11:00:00Z'), place: 'Haidilao SS15', link: 'http://localhost:4329/invite/abc' });
+  it('names who invited them to what', () => expect(email.subject).toBe('Aina invited you to Steamboat <Night>'));
+  it('says when, where, and how to open it', () => {
+    expect(email.text).toContain('Sat, 31 Oct · 7:00 PM · Haidilao SS15');
+    expect(email.text).toContain('View invitation: http://localhost:4329/invite/abc');
+    expect(email.text).toContain("If you weren't expecting this, you can ignore this email.");
+    expect(email.html).toMatch(/href="http:\/\/localhost:4329\/invite\/abc"/);
+  });
+  it('never treats a title as markup', () => {
+    expect(email.html).toContain('Steamboat &lt;Night&gt;');
+    expect(email.html).not.toContain('<Night>');
+  });
 });

@@ -7,12 +7,21 @@ export type EmailKind = 'signin_code' | 'invite';
 /** Notes one attempt to send an email, whether it worked or not. */
 export async function recordEmail(
   db: Db,
-  entry: { kind: EmailKind; toEmail: string; sentBy?: string | null; status: 'sent' | 'failed'; error?: string | null },
+  entry: {
+    kind: EmailKind;
+    toEmail: string;
+    sentBy?: string | null;
+    /** For invitations: which invitation the email was for. */
+    participantId?: string | null;
+    status: 'sent' | 'failed';
+    error?: string | null;
+  },
 ): Promise<void> {
   await db.insert(emailLog).values({
     kind: entry.kind,
     toEmail: entry.toEmail,
     sentBy: entry.sentBy ?? null,
+    participantId: entry.participantId ?? null,
     status: entry.status,
     error: entry.error ?? null,
   });

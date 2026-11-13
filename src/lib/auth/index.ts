@@ -4,6 +4,7 @@ import { emailOTP } from 'better-auth/plugins/email-otp';
 import { getDb, type Db } from '../db/client';
 import * as schema from '../db/schema';
 import { env, requireEnv } from '../env';
+import { linkInvitesForUser } from '../invites';
 import { getMailer, type Mailer } from '../mail/mailer';
 import { sendOutcome, sendSignInCode } from './send-code';
 
@@ -45,6 +46,20 @@ export function createAuth(deps: { db: Db; mailer: Mailer; config: AuthConfig })
       },
     },
     advanced: { ipAddress: { ipAddressHeaders: ['x-vercel-forwarded-for', 'x-forwarded-for'] } },
+    // After every sign-in, attach invitations sent to the person's address. Never let it block a sign-in.
+    databaseHooks: {
+      session: {
+        create: {
+          async after(session) {
+            try {
+              await linkInvitesForUser(db, session.userId);
+            } catch (error) {
+              console.error('Linking invitations failed:', error);
+            }
+          },
+        },
+      },
+    },
     // The library's own "update my profile" endpoint takes any name and picture URL unchecked. Kaboom
     // changes names only through its account action, which applies the 1–50 character rule. Server code
     // calling auth.api.updateUser is not affected: this only closes the public /api/auth/update-user.
