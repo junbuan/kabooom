@@ -1,0 +1,85 @@
+import { test, expect } from '@playwright/test';
+import { expectAccessible, joinedFriend, newEventAsOrganiser, seedMember } from './helpers';
+
+test('the design example, from receipt to paid', async ({ browser }) => {
+  // Aina organises and pays; Fariq joins by link; Jun Hao and Mei are seeded members; Uncle Lim isn't on Kaboom.
+  const aina = await (await browser.newContext()).newPage();
+  const eventUrl = await newEventAsOrganiser(aina, 'Aina');
+  await aina.goto('/account');
+  await aina.getByLabel('How to pay me').fill('DuitNow 012-345 6789');
+  await aina.getByRole('button', { name: 'Save' }).last().click();
+  // Saving posts in the background; let it land before the next step navigates away.
+  await expect(aina.getByText('Saved.')).toBeVisible();
+  const fariq = await joinedFriend(browser, aina, eventUrl, 'Fariq');
+  const eventId = new URL(eventUrl).pathname.split('/')[2];
+  await seedMember(eventId, 'Jun Hao');
+  await seedMember(eventId, 'Mei');
+
+  await aina.goto(eventUrl);
+  await aina.getByRole('link', { name: 'Add a bill' }).click();
+  await aina.getByLabel('What it was').fill('Haidilao SS15');
+  await aina.getByLabel('Total').fill('275.50');
+  await aina.getByRole('button', { name: 'Save bill' }).click();
+  await expect(aina.getByRole('heading', { level: 1, name: 'Haidilao SS15' })).toBeVisible();
+  const billUrl = aina.url();
+  await aina.getByLabel('Your meal').fill('60.00');
+  await aina.getByRole('button', { name: 'Save' }).first().click();
+  await fariq.goto(billUrl);
+  await fariq.getByLabel('Your meal').fill('50.00');
+  await fariq.getByRole('button', { name: 'Save' }).first().click();
+  await expect(fariq.getByRole('row', { name: /Fariq/ })).toContainText('Waiting');
+  await aina.reload();
+  await aina.getByRole('row', { name: /Fariq/ }).getByRole('button', { name: 'Approve' }).click();
+  // Each button posts and the page is swapped in afresh; typing before it lands would be wiped.
+  await expect(aina.getByRole('row', { name: /Fariq/ })).toContainText('Approved');
+  for (const [name, meal] of [['Jun Hao', '50.00'], ['Mei', '40.00']]) {
+    const row = aina.getByRole('row', { name: new RegExp(name) });
+    await row.getByLabel('Meal').fill(meal);
+    await row.getByRole('button', { name: 'Enter for them' }).click();
+    await expect(aina.getByRole('row', { name: new RegExp(name) })).toContainText('Approved');
+  }
+  await aina.getByLabel('Name').fill('Uncle Lim');
+  await aina.getByLabel('Their meal').fill('30.00');
+  await aina.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(aina.getByText('Left in the pool RM 45.50')).toBeVisible();
+  await aina.getByRole('button', { name: 'Close bill' }).click();
+
+  for (const share of ['Aina RM 71.87', 'Fariq RM 59.89', 'Jun Hao RM 59.89', 'Mei RM 47.91', 'Uncle Lim RM 35.94'])
+    await expect(aina.getByText(share)).toBeVisible();
+
+  await fariq.goto(billUrl);
+  await expect(fariq.getByText('Your share RM 59.89')).toBeVisible();
+  await expect(fariq.getByText('(meal RM 50.00 + RM 9.89 of the rest)')).toBeVisible();
+  await expect(fariq.getByText('How to pay Aina: DuitNow 012-345 6789')).toBeVisible();
+  await fariq.getByRole('button', { name: "I've paid" }).click();
+  await expect(fariq.getByText('Waiting for Aina to confirm')).toBeVisible();
+  await aina.reload();
+  await expect(aina.getByText("Fariq says they've paid")).toBeVisible();
+  await aina.getByRole('button', { name: 'Got it' }).click();
+  await expect(aina.getByText("Fariq says they've paid")).toHaveCount(0);
+  await fariq.reload();
+  await expect(fariq.getByText('Paid', { exact: true })).toBeVisible();
+  await expectAccessible(fariq);
+});
+
+test('the payer can reopen a bill before anyone has paid, and mark a payment by hand', async ({ browser }) => {
+  const aina = await (await browser.newContext()).newPage();
+  const eventUrl = await newEventAsOrganiser(aina, 'Aina');
+  await seedMember(new URL(eventUrl).pathname.split('/')[2], 'Mei');
+  await aina.goto(eventUrl);
+  await aina.getByRole('link', { name: 'Add a bill' }).click();
+  await aina.getByLabel('What it was').fill('Boba run');
+  await aina.getByLabel('Total').fill('20.00');
+  await aina.getByLabel('Equally').check();
+  await aina.getByRole('button', { name: 'Save bill' }).click();
+  await aina.getByRole('button', { name: 'Close bill' }).click();
+  await expect(aina.getByText('Mei RM 10.00')).toBeVisible();
+  await aina.getByRole('button', { name: 'Reopen bill' }).click();
+  await expect(aina.getByRole('button', { name: 'Close bill' })).toBeEnabled();
+  await aina.getByRole('button', { name: 'Close bill' }).click();
+  await aina.getByRole('button', { name: 'Mark paid' }).click();
+  await expect(aina.getByRole('button', { name: 'Reopen bill' })).toHaveCount(0);
+  await expectAccessible(aina);
+  await aina.goto(eventUrl);
+  await expect(aina.getByText('Closed · Everyone has paid')).toBeVisible();
+});

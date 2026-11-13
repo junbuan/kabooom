@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { actionErrorMessage, closeHint, personStatusLabel, positionLine } from '../../src/lib/bills/copy';
+import { actionErrorMessage, closeHint, personStatusLabel, positionLine, shareDetail } from '../../src/lib/bills/copy';
 import type { BillPosition } from '../../src/lib/bills/read';
 
 describe('positionLine', () => {
@@ -65,4 +65,13 @@ describe('actionErrorMessage', () => {
     // A form that failed its own checks carries zod's wording, which isn't for people.
     [{ code: 'BAD_REQUEST', message: 'Failed to validate: [...]', type: 'AstroActionInputError' }, 'Something went wrong. Try again.'],
   ])('%j reads %j', (error, text) => expect(actionErrorMessage(error)).toBe(text));
+});
+
+describe('shareDetail', () => {
+  it.each([
+    [5000, 5989, '(meal RM 50.00 + RM 9.89 of the rest)'],
+    [6000, 6000, '(meal RM 60.00 + RM 0.00 of the rest)'],
+    // Meals adding up to more than the bill: the share is less than the meal.
+    [5000, 4800, '(meal RM 50.00 less RM 2.00 of the discount)'],
+  ])('a meal of %i sen and a share of %i sen reads %j', (meal, share, text) => expect(shareDetail(meal, share)).toBe(text));
 });

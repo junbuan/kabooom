@@ -286,3 +286,13 @@
 .guest-form input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .close-form .btn { justify-self: start; }
 .share-list { display: grid; gap: 6px; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+
+/* A closed bill. */
+.your-share { display: grid; gap: 8px; justify-items: start; padding: 20px 22px; border-radius: 22px; background: var(--panel); }
+.your-share-amount { font-family: var(--display); font-size: clamp(1.375rem, 4vw, 1.75rem); font-variant-numeric: tabular-nums; }
+.share-detail, .pay-details { color: var(--body-text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pay-status { font-size: 0.9375rem; font-weight: 500; color: var(--link); }
+.pay-status[data-paid] { color: var(--success); }
+.share-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.share-line { font-weight: 500; }
+.share-settle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

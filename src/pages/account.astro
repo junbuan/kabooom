@@ -2,6 +2,8 @@
 import { actions, isInputError } from 'astro:actions';
 import AppLayout from '../layouts/AppLayout.astro';
 import Field from '../components/Field.astro';
+import { getDb } from '../lib/db/client';
+import { getPayDetails } from '../lib/profiles';
 
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
 const user = Astro.locals.user;
@@ -9,6 +11,8 @@ if (!user) return Astro.redirect('/signin?next=%2Faccount');
 
 const result = Astro.getActionResult(actions.account.updateName);
 if (result && !result.error) return Astro.redirect('/account?saved=1');
+const payResult = Astro.getActionResult(actions.account.setPayDetails);
+if (payResult && !payResult.error) return Astro.redirect('/account?saved=1');
 
 let name = user.name;
 let nameError: string | undefined;
@@ -18,7 +22,17 @@ if (result?.error) {
   if (typeof sent === 'string') name = sent;
   nameError = isInputError(result.error) ? result.error.fields.name?.[0] : 'Something went wrong. Try again.';
 }
-const saved = !result && Astro.url.searchParams.get('saved') === '1';
+
+let payDetails = await getPayDetails(getDb(), user.id);
+let payError: string | undefined;
+if (payResult?.error) {
+  const sent = (await Astro.request.clone().formData()).get('payDetails');
+  if (typeof sent === 'string') payDetails = sent;
+  payError = !isInputError(payResult.error) && payResult.error.code === 'BAD_REQUEST'
+    ? payResult.error.message
+    : isInputError(payResult.error) ? 'Keep it to 200 characters or fewer.' : 'Something went wrong. Try again.';
+}
+const saved = !result && !payResult && Astro.url.searchParams.get('saved') === '1';
 ---
 <AppLayout title="Account">
   <div class="narrow account">
@@ -27,6 +41,18 @@ const saved = !result && Astro.url.searchParams.get('saved') === '1';
     {saved && <p class="notice" role="status">Saved.</p>}
     <form class="auth-form" method="POST" action={actions.account.updateName}>
       <Field label="Display name" name="name" value={name} maxlength="50" autocomplete="name" required error={nameError} />
+      <button class="btn" type="submit">Save</button>
+    </form>
+    <form class="auth-form" method="POST" action={actions.account.setPayDetails}>
+      <Field
+        label="How to pay me"
+        name="payDetails"
+        value={payDetails}
+        maxlength="200"
+        autocomplete="off"
+        hint="Shown to people who owe you, for example a DuitNow number."
+        error={payError}
+      />
       <button class="btn" type="submit">Save</button>
     </form>
     <button type="button" class="btn secondary" data-auth="signout">Sign out</button>

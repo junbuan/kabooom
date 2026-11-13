@@ -1,21 +1,25 @@
 ---
 import type { HTMLAttributes } from 'astro/types';
 
-// A labelled text input with room for an error underneath. Anything that isn't listed here goes
+// A labelled text input with room for a hint and an error underneath. Anything that isn't listed here goes
 // straight onto the <input>: type, autocomplete, inputmode, maxlength, required…
 interface Props extends Omit<HTMLAttributes<'input'>, 'name' | 'value' | 'id'> {
   label: string;
   name: string;
   value?: string;
   /** Shown under the input, and tied to it for screen readers. */
+  hint?: string;
+  /** Shown under the input, and tied to it for screen readers. */
   error?: string;
 }
 
-const { label, name, type = 'text', value, error, ...rest } = Astro.props;
+const { label, name, type = 'text', value, hint, error, ...rest } = Astro.props;
 const id = `field-${name}`;
+const describedBy = [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
 ---
 <div class="field">
   <label for={id}>{label}</label>
-  <input id={id} name={name} type={type} value={value} aria-invalid={error ? 'true' : undefined} aria-describedby={error ? `${id}-error` : undefined} {...rest} />
+  <input id={id} name={name} type={type} value={value} aria-invalid={error ? 'true' : undefined} aria-describedby={describedBy} {...rest} />
+  {hint && <p class="field-hint" id={`${id}-hint`}>{hint}</p>}
   <p class="field-error" id={`${id}-error`}>{error}</p>
 </div>

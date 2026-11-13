@@ -67,3 +67,11 @@ export function actionErrorMessage(error: { code: string; message: string; type?
   if (error.type === 'AstroActionInputError') return 'Something went wrong. Try again.';
   return SAYABLE.has(error.code) ? error.message : 'Something went wrong. Try again.';
 }
+
+/** How a by-meal share came about: the meal, plus its part of what was left over (or less its part of a discount). */
+export function shareDetail(mealSen: number, shareSen: number): string {
+  const rest = shareSen - mealSen;
+  return rest >= 0
+    ? `(meal ${formatAmount(mealSen)} + ${formatAmount(rest)} of the rest)`
+    : `(meal ${formatAmount(mealSen)} less ${formatAmount(-rest)} of the discount)`;
+}
