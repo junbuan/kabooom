@@ -37,6 +37,7 @@
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
     "happy-dom": "^21.0.4",
+    "playwright-core": "1.63.0",
     "typescript": "^6.0.3",
     "vitest": "^5.1.0"
   }

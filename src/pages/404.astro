@@ -1,0 +1,9 @@
+---
+import PlainLayout from '../layouts/PlainLayout.astro';
+import ErrorPanel from '../components/ErrorPanel.astro';
+
+// Also shown for a page that exists but isn't yours to see, so its existence is never revealed.
+---
+<PlainLayout title="Page not found">
+  <ErrorPanel heading="Page not found" text="That page doesn't exist, or you don't have access to it." href="/" label="Back to Kaboom" />
+</PlainLayout>

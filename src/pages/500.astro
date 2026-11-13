@@ -1,0 +1,12 @@
+---
+import PlainLayout from '../layouts/PlainLayout.astro';
+import ErrorPanel from '../components/ErrorPanel.astro';
+
+// Astro renders this page when a request fails, and passes the error as a prop. The error is logged on
+// the server; it is deliberately never shown here. Astro.url is still the address that failed, so
+// "Try again" repeats the same request (most often the database was just waking up).
+const retry = Astro.url.pathname + Astro.url.search;
+---
+<PlainLayout title="Something went wrong">
+  <ErrorPanel heading="Something went wrong" text="Kaboom couldn't load this page. It may just be waking up." href={retry} label="Try again" reload />
+</PlainLayout>

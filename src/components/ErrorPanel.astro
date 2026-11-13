@@ -1,0 +1,21 @@
+---
+import Logo from './Logo.astro';
+
+interface Props {
+  heading: string;
+  text: string;
+  /** Where the one button goes. */
+  href: string;
+  label: string;
+  /** Load the address afresh from the server instead of swapping the page in. */
+  reload?: boolean;
+}
+
+const { heading, text, href, label, reload = false } = Astro.props;
+---
+<div class="narrow auth">
+  <Logo />
+  <h1>{heading}</h1>
+  <p class="auth-lead">{text}</p>
+  <div><a class="btn" href={href} data-astro-reload={reload ? '' : undefined}>{label}</a></div>
+</div>

@@ -1,13 +1,14 @@
 ---
-interface Props {
+import type { HTMLAttributes } from 'astro/types';
+
+// A labelled text input with room for an error underneath. Anything that isn't listed here goes
+// straight onto the <input>: type, autocomplete, inputmode, maxlength, required…
+interface Props extends Omit<HTMLAttributes<'input'>, 'name' | 'value' | 'id'> {
   label: string;
   name: string;
-  type?: string;
   value?: string;
   /** Shown under the input, and tied to it for screen readers. */
   error?: string;
-  /** Anything else goes straight onto the <input>: autocomplete, inputmode, maxlength, required… */
-  [attribute: string]: unknown;
 }
 
 const { label, name, type = 'text', value, error, ...rest } = Astro.props;
