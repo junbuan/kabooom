@@ -167,7 +167,7 @@ Closing computes the shares (§7) and stores them, so later changes to the event
 | Share status | Shown to the person who owes | Shown to the payer | Next |
 |---|---|---|---|
 | Owed | "You owe Aina RM 59.89", the payer's "How to pay me" note, and an **I've paid** button | "Unpaid" | **I've paid** → Says paid. The payer's **Mark paid** → Paid |
-| Says paid | "Waiting for Aina to confirm" | "Jun Hao says he's paid", with **Got it** and **Not yet** buttons | **Got it** → Paid. **Not yet** → Owed |
+| Says paid | "Waiting for Aina to confirm" | "Jun Hao says they've paid", with **Got it** and **Not yet** buttons | **Got it** → Paid. **Not yet** → Owed |
 | Paid | "Paid" | "Paid" | — |
 
 - The payer's own share is Paid from the start: they paid the bill.
@@ -302,7 +302,7 @@ Waiting for approval   RM 50.00
 You (Aina)   RM 60.00   Approved
 Fariq        RM 50.00   Waiting       [Approve] [Send back]
 Jun Hao      RM 50.00   Approved
-Mei          —          Not entered   [Enter for her] [Not on this bill]
+Mei          —          Not entered   [Enter for them] [Not on this bill]
 Uncle Lim    RM 30.00   Approved · not on Kaboom
 + Add someone not on Kaboom
 
@@ -348,7 +348,7 @@ Every rule that changes a bill, its people or its shares runs in one transaction
 | `deleteBill` | Payer, organiser | Open |
 | `enterMeal`, `clearMeal` (own) | A member on the bill | Open; by-meal mode; amount (§6.3). Approved at once when the actor may approve |
 | `enterMealFor`, `addGuest` | Payer, organiser | Open. Approved at once. 10 guests per bill |
-| `approveMeal`, `sendBack` | Payer, organiser | Open; the entry is Waiting **and its amount is still the one the approver saw**. Otherwise `Conflict`: "Fariq changed his meal. Check it again" |
+| `approveMeal`, `sendBack` | Payer, organiser | Open; the entry is Waiting **and its amount is still the one the approver saw**. Otherwise `Conflict`: "Fariq changed this meal. Check it again" |
 | `markNotOnBill`, `putBack` | Payer, organiser | Open |
 | `closeBill` | Payer, organiser | §6.6. Re-check, compute (§7), write the shares, set closed |
 | `reopenBill` | Payer, organiser | §6.6 |
@@ -366,7 +366,7 @@ Errors reuse Phase 1 §7.4: `Validation`, `NotFound`, `Forbidden` (shown as 404)
 |---|---|
 | An amount is not a valid amount | A message beside the field, and nothing typed is lost |
 | The bill was closed or changed meanwhile | The bill page reloads with a short notice |
-| A meal changed while someone was approving it | "Fariq changed his meal. Check it again", and nothing is approved |
+| A meal changed while someone was approving it | "Fariq changed this meal. Check it again", and nothing is approved |
 | The receipt can't be read | "Couldn't read this receipt — type the total"; the photo stays |
 | The photo is too large, or not an image | "That photo can't be used. Try another" |
 | Someone opens an event or bill they're not in | The 404 page |
