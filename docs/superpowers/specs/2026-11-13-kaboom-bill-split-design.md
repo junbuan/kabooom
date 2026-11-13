@@ -1,7 +1,7 @@
 # Kaboom — Bill split design (with the slice of events it needs)
 
 - **Date:** 2026-11-13
-- **Status:** Awaiting owner review
+- **Status:** Approved by the owner, 2026-11-13
 - **Builds on:** the foundation (look, motion, sign-in, account) and the approved Phase 1 spec, `docs/superpowers/specs/2026-11-12-kaboom-phase-1-design.md` (cited below as "Phase 1 §n").
 
 ## 1. Summary
