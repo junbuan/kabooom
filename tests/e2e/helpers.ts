@@ -7,8 +7,10 @@ import { BASE_URL, E2E_DATABASE_URL, MAIL_DIR } from './e2e-env.mjs';
 /** A saved signed-in session for Aina, made once per run by auth.setup.ts. Use: `test.use({ storageState: AINA })`. */
 export const AINA = 'tests/e2e/.auth/aina.json';
 
-/** Fails the test if axe finds any WCAG 2 A or AA problem on the page as it is now. */
+/** Fails the test if axe finds any WCAG 2 A or AA problem on the page once it has settled. */
 export async function expectAccessible(page: Page): Promise<void> {
+  // After a page change the new content fades in; half-faded text would fail the contrast check.
+  await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running'), undefined, { timeout: 5000 });
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
   expect(results.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([]);
 }
