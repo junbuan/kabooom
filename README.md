@@ -42,7 +42,7 @@ Five one-time steps. All of them are free.
 
 1. Sign in at [vercel.com](https://vercel.com) with your GitHub account.
 2. **Add New… → Project**, and import the `outing-website` repository.
-3. Leave the build settings alone: `vercel.json` already tells Vercel to update the database tables and then build.
+3. Leave the build settings alone: `vercel.json` already tells Vercel to build, and to update the database's tables when it builds the live site.
 4. In **Settings → General → Node.js Version**, choose the newest version offered (22.x or later).
 5. The first deploy will fail until the steps below are done. That is expected.
 
@@ -124,6 +124,7 @@ npm run check
 
 - **Email limit.** A Gmail account sends roughly 500 emails a day. That is plenty for friends; a custom domain with an email provider lifts it later without code changes, because Kaboom only needs the five `SMTP_*` / `MAIL_FROM` settings.
 - **The database sleeps.** Neon's free database goes to sleep when nobody is using Kaboom and wakes on the next visit. The first page after a quiet spell can take a second or two longer.
+- **Preview deployments.** Vercel also builds a preview of every branch you push. Only the live site's build updates the database's tables; previews never do. Unless you turn on Neon's preview branches, a preview uses the live database, so try a branch that changes the database on your own computer first.
 - **Vercel's free plan** is for non-commercial use. That suits an app for friends; check Vercel's terms before Kaboom charges money.
 - **Sending limits.** One sign-in code per address per minute, five per hour, and three tries per code.
 
