@@ -296,3 +296,11 @@
 .share-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .share-line { font-weight: 500; }
 .share-settle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* Deleting an event sits apart, at the end of its page. */
+.event-delete { display: grid; gap: 10px; justify-items: start; padding-top: 12px; border-top: 1px solid var(--line); }
+.event-deleted { margin-top: 16px; }
+
+/* A payment QR code: white behind it, so phones can scan it from the screen. */
+.pay-qr { display: block; width: min(240px, 100%); height: auto; padding: 10px; border-radius: 14px; background: #fff; box-shadow: 0 1px 3px rgb(60 60 42 / .16); }
+.pay-qr-box { display: grid; gap: 10px; justify-items: start; }

@@ -86,3 +86,14 @@ test('a broken link and an outsider both get a clear page', async ({ browser, pa
   await signIn(page, uniqueEmail('outsider'), 'Sam');
   expect((await page.goto(url))?.status()).toBe(404);
 });
+
+test('the organiser deletes an event, after a confirmation', async ({ browser }) => {
+  const { page, url } = await organiserWithEvent(browser, 'Bubble tea run');
+  await page.getByText('Delete event', { exact: true }).click();
+  await expect(page.getByText('Delete Bubble tea run? Its bills and receipt photos are deleted for everyone.')).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Delete for everyone' }).click();
+  await expect(page.getByRole('status')).toHaveText('Event deleted.');
+  await expect(page.getByRole('link', { name: /Bubble tea run/ })).toHaveCount(0);
+  expect((await page.goto(url))?.status()).toBe(404);
+});

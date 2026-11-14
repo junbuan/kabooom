@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, count, eq, ne, sql } from 'drizzle-orm';
 import type { Db } from './db/client';
-import { events, participants, user } from './db/schema';
+import { bills, billShares, events, participants, user } from './db/schema';
 import { isWithinFiveYears, parseMalaysiaDateTime, startOfMalaysiaDay } from './datetime';
-import { notFound, validation } from './errors';
+import { conflict, forbidden, notFound, validation } from './errors';
 import { newId } from './ids';
 import type { SessionUser } from './session';
 
@@ -177,4 +177,25 @@ export async function joinEvent(db: Db, actor: SessionUser, eventId: string): Pr
   if (row.answer === 'going') return;
   await db.update(participants).set({ answer: 'going', answeredAt: new Date() })
     .where(and(eq(participants.id, row.id), sql`${participants.answer} <> 'going'`));
+}
+
+/**
+ * Deletes an event for everyone, with its invitations, bills, receipt photos and shares. Only the organiser
+ * may. It is refused while money is still owed on a closed bill, so nobody's debt quietly disappears.
+ */
+export async function deleteEvent(db: Db, actor: SessionUser, eventId: string): Promise<void> {
+  await db.transaction(async tx => {
+    const [event] = await tx.select({ id: events.id }).from(events).where(eq(events.id, eventId)).for('update');
+    if (!event) throw notFound();
+    const me = await myRow(tx, actor, eventId);
+    if (!me) throw notFound();
+    if (me.role !== 'host') throw forbidden();
+    // Hold every bill, so none can close (and create new debts) while the event is being deleted.
+    await tx.select({ id: bills.id }).from(bills).where(eq(bills.eventId, eventId)).for('update');
+    const [{ n }] = await tx.select({ n: count() }).from(billShares)
+      .innerJoin(bills, eq(bills.id, billShares.billId))
+      .where(and(eq(bills.eventId, eventId), ne(billShares.paymentStatus, 'paid')));
+    if (n > 0) throw conflict('Money is still owed on a bill here. Settle up first, then delete the event.');
+    await tx.delete(events).where(eq(events.id, eventId));
+  });
 }

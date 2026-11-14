@@ -80,6 +80,52 @@ test('the payer can reopen a bill before anyone has paid, and mark a payment by 
   await aina.getByRole('button', { name: 'Mark paid' }).click();
   await expect(aina.getByRole('button', { name: 'Reopen bill' })).toHaveCount(0);
   await expectAccessible(aina);
+  // Marked by mistake: Undo makes it owed again, and the bill can be reopened once more.
+  await aina.getByRole('button', { name: /^Undo/ }).click();
+  await expect(aina.getByRole('button', { name: 'Mark paid' })).toBeVisible();
+  await expect(aina.getByRole('button', { name: 'Reopen bill' })).toBeVisible();
+  await aina.getByRole('button', { name: 'Mark paid' }).click();
+  await expect(aina.getByRole('button', { name: 'Reopen bill' })).toHaveCount(0);
   await aina.goto(eventUrl);
   await expect(aina.getByText('Closed · Everyone has paid')).toBeVisible();
+});
+
+test('a payment QR code is shown to people who owe, and can be removed', async ({ browser }) => {
+  const aina = await (await browser.newContext()).newPage();
+  const eventUrl = await newEventAsOrganiser(aina, 'Aina');
+  await aina.goto('/account');
+  await aina.getByLabel('Payment QR code (optional)').setInputFiles('tests/fixtures/receipt.jpg');
+  await aina.getByRole('button', { name: 'Save' }).last().click();
+  await expect(aina.getByText('Saved.')).toBeVisible();
+  await expect(aina.getByRole('img', { name: 'Your payment QR code' })).toBeVisible();
+  await expectAccessible(aina);
+
+  const fariq = await joinedFriend(browser, aina, eventUrl, 'Fariq');
+  await aina.goto(eventUrl);
+  await aina.getByRole('link', { name: 'Add a bill' }).click();
+  await aina.getByLabel('What it was').fill('Boba run');
+  await aina.getByLabel('Total').fill('20.00');
+  await aina.getByLabel('Equally').check();
+  await aina.getByRole('button', { name: 'Save bill' }).click();
+  await aina.getByRole('button', { name: 'Close bill' }).click();
+  await expect(aina.getByText('Fariq RM 10.00')).toBeVisible();
+  const billUrl = aina.url();
+
+  await fariq.goto(billUrl);
+  await expect(fariq.getByText('How to pay Aina: scan this QR code.')).toBeVisible();
+  await expect(fariq.getByRole('img', { name: "Aina's payment QR code" })).toBeVisible();
+  const qr = await fariq.request.get(billUrl + '/pay-qr');
+  expect(qr.headers()['content-type']).toBe('image/jpeg');
+  expect(qr.headers()['x-content-type-options']).toBe('nosniff');
+  await expectAccessible(fariq);
+
+  // Removing it takes it off the bill too.
+  await aina.goto('/account');
+  await aina.getByLabel('Remove QR code').check();
+  await aina.getByRole('button', { name: 'Save' }).last().click();
+  await expect(aina.getByText('Saved.')).toBeVisible();
+  await expect(aina.getByRole('img', { name: 'Your payment QR code' })).toHaveCount(0);
+  await fariq.reload();
+  await expect(fariq.getByRole('img', { name: "Aina's payment QR code" })).toHaveCount(0);
+  expect((await fariq.request.get(billUrl + '/pay-qr')).status()).toBe(404);
 });

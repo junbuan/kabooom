@@ -6,7 +6,7 @@ What works today:
 
 - **Sign-in** with Google or an emailed code, a display name, and an account page.
 - **Events.** Create an event with a time and place, invite friends by email, and see who has joined. A friend joins by opening the emailed link, or with **Join** on their home page if they already have an account.
-- **Bill split.** Anyone in the event adds a bill, optionally from a receipt photo that Google Gemini reads. Everyone enters what they ate; the person who paid (or the organiser) approves each meal. The service charge, tax and rounding are shared in proportion to what each person ate, exactly to the sen. Once the bill is closed, everyone sees their share, the payer's "How to pay me" note, and an **I've paid** button.
+- **Bill split.** Anyone in the event adds a bill, optionally from a receipt photo that Google Gemini reads. Everyone enters what they ate; the person who paid (or the organiser) approves each meal. The service charge, tax and rounding are shared in proportion to what each person ate, exactly to the sen. Once the bill is closed, everyone sees their share, the payer's "How to pay me" note and payment QR code, and an **I've paid** button. A payment marked by mistake can be undone, and the organiser can delete an event once nothing is owed on it.
 
 Date voting and payment reminders come next. The design is in [`docs/superpowers/specs`](docs/superpowers/specs).
 

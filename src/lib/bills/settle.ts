@@ -89,13 +89,18 @@ export async function reopenBill(db: Db, actor: SessionUser, billId: string): Pr
   });
 }
 
-type ShareState = { billPersonId: string; paymentStatus: PaymentStatus };
+type ShareState = { billPersonId: string; paymentStatus: PaymentStatus; amountSen: number; participantId: string | null };
 
 /** The share a person key names on this closed bill. Someone without one (marked off, joined later) is not_found. */
 async function shareOf(tx: Db, bill: BillContext, key: string): Promise<ShareState> {
   const { kind, id } = parsePersonKey(key);
   const who = kind === 'member' ? eq(billPeople.participantId, id) : and(eq(billPeople.id, id), isNotNull(billPeople.guestName));
-  const [share] = await tx.select({ billPersonId: billShares.billPersonId, paymentStatus: billShares.paymentStatus })
+  const [share] = await tx.select({
+    billPersonId: billShares.billPersonId,
+    paymentStatus: billShares.paymentStatus,
+    amountSen: billShares.amountSen,
+    participantId: billPeople.participantId,
+  })
     .from(billPeople)
     .innerJoin(billShares, eq(billShares.billPersonId, billPeople.id))
     .where(and(eq(billPeople.billId, bill.billId), who));
@@ -154,5 +159,19 @@ export async function notYet(db: Db, actor: SessionUser, billId: string, personK
     mustBeClosed(bill);
     const share = await shareOf(tx, bill, personKey);
     await moveShare(tx, share, 'says_paid', { paymentStatus: 'owed', saysPaidAt: null });
+  });
+}
+
+/**
+ * Undoes a Mark paid or Got it that was a mistake: the share is owed again, and the person can say they've
+ * paid once more. The payer's own share, and a share of RM 0.00, were never paid by anyone, so they stay.
+ */
+export async function undoPaid(db: Db, actor: SessionUser, billId: string, personKey: string): Promise<void> {
+  await withBillLock(db, actor, billId, async (tx, bill) => {
+    mustManage(bill);
+    mustBeClosed(bill);
+    const share = await shareOf(tx, bill, personKey);
+    if (share.participantId === bill.payerParticipantId || share.amountSen === 0) throw conflict(PAYMENT_CHANGED);
+    await moveShare(tx, share, 'paid', { paymentStatus: 'owed', paidAt: null, paidByParticipantId: null, saysPaidAt: null });
   });
 }

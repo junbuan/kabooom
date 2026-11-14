@@ -3,7 +3,7 @@ import type { Db } from '../db/client';
 import { billPeople, billPhotos, billShares, bills, events, participants } from '../db/schema';
 import { notFound } from '../errors';
 import { listMembers, requireMember, type EventMember, type MemberContext } from '../events';
-import { getPayDetails } from '../profiles';
+import { getPayDetails, getPayQr, hasPayQr } from '../profiles';
 import type { SessionUser } from '../session';
 import { guestKey, memberKey } from './access';
 
@@ -35,8 +35,8 @@ export interface BillView {
   splitMode: 'by_meal' | 'equal';
   status: 'open' | 'closed';
   hasPhoto: boolean;
-  /** `payDetails` is the payer's "How to pay me", '' when they haven't set one. */
-  payer: { participantId: string; name: string; isYou: boolean; payDetails: string };
+  /** `payDetails` is the payer's "How to pay me", '' when they haven't set one; `hasPayQr` says they added a QR code. */
+  payer: { participantId: string; name: string; isYou: boolean; payDetails: string; hasPayQr: boolean };
   /**
    * In bill order: the organiser, then members by when they were invited, then people not on Kaboom by
    * when they were added. Open: everyone in the event. Closed: exactly the people with shares, frozen.
@@ -235,6 +235,7 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
       name: members.find(m => m.participantId === bill.payerParticipantId)?.name ?? '',
       isYou: bill.payerParticipantId === me.participantId,
       payDetails: payerRow?.userId ? await getPayDetails(db, payerRow.userId) : '',
+      hasPayQr: payerRow?.userId ? await hasPayQr(db, payerRow.userId) : false,
     },
     people,
     you: people.find(p => p.isYou) ?? null,
@@ -247,6 +248,13 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
     ...blocker,
     members: members.map(m => ({ participantId: m.participantId, name: m.name })),
   };
+}
+
+/** The payer's payment QR code, for members of the bill's event; null when the payer hasn't added one. */
+export async function getBillPayerQr(db: Db, actor: SessionUser, billId: string): Promise<{ contentType: string; data: Buffer } | null> {
+  const { bill } = await billForMember(db, actor, billId);
+  const [payer] = await db.select({ userId: participants.userId }).from(participants).where(eq(participants.id, bill.payerParticipantId));
+  return payer?.userId ? getPayQr(db, payer.userId) : null;
 }
 
 /** A bill's receipt photo, for members of its event; null when it has none. */

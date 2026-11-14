@@ -6,15 +6,17 @@
 export const MAX_TOTAL_SEN = 9_999_999;
 
 // Digits with optional comma groups of three ("1,234"), then up to two decimal places.
-// A comma is only ever a thousands separator, so "12,50" is refused rather than read as RM 1,250.
 const AMOUNT = /^(\d{1,3}(?:,\d{3})+|\d+)?(?:\.(\d{1,2}))?$/;
+// A single comma followed by one or two digits can't be a thousands separator, so it is a decimal comma:
+// "12,50" is RM 12.50, as phones set to some regions type it. Never RM 1,250.
+const DECIMAL_COMMA = /^(\d+),(\d{1,2})$/;
 
 /**
- * Reads an amount someone typed or a receipt printed: "12", "12.5", "RM 12.50", "1,234.50".
+ * Reads an amount someone typed or a receipt printed: "12", "12.5", "RM 12.50", "1,234.50", "12,50".
  * Returns whole sen, or null when it isn't a plain, non-negative amount. Ranges are checked by the rules.
  */
 export function parseAmount(input: string): number | null {
-  const text = input.trim().replace(/^rm\s?/i, '');
+  const text = input.trim().replace(/^rm\s?/i, '').replace(DECIMAL_COMMA, '$1.$2');
   const match = AMOUNT.exec(text);
   if (!match || !/\d/.test(text)) return null;
   const ringgit = Number((match[1] ?? '0').replaceAll(',', ''));

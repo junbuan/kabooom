@@ -186,5 +186,8 @@ export const billShares = pgTable('bill_shares', {
 export const profiles = pgTable('profiles', {
   userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
   payDetails: text('pay_details').notNull().default(''),
+  /** A DuitNow or bank QR code, stored as the image type its bytes showed. Both columns are set, or neither. */
+  payQrType: text('pay_qr_type'),
+  payQr: bytea('pay_qr'),
   updatedAt: at('updated_at').notNull().defaultNow(),
 });

@@ -15,6 +15,13 @@
       "when": 1794590208763,
       "tag": "0001_pretty_fenris",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794683412376,
+      "tag": "0002_red_red_hulk",
+      "breakpoints": true
     }
   ]
 }

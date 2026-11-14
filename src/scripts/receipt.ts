@@ -114,3 +114,30 @@ export function initReceiptForm(root: ParentNode = document): void {
     });
   });
 }
+
+/**
+ * Shrinks a picture chosen in any `input[data-shrink-photo]` (the payment QR code on the Account page) the
+ * same way as a receipt, before the form uploads it. A file that can't be opened is cleared, with a message.
+ */
+export function initPhotoShrink(root: ParentNode = document): void {
+  root.querySelectorAll<HTMLInputElement>('input[type="file"][data-shrink-photo]').forEach(input => {
+    if (input.dataset.shrinkReady !== undefined) return;
+    input.dataset.shrinkReady = '';
+    const error = input.closest('.field')?.querySelector<HTMLElement>('.field-error') ?? null;
+    let latest = 0;
+    input.addEventListener('change', async () => {
+      const run = ++latest;
+      const original = input.files?.[0];
+      if (error) error.textContent = '';
+      if (!original) return;
+      try {
+        const smaller = await shrinkPhoto(original);
+        if (run === latest) replaceFile(input, smaller);
+      } catch {
+        if (run !== latest) return;
+        input.value = '';
+        if (error) error.textContent = NOT_A_PHOTO;
+      }
+    });
+  });
+}

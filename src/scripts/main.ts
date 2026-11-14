@@ -3,7 +3,7 @@ import { initAuthForms } from './auth';
 import { initLift } from './lift';
 import { initMorph } from './morph';
 import { initRail } from './rail';
-import { initReceiptForm } from './receipt';
+import { initPhotoShrink, initReceiptForm } from './receipt';
 import { initContentSwap } from './swap';
 
 const env = {
@@ -32,4 +32,5 @@ document.addEventListener('astro:page-load', () => {
   initLift();
   initAuthForms();
   initReceiptForm();
+  initPhotoShrink();
 });

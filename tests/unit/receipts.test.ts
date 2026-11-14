@@ -15,7 +15,7 @@ describe('parseGeminiAnswer', () => {
     ['{"total":"275.50","merchant":"   "}', { totalSen: 27550, merchant: null }],
     ['{"total":"275.50","currency":"myr","merchant":" Kedai Kopi "}', { totalSen: 27550, merchant: 'Kedai Kopi' }],
     ['{"total":"48.00","currency":"SGD"}', null],
-    ['{"total":"0"}', null], ['{"total":"12,50"}', null], ['{"total":"100000.00"}', null], ['{"total":"-5.00"}', null],
+    ['{"total":"0"}', null], ['{"total":"12,50"}', { totalSen: 1250, merchant: null }], ['{"total":"100000.00"}', null], ['{"total":"-5.00"}', null],
     ['{}', null], ['[]', null], ['null', null], ['not json', null], ['', null], [undefined, null],
   ])('parseGeminiAnswer(%j)', (text, reading) => expect(parseGeminiAnswer(text as string | undefined)).toEqual(reading));
 

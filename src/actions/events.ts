@@ -2,7 +2,7 @@ import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
 import { getDb } from '../lib/db/client';
 import { requireEnv } from '../lib/env';
-import { createEvent, eventInputSchema, joinEvent } from '../lib/events';
+import { createEvent, deleteEvent, eventInputSchema, joinEvent } from '../lib/events';
 import { inviteByEmail, retryInvite, type InviteDeps } from '../lib/invites';
 import { getMailer } from '../lib/mail/mailer';
 import { actorOf, runRule } from './errors';
@@ -36,6 +36,13 @@ export const events = {
     input: z.object({ eventId: id }),
     handler: async ({ eventId }, context) => {
       await runRule(() => joinEvent(getDb(), actorOf(context), eventId));
+    },
+  }),
+  delete: defineAction({
+    accept: 'form',
+    input: z.object({ eventId: id }),
+    handler: async ({ eventId }, context) => {
+      await runRule(() => deleteEvent(getDb(), actorOf(context), eventId));
     },
   }),
 };

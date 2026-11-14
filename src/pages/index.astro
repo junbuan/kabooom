@@ -11,6 +11,7 @@ import { listEventsForUser, type EventLists } from '../lib/events';
 const user = Astro.locals.user;
 const lists: EventLists | null = user ? await listEventsForUser(getDb(), user) : null;
 const nothing = !lists || lists.invitations.length + lists.upcoming.length + lists.past.length === 0;
+const deleted = user !== null && Astro.url.searchParams.get('deleted') === '1';
 
 // Only what works today. Unbuilt features are named once, as coming soon.
 const features = [
@@ -22,6 +23,7 @@ const features = [
 {user ? (
   <AppLayout title="Your events">
     <h1 class="page-title">Your events</h1>
+    {deleted && <p class="notice event-deleted" role="status">Event deleted.</p>}
     {nothing || !lists ? (
       <div class="events-empty">
         <p class="empty">No events yet.</p>

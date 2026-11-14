@@ -54,7 +54,7 @@ describe('adding a bill', () => {
   it('the organiser can name the payer; others cannot', async () => {
     const { eventId, pid } = await freshEvent();
     const billId = await billFor(t.db, aina, eventId, { payerParticipantId: pid(fariq) });
-    expect((await view(aina, billId)).payer).toEqual({ participantId: pid(fariq), name: 'Fariq', isYou: false, payDetails: '' });
+    expect((await view(aina, billId)).payer).toEqual({ participantId: pid(fariq), name: 'Fariq', isYou: false, payDetails: '', hasPayQr: false });
     expect((await refusal(billFor(t.db, fariq, eventId, { payerParticipantId: pid(mei) }))).kind).toBe('forbidden');
     // Naming yourself is what happens anyway.
     const own = await billFor(t.db, mei, eventId, { payerParticipantId: pid(mei) });
@@ -83,7 +83,7 @@ describe('adding a bill', () => {
     [{ description: 'x'.repeat(81) }, 'Keep it to 80 characters or fewer.'],
     [{ total: 'lots' }, 'Enter the total, like 275.50.'],
     [{ total: '0.00' }, 'Enter the total, like 275.50.'],
-    [{ total: '12,50' }, 'Enter the total, like 275.50.'],
+    [{ total: '12.505' }, 'Enter the total, like 275.50.'],
     [{ total: '100000' }, "That's more than RM 99,999.99."],
   ])("checks the bill's details: %j", async (input, message) => {
     const { eventId } = await freshEvent();
@@ -170,7 +170,7 @@ describe('meals', () => {
     const billId = await billFor(t.db, fariq, eventId);
     expect(await refusal(enterMeal(t.db, mei, billId, '275.51'))).toMatchObject({ kind: 'validation', message: "That's more than the whole bill." });
     expect(await refusal(enterMeal(t.db, mei, billId, 'forty'))).toMatchObject({ kind: 'validation', message: 'Enter an amount, like 12.50.' });
-    expect(await refusal(enterMeal(t.db, mei, billId, '12,50'))).toMatchObject({ kind: 'validation', message: 'Enter an amount, like 12.50.' });
+    expect(await refusal(enterMeal(t.db, mei, billId, '12.505'))).toMatchObject({ kind: 'validation', message: 'Enter an amount, like 12.50.' });
     expect(await refusal(enterMealFor(t.db, fariq, billId, pid(mei), '300'))).toMatchObject({ kind: 'validation', message: "That's more than the whole bill." });
     // The whole bill, and nothing at all, are both allowed.
     await enterMeal(t.db, mei, billId, '275.50');
@@ -369,7 +369,7 @@ describe('the bill view', () => {
     });
     expect(v.you).toMatchObject({ name: 'Fariq', key: member(pid(fariq)), isYou: true, isPayer: false });
     expect(person(v, 'Aina').isPayer).toBe(true);
-    expect(v.payer).toEqual({ participantId: pid(aina), name: 'Aina', isYou: false, payDetails: '' });
+    expect(v.payer).toEqual({ participantId: pid(aina), name: 'Aina', isYou: false, payDetails: '', hasPayQr: false });
     expect(v.members).toEqual([
       { participantId: pid(aina), name: 'Aina' }, { participantId: pid(fariq), name: 'Fariq' },
       { participantId: pid(junHao), name: 'Jun Hao' }, { participantId: pid(mei), name: 'Mei' },

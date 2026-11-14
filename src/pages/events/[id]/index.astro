@@ -18,6 +18,12 @@ const eventId = Astro.params.id ?? '';
 const here = `/events/${eventId}`;
 
 // Joining and retrying land on a fresh copy of the page, so reloading it never posts them again.
+// A deleted event lands on Your events, which says so.
+const deleteResult = Astro.getActionResult(actions.events.delete);
+if (deleteResult && !deleteResult.error) return Astro.redirect('/?deleted=1');
+const deleteError = deleteResult?.error
+  ? (deleteResult.error.code === 'CONFLICT' ? deleteResult.error.message : 'Something went wrong. Try again.')
+  : undefined;
 const joinResult = Astro.getActionResult(actions.events.join);
 if (joinResult && !joinResult.error) return Astro.redirect(here);
 const retryResult = Astro.getActionResult(actions.events.retryInvite);
@@ -157,6 +163,22 @@ const retryError = retryResult?.error
               </ul>
             )}
           </section>
+        )}
+
+        {event.you.isOrganiser && (
+          <div class="event-delete">
+            {deleteError && <p class="notice notice-error" role="alert">{deleteError}</p>}
+            <details class="confirm" open={deleteError ? true : undefined}>
+              <summary class="btn secondary small">Delete event</summary>
+              <div class="confirm-body">
+                <p>{`Delete ${event.title}? Its bills and receipt photos are deleted for everyone.`}</p>
+                <form method="POST" action={actions.events.delete}>
+                  <input type="hidden" name="eventId" value={event.id} />
+                  <button class="btn danger small" type="submit">Delete for everyone</button>
+                </form>
+              </div>
+            </details>
+          </div>
         )}
       </>
     )}

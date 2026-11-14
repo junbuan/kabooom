@@ -6,7 +6,7 @@ import { refusal } from './helpers/rules';
 import { billShares, bills, participants } from '../../src/lib/db/schema';
 import { newId } from '../../src/lib/ids';
 import { addGuest, approveMeal, enterMeal, enterMealFor, markNotOnBill, sendBack, updateBill } from '../../src/lib/bills/write';
-import { closeBill, confirmPaid, markIPaid, markPaid, notYet, reopenBill } from '../../src/lib/bills/settle';
+import { closeBill, confirmPaid, markIPaid, markPaid, notYet, reopenBill, undoPaid } from '../../src/lib/bills/settle';
 import { getBillForUser, listBillsForEvent, type BillView } from '../../src/lib/bills/read';
 import { getPayDetails, setPayDetails } from '../../src/lib/profiles';
 import type { SessionUser } from '../../src/lib/session';
@@ -209,6 +209,45 @@ describe('settling up', () => {
     const guest = (await view(aina, billId)).people.find(p => p.name === 'Uncle Lim')!;
     await markPaid(t.db, aina, billId, guest.key);
     expect(shareOf(await view(aina, billId), 'Uncle Lim')?.paymentStatus).toBe('paid');
+  });
+
+  it('a payment marked by mistake can be undone, which lets the bill reopen again', async () => {
+    const { eventId, pid } = await freshEvent();
+    const billId = await designExample(eventId, pid);
+    await closeBill(t.db, aina, billId);
+    // Mark paid by mistake, then undo it.
+    await markPaid(t.db, aina, billId, member(pid(mei)));
+    expect((await view(aina, billId)).canReopen).toBe(false);
+    await undoPaid(t.db, aina, billId, member(pid(mei)));
+    expect(shareOf(await view(mei, billId), 'Mei')).toEqual({ amountSen: 4791, paymentStatus: 'owed' });
+    expect((await view(aina, billId)).canReopen).toBe(true);
+    // Got it by mistake: undoing puts it back to owed, so the person can say they've paid again.
+    await markIPaid(t.db, fariq, billId);
+    await confirmPaid(t.db, aina, billId, member(pid(fariq)));
+    await undoPaid(t.db, aina, billId, member(pid(fariq)));
+    expect(shareOf(await view(fariq, billId), 'Fariq')?.paymentStatus).toBe('owed');
+    await markIPaid(t.db, fariq, billId);
+    // Someone not on Kaboom, and the organiser stepping in on a bill they didn't pay.
+    const guest = (await view(aina, billId)).people.find(p => p.name === 'Uncle Lim')!;
+    await markPaid(t.db, aina, billId, guest.key);
+    await undoPaid(t.db, aina, billId, guest.key);
+    expect(shareOf(await view(aina, billId), 'Uncle Lim')?.paymentStatus).toBe('owed');
+
+    // Only a paid share can be undone, never the payer's own, and only by the payer or the organiser.
+    expect((await refusal(undoPaid(t.db, aina, billId, member(pid(junHao))))).kind).toBe('conflict');
+    expect((await refusal(undoPaid(t.db, aina, billId, member(pid(fariq))))).kind).toBe('conflict');
+    expect((await refusal(undoPaid(t.db, aina, billId, member(pid(aina))))).kind).toBe('conflict');
+    await markPaid(t.db, aina, billId, member(pid(junHao)));
+    expect((await refusal(undoPaid(t.db, mei, billId, member(pid(junHao))))).kind).toBe('forbidden');
+    expect((await refusal(undoPaid(t.db, junHao, billId, member(pid(junHao))))).kind).toBe('forbidden');
+  });
+
+  it('a share of RM 0.00 stays settled: there is nothing to undo', async () => {
+    const { eventId, pid } = await freshEvent();
+    const billId = await billFor(t.db, aina, eventId, { splitMode: 'equal', total: '0.02' });
+    await markNotOnBill(t.db, aina, billId, member(pid(mei)));
+    await closeBill(t.db, aina, billId);
+    expect((await refusal(undoPaid(t.db, aina, billId, member(pid(junHao))))).kind).toBe('conflict');
   });
 
   it('the organiser can step in on someone else\'s bill', async () => {

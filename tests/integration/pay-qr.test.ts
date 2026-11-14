@@ -1,0 +1,60 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { createTestDb, type TestDb } from './helpers/db';
+import { addUser, billFor, eventWithMembers } from './helpers/people';
+import { refusal } from './helpers/rules';
+import { getBillForUser, getBillPayerQr } from '../../src/lib/bills/read';
+import { getPayQr, setPayDetails, setPayQr } from '../../src/lib/profiles';
+import type { SessionUser } from '../../src/lib/session';
+
+let t: TestDb;
+let aina: SessionUser, fariq: SessionUser, sam: SessionUser;
+
+beforeAll(async () => {
+  t = await createTestDb();
+  aina = await addUser(t.db, 'Aina');
+  fariq = await addUser(t.db, 'Fariq');
+  sam = await addUser(t.db, 'Sam');
+});
+afterAll(async () => { await t.drop(); });
+
+const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array<number>(64).fill(3)]);
+const NOT_A_PHOTO = "That photo can't be used. Try another.";
+
+describe('a payment QR code', () => {
+  it('is kept as the image its bytes show, and can be removed', async () => {
+    const mei = await addUser(t.db, 'Mei');
+    expect(await getPayQr(t.db, mei.id)).toBeNull();
+    await setPayQr(t.db, mei, png);
+    const stored = await getPayQr(t.db, mei.id);
+    expect(stored?.contentType).toBe('image/png');
+    expect(Buffer.from(png).equals(stored!.data)).toBe(true);
+    // Saving the note afterwards keeps the QR, and removing the QR keeps the note.
+    await setPayDetails(t.db, mei, 'DuitNow 012-345 6789');
+    expect((await getPayQr(t.db, mei.id))?.contentType).toBe('image/png');
+    await setPayQr(t.db, mei, null);
+    expect(await getPayQr(t.db, mei.id)).toBeNull();
+    await setPayQr(t.db, mei, null);
+  });
+
+  it('refuses a file that only pretends to be a picture, or is too big', async () => {
+    const html = new TextEncoder().encode('<!doctype html><script>alert(1)</script>');
+    const huge = new Uint8Array(1_572_865);
+    huge.set([0xff, 0xd8, 0xff]);
+    for (const fake of [html, huge, new Uint8Array()]) {
+      expect(await refusal(setPayQr(t.db, aina, fake))).toMatchObject({ kind: 'validation', message: NOT_A_PHOTO, fields: { payQr: NOT_A_PHOTO } });
+    }
+    expect(await getPayQr(t.db, aina.id)).toBeNull();
+  });
+
+  it('is shown on the payer\'s bills to people in the event, and to nobody else', async () => {
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq]);
+    const billId = await billFor(t.db, aina, eventId, { splitMode: 'equal', total: '30' });
+    expect((await getBillForUser(t.db, fariq, billId)).payer.hasPayQr).toBe(false);
+    expect(await getBillPayerQr(t.db, fariq, billId)).toBeNull();
+
+    await setPayQr(t.db, aina, png);
+    expect((await getBillForUser(t.db, fariq, billId)).payer.hasPayQr).toBe(true);
+    expect((await getBillPayerQr(t.db, fariq, billId))?.contentType).toBe('image/png');
+    expect((await refusal(getBillPayerQr(t.db, sam, billId))).kind).toBe('not_found');
+  });
+});

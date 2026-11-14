@@ -164,8 +164,17 @@ const nameOf = (person: BillPersonView) => (person.isYou ? `You (${person.name})
           <section class="your-share" aria-label="Your share">
             <p class="your-share-amount">{`Your share ${formatAmount(myShare.amountSen)}`}</p>
             {byMeal && you.mealSen !== null && <p class="share-detail">{shareDetail(you.mealSen, myShare.amountSen)}</p>}
-            {myShare.paymentStatus !== 'paid' && bill.payer.payDetails && (
-              <p class="pay-details">{`How to pay ${bill.payer.name}: ${bill.payer.payDetails}`}</p>
+            {myShare.paymentStatus !== 'paid' && (bill.payer.payDetails || bill.payer.hasPayQr) && (
+              <p class="pay-details">
+                {bill.payer.payDetails ? `How to pay ${bill.payer.name}: ${bill.payer.payDetails}` : `How to pay ${bill.payer.name}: scan this QR code.`}
+              </p>
+            )}
+            {myShare.paymentStatus !== 'paid' && bill.payer.hasPayQr && (
+              <div class="pay-qr-box">
+                <img class="pay-qr" src={`${here}/pay-qr`} alt={`${bill.payer.name}'s payment QR code`} />
+                {/* Banking apps can scan a saved picture, for paying from the same phone. */}
+                <a class="btn secondary small" href={`${here}/pay-qr`} download={`${bill.payer.name} payment QR`} data-astro-reload>Save QR code</a>
+              </div>
             )}
             {myShare.paymentStatus === 'owed' && (
               <form method="POST" action={act}>
@@ -216,6 +225,15 @@ const nameOf = (person: BillPersonView) => (person.isYou ? `You (${person.name})
                       </>
                     )}
                     {person.share.paymentStatus === 'paid' && <span class="pay-status" data-paid>{person.share.amountSen === 0 ? 'Nothing to pay' : 'Paid'}</span>}
+                    {/* A Mark paid or Got it tapped by mistake can be taken back. The payer's own share never needs it. */}
+                    {person.share.paymentStatus === 'paid' && person.share.amountSen > 0 && !person.isPayer && (
+                      <form method="POST" action={act}>
+                        <input type="hidden" name="op" value="undoPaid" />
+                        <input type="hidden" name="billId" value={bill.id} />
+                        <input type="hidden" name="personKey" value={person.key} />
+                        <button class="link-btn" type="submit" aria-label={`Undo ${person.name}'s payment`}>Undo</button>
+                      </form>
+                    )}
                   </span>
                 )}
               </li>
