@@ -2,7 +2,7 @@ import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
 import { getDb } from '../lib/db/client';
 import { requireEnv } from '../lib/env';
-import { createEvent, deleteEvent, eventInputSchema, joinEvent } from '../lib/events';
+import { checkEvent, createEvent, deleteEvent, eventFields, eventInputSchema, joinEvent, updateEvent } from '../lib/events';
 import { inviteByEmail, retryInvite, type InviteDeps } from '../lib/invites';
 import { getMailer } from '../lib/mail/mailer';
 import { actorOf, runRule } from './errors';
@@ -17,6 +17,13 @@ export const events = {
     accept: 'form',
     input: eventInputSchema,
     handler: (input, context) => runRule(() => createEvent(getDb(), actorOf(context), input)),
+  }),
+  update: defineAction({
+    accept: 'form',
+    input: eventFields.extend({ eventId: id }).superRefine(checkEvent()),
+    handler: async ({ eventId, ...input }, context) => {
+      await runRule(() => updateEvent(getDb(), actorOf(context), eventId, input));
+    },
   }),
   invite: defineAction({
     accept: 'form',

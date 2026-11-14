@@ -1,3 +1,5 @@
+import { whenFields, type EventWhen } from './datetime';
+
 /**
  * The event form's fields, shared by New event and Edit event (spec §6.4, §6.6). Nothing here imports
  * `astro:*`, so it can be unit-tested.
@@ -9,6 +11,11 @@ export type EventFormErrors = Partial<Record<EventFieldName, string>>;
 
 export function emptyEventForm(): EventFormValues {
   return Object.fromEntries(EVENT_FIELDS.map(name => [name, ''])) as EventFormValues;
+}
+
+/** The form filled in from an event, for Edit event: saving it untouched changes nothing. */
+export function eventFormValues(event: EventWhen & { title: string; place: string; plan: string }): EventFormValues {
+  return { title: event.title, ...whenFields(event), place: event.place, plan: event.plan };
 }
 
 /** What a refused form sent, so it comes back holding everything that was typed. */

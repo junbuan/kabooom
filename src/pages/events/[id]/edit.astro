@@ -1,0 +1,49 @@
+---
+import { actions } from 'astro:actions';
+import AppLayout from '../../../layouts/AppLayout.astro';
+import EventForm from '../../../components/EventForm.astro';
+import { getDb } from '../../../lib/db/client';
+import { RuleError } from '../../../lib/errors';
+import { getEventForUser, type EventView } from '../../../lib/events';
+import { eventFormErrors, eventFormValues, sentEventForm, type EventFormErrors } from '../../../lib/event-form';
+
+// Edit event (spec §6.6) is the organiser's page. Anyone else gets the same 404 as for an event that doesn't exist.
+const user = Astro.locals.user;
+if (!user) return Astro.redirect(`/signin?next=${encodeURIComponent(Astro.url.pathname)}`);
+const eventId = Astro.params.id ?? '';
+
+const result = Astro.getActionResult(actions.events.update);
+if (result && !result.error) return Astro.redirect(`/events/${eventId}`);
+
+let event: EventView;
+try {
+  event = await getEventForUser(getDb(), user, eventId);
+} catch (error) {
+  if (error instanceof RuleError && error.kind === 'not_found') return new Response(null, { status: 404 });
+  throw error;
+}
+if (!event.you.isOrganiser) return new Response(null, { status: 404 });
+
+// The form starts from the event as it is; after a refusal it holds what was typed instead.
+let values = eventFormValues(event);
+let errors: EventFormErrors = {};
+let formError: string | undefined;
+if (result?.error) {
+  values = await sentEventForm(Astro.request);
+  ({ errors, formError } = eventFormErrors(result.error));
+}
+---
+<AppLayout title="Edit event">
+  <div class="narrow">
+    <h1 class="page-title">Edit event</h1>
+    <EventForm
+      action={actions.events.update.queryString}
+      eventId={event.id}
+      values={values}
+      errors={errors}
+      formError={formError}
+      submitLabel="Save changes"
+    />
+    <p class="form-cancel"><a href={`/events/${event.id}`}>Cancel</a></p>
+  </div>
+</AppLayout>

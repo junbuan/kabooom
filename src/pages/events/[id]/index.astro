@@ -74,6 +74,7 @@ const retryError = retryResult?.error
       <h1 class="page-title" data-morph-title>{event.title}</h1>
       <p class="event-when">{when}</p>
     </header>
+    {event.you.isOrganiser && <div><a class="btn secondary small" href={`/events/${event.id}/edit`} data-lift>Edit event</a></div>}
 
     {!event.you.joined ? (
       <form method="POST" action={actions.events.join}>

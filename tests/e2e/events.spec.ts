@@ -74,6 +74,23 @@ test('the plan keeps its lines, shows HTML as text and opens links in a new tab'
   await expectAccessible(page);
 });
 
+test('the organiser edits an event, and nobody else can', async ({ browser, page }) => {
+  const { page: host, url } = await organiserWithEvent(browser);
+  await host.getByRole('link', { name: 'Edit event' }).click();
+  await expect(host.getByLabel('Start date')).toHaveValue('2027-01-30');
+  await expect(host.getByLabel('Start time')).toHaveValue('19:00');
+  await expectAccessible(host);
+  await host.getByLabel('Start time').fill('');
+  await host.getByLabel('End date').fill('2027-01-31');
+  await host.getByLabel('Plan').fill('Bring snacks');
+  await host.getByRole('button', { name: 'Save changes' }).click();
+  await expect(host).toHaveURL(url);
+  await expect(host.getByText(/^Sat, 30 Jan( 2027)? – Sun, 31 Jan( 2027)? · Haidilao SS15$/)).toBeVisible();
+  await expect(host.getByRole('region', { name: 'Plan' })).toContainText('Bring snacks');
+  await signIn(page, uniqueEmail('outsider'), 'Sam');
+  expect((await page.goto(`${url}/edit`))?.status()).toBe(404);
+});
+
 test('a friend joins through the emailed link', async ({ browser }) => {
   const { page: host, url } = await organiserWithEvent(browser);
   const friend = uniqueEmail('friend');

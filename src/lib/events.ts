@@ -128,6 +128,17 @@ export async function createEvent(db: Db, actor: SessionUser, input: EventInput,
   return { id };
 }
 
+/** Changes an event's title, time, place and plan (spec §6.6). Only the organiser may, and nobody is emailed. */
+export async function updateEvent(db: Db, actor: SessionUser, eventId: string, input: EventInput, now = new Date()): Promise<void> {
+  const me = await myRow(db, actor, eventId);
+  if (!me) throw notFound();
+  if (me.role !== 'host') throw forbidden();
+  const { title, place, when, plan } = readEventInput(input, now);
+  const changed = await db.update(events).set({ title, location: place, description: plan, ...when, updatedAt: now })
+    .where(eq(events.id, eventId)).returning({ id: events.id });
+  if (changed.length === 0) throw notFound();
+}
+
 /** Members of an event (people who have joined), in bill order: the organiser, then by invitation time. */
 export async function listMembers(db: Db, eventId: string): Promise<EventMember[]> {
   const rows = await db
