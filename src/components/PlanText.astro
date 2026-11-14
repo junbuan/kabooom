@@ -1,0 +1,12 @@
+---
+import { linkify } from '../lib/linkify';
+
+// A plan as its author wrote it (spec §6.5): line breaks kept (see .plan-text), web addresses as links that open
+// in a new tab, and everything else as plain text. Kept on one line: whitespace here would show in the plan.
+interface Props {
+  text: string;
+}
+
+const pieces = linkify(Astro.props.text);
+---
+<p class="plan-text">{pieces.map(piece => piece.kind === 'link' ? <a href={piece.href} target="_blank" rel="noopener noreferrer nofollow">{piece.text}</a> : piece.text)}</p>

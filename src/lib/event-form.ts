@@ -2,7 +2,7 @@
  * The event form's fields, shared by New event and Edit event (spec §6.4, §6.6). Nothing here imports
  * `astro:*`, so it can be unit-tested.
  */
-export const EVENT_FIELDS = ['title', 'startDate', 'startTime', 'endDate', 'endTime', 'place'] as const;
+export const EVENT_FIELDS = ['title', 'startDate', 'startTime', 'endDate', 'endTime', 'place', 'plan'] as const;
 export type EventFieldName = (typeof EVENT_FIELDS)[number];
 export type EventFormValues = Record<EventFieldName, string>;
 export type EventFormErrors = Partial<Record<EventFieldName, string>>;

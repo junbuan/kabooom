@@ -147,6 +147,25 @@ describe('Your events', () => {
   });
 });
 
+describe('the plan', () => {
+  it('is stored with plain line breaks counted once, and only members see it', async () => {
+    const aina = await addUser(t.db, 'Aina');
+    const mei = await addUser(t.db, 'Mei');
+    const typed = `  ${'a'.repeat(1999)}\r\n${'b'.repeat(2000)}  `;
+    const { id } = await createEvent(t.db, aina, { ...details, plan: typed }, now);
+    const [row] = await t.db.select().from(events).where(eq(events.id, id));
+    expect(row.description).toBe(`${'a'.repeat(1999)}\n${'b'.repeat(2000)}`);
+    expect((await getEventForUser(t.db, aina, id, now)).plan).toBe(row.description);
+    await invite(id, mei);
+    expect((await getEventForUser(t.db, mei, id, now)).plan).toBe('');
+  });
+  it('refuses a plan over 4,000 characters', async () => {
+    const aina = await addUser(t.db, 'Aina');
+    await expect(createEvent(t.db, aina, { ...details, plan: `${'a'.repeat(2000)}\n${'b'.repeat(2000)}` }, now))
+      .rejects.toMatchObject({ kind: 'validation', fields: { plan: 'Keep the plan to 4,000 characters or fewer.' } });
+  });
+});
+
 describe('joining', () => {
   it('marks an invited person as going, once, and refuses outsiders', async () => {
     const aina = await addUser(t.db, 'Aina');

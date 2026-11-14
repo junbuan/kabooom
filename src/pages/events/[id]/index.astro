@@ -2,6 +2,7 @@
 import { actions, isInputError } from 'astro:actions';
 import AppLayout from '../../../layouts/AppLayout.astro';
 import Icon from '../../../components/Icon.astro';
+import PlanText from '../../../components/PlanText.astro';
 import { positionLine } from '../../../lib/bills/copy';
 import { listBillsForEvent } from '../../../lib/bills/read';
 import { getDb } from '../../../lib/db/client';
@@ -81,6 +82,13 @@ const retryError = retryResult?.error
       </form>
     ) : (
       <>
+        {event.plan && (
+          <section class="event-section" aria-labelledby="plan-heading">
+            <h2 id="plan-heading">Plan</h2>
+            <PlanText text={event.plan} />
+          </section>
+        )}
+
         {billList && (
           <section class="event-section" aria-labelledby="bills-heading">
             <div class="section-head">

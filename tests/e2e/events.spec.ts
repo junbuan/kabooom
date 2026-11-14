@@ -57,6 +57,23 @@ test('a trip over several days shows as a date range, and an end before the star
   await expect(page.getByText(/^Fri, 5 Feb( 2027)? – Sun, 7 Feb( 2027)? · George Town$/)).toBeVisible();
 });
 
+test('the plan keeps its lines, shows HTML as text and opens links in a new tab', async ({ page }) => {
+  await signIn(page, uniqueEmail('host'), 'Aina');
+  await page.goto('/events/new');
+  await page.getByLabel('Title').fill('Steamboat Night');
+  await page.getByLabel('Start date').fill('2027-01-30');
+  await page.getByLabel('Place').fill('Haidilao SS15');
+  await page.getByLabel('Plan').fill('Meet at the LRT at 6\nPhotos: https://drive.google.com/drive/folders/abc\n<b>not bold</b>');
+  await page.getByRole('button', { name: 'Create event' }).click();
+  const plan = page.getByRole('region', { name: 'Plan' });
+  const drive = plan.getByRole('link', { name: 'https://drive.google.com/drive/folders/abc' });
+  await expect(drive).toHaveAttribute('target', '_blank');
+  await expect(drive).toHaveAttribute('rel', 'noopener noreferrer nofollow');
+  await expect(plan).toContainText('<b>not bold</b>');
+  await expect(plan.locator('b')).toHaveCount(0);
+  await expectAccessible(page);
+});
+
 test('a friend joins through the emailed link', async ({ browser }) => {
   const { page: host, url } = await organiserWithEvent(browser);
   const friend = uniqueEmail('friend');

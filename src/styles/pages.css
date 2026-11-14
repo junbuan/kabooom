@@ -194,6 +194,8 @@
 .event-head { display: grid; gap: 8px; }
 .event-when { color: var(--body-text); }
 .event-section { display: grid; gap: 14px; }
+/* A plan keeps its author's line breaks; a long address may break anywhere. */
+.plan-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .member-list, .invite-list { display: grid; gap: 2px; padding: 0; list-style: none; }
 .member-list li { display: flex; align-items: center; gap: 10px; min-height: 40px; }
 .tag { padding: 2px 10px; border-radius: 99px; background: var(--panel); font-size: 0.8125rem; color: var(--ink); }

@@ -27,9 +27,19 @@ export const eventFields = z.object({
   endDate: optionalText,
   endTime: optionalText,
   place: z.string().trim().min(1, 'Say where it is.').max(120, 'Keep it to 120 characters or fewer.'),
+  // Generous here: the limit is checked on the plan as stored, where each line break counts once.
+  plan: z.string().max(10_000).optional(),
 });
 
-type WhenInput = Partial<Record<keyof WhenFields, string | undefined>>;
+export const PLAN_MAX = 4000;
+const PLAN_TOO_LONG = 'Keep the plan to 4,000 characters or fewer.';
+
+/** A plan as stored (spec §6.5): browsers send line breaks as CRLF; each becomes one \n, and the ends are trimmed. */
+export function normalisePlan(plan: string): string {
+  return plan.replace(/\r\n?/g, '\n').trim();
+}
+
+type WhenInput = Partial<Record<keyof WhenFields, string | undefined>> & { plan?: string };
 const whenOf = (input: WhenInput): WhenFields =>
   ({ startDate: input.startDate ?? '', startTime: input.startTime ?? '', endDate: input.endDate ?? '', endTime: input.endTime ?? '' });
 
@@ -40,8 +50,8 @@ const whenOf = (input: WhenInput): WhenFields =>
 export function checkEvent(now?: Date) {
   return <T extends WhenInput>(input: T, ctx: z.RefinementCtx<T>) => {
     const read = parseEventWhen(whenOf(input), now ?? new Date());
-    if (read.ok) return;
-    for (const [field, message] of Object.entries(read.errors)) ctx.addIssue({ code: 'custom', path: [field], message });
+    if (!read.ok) for (const [field, message] of Object.entries(read.errors)) ctx.addIssue({ code: 'custom', path: [field], message });
+    if (normalisePlan(input.plan ?? '').length > PLAN_MAX) ctx.addIssue({ code: 'custom', path: ['plan'], message: PLAN_TOO_LONG });
   };
 }
 
@@ -60,6 +70,8 @@ export interface EventInput {
   startTime?: string;
   endDate?: string;
   endTime?: string;
+  /** The plan or itinerary; absent reads as none. */
+  plan?: string;
 }
 export interface EventTile extends EventWhen { id: string; title: string; place: string; memberCount: number; isOrganiser: boolean }
 export interface EventLists { invitations: EventTile[]; upcoming: EventTile[]; past: EventTile[]; olderPastHidden: boolean }
@@ -70,6 +82,8 @@ export interface EventView extends EventWhen {
   title: string;
   place: string;
   organiserName: string;
+  /** The plan or itinerary; '' unless you have joined (spec §6.5). */
+  plan: string;
   you: { participantId: string; isOrganiser: boolean; joined: boolean };
   /** Empty unless you have joined. In bill order. */
   members: EventMember[];
@@ -91,21 +105,21 @@ function invalid(error: z.ZodError): never {
 }
 
 /** Checks the event form's input the way the action does, and reads its When fields. */
-function readEventInput(input: EventInput, now: Date): { title: string; place: string; when: EventWhen } {
+function readEventInput(input: EventInput, now: Date): { title: string; place: string; when: EventWhen; plan: string } {
   const parsed = eventInputSchemaAt(now).safeParse(input);
   if (!parsed.success) invalid(parsed.error);
   const read = parseEventWhen(whenOf(parsed.data), now);
   // The schema has already run this check, so it can't fail here.
   if (!read.ok) throw validation(read.errors);
-  return { title: parsed.data.title, place: parsed.data.place, when: read.when };
+  return { title: parsed.data.title, place: parsed.data.place, when: read.when, plan: normalisePlan(parsed.data.plan ?? '') };
 }
 
 /** Creates an event; the actor becomes its organiser and first member. */
 export async function createEvent(db: Db, actor: SessionUser, input: EventInput, now = new Date()): Promise<{ id: string }> {
-  const { title, place, when } = readEventInput(input, now);
+  const { title, place, when, plan } = readEventInput(input, now);
   const id = newId();
   await db.transaction(async tx => {
-    await tx.insert(events).values({ id, hostId: actor.id, title, location: place, ...when });
+    await tx.insert(events).values({ id, hostId: actor.id, title, location: place, description: plan, ...when });
     await tx.insert(participants).values({
       id: newId(), eventId: id, email: actor.email.toLowerCase(), userId: actor.id, role: 'host', answer: 'going',
       sendStatus: 'sent', invitedAt: now, answeredAt: now,
@@ -159,6 +173,7 @@ export async function getEventForUser(db: Db, actor: SessionUser, eventId: strin
     allDay: event.allDay,
     place: event.location,
     organiserName: organiser?.name ?? '',
+    plan: '',
     you: { participantId: me.id, isOrganiser, joined },
     members: [],
     waitingCount: 0,
@@ -166,6 +181,7 @@ export async function getEventForUser(db: Db, actor: SessionUser, eventId: strin
   };
   if (!joined) return view;
 
+  view.plan = event.description;
   view.members = await listMembers(db, eventId);
   const waiting = await db.select().from(participants)
     .where(and(eq(participants.eventId, eventId), eq(participants.role, 'guest'), sql`${participants.answer} <> 'going'`))
