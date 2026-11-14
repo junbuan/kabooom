@@ -330,3 +330,14 @@
 
 /* Home: which event a bill belongs to. */
 .bill-row-event { font-size: 0.875rem; color: var(--muted); overflow-wrap: anywhere; }
+
+/* The organiser's invite link: the link in a read-only box, with Copy link and Share… beside it when they work. */
+.link-box { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.link-input {
+  flex: 1 1 260px; min-width: 0; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 12px;
+  background: var(--bg); color: var(--ink); font: inherit; font-size: 0.9375rem;
+}
+.link-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.link-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.link-status { flex-basis: 100%; min-height: 1.2em; font-size: 0.875rem; color: var(--body-text); }
+.link-status:empty { display: none; }

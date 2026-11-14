@@ -1,0 +1,2 @@
+ALTER TABLE "events" ADD COLUMN "join_token" text DEFAULT replace(gen_random_uuid()::text, '-', '') NOT NULL;--> statement-breakpoint
+ALTER TABLE "events" ADD CONSTRAINT "events_join_token_unique" UNIQUE("join_token");

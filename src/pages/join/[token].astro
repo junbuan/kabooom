@@ -1,0 +1,52 @@
+---
+import { actions } from 'astro:actions';
+import PlainLayout from '../../layouts/PlainLayout.astro';
+import ErrorPanel from '../../components/ErrorPanel.astro';
+import Logo from '../../components/Logo.astro';
+import { getDb } from '../../lib/db/client';
+import { formatEventWhen } from '../../lib/datetime';
+import { openJoinLink } from '../../lib/join-links';
+
+// Where a shared invite link leads (spec §6.7). It shows only the basics, and joining always takes a tap on Join:
+// opening the link alone never joins, so another website can't load it in the background and quietly add a
+// signed-in visitor to an event.
+const token = Astro.params.token ?? '';
+const user = Astro.locals.user;
+const result = Astro.getActionResult(actions.events.joinByLink);
+if (result && !result.error) return Astro.redirect(`/events/${result.data.eventId}`);
+
+const view = await openJoinLink(getDb(), token, user);
+if (view.kind === 'member') return Astro.redirect(`/events/${view.eventId}`);
+// A refusal this page doesn't already explain (the event filling up or the link being reset are shown below).
+const joinError = result?.error && view.kind === 'summary' ? 'Something went wrong. Try again.' : undefined;
+
+const PANELS = {
+  invalid: { heading: "This invite link doesn't work", text: 'Ask the organiser for a new link.' },
+  cancelled: { heading: 'This event was cancelled', text: 'Ask the organiser for a new link.' },
+  full: { heading: 'This event is full', text: 'Ask the organiser to make room.' },
+} as const;
+if (view.kind === 'invalid') Astro.response.status = 404;
+const signInHref = `/signin?next=${encodeURIComponent(`/join/${token}`)}`;
+---
+{view.kind === 'summary' ? (
+  <PlainLayout title={view.title}>
+    <div class="narrow auth">
+      <Logo />
+      <h1>{`${view.hostName} invited you to ${view.title}`}</h1>
+      <p class="auth-lead">{`${formatEventWhen(view.when)} · ${view.place}`}</p>
+      {user ? (
+        <form method="POST" action={actions.events.joinByLink}>
+          <input type="hidden" name="token" value={token} />
+          <button class="btn" type="submit" data-lift>Join</button>
+          {joinError && <p class="auth-error" role="alert">{joinError}</p>}
+        </form>
+      ) : (
+        <div><a class="btn" href={signInHref} data-lift>Sign in to join</a></div>
+      )}
+    </div>
+  </PlainLayout>
+) : (
+  <PlainLayout title="Invite link">
+    <ErrorPanel heading={PANELS[view.kind].heading} text={PANELS[view.kind].text} href="/" label="Back to Kaboom" />
+  </PlainLayout>
+)}

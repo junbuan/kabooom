@@ -1,0 +1,95 @@
+import { and, count, eq, isNull, sql } from 'drizzle-orm';
+import type { Db } from './db/client';
+import { events, participants, user } from './db/schema';
+import type { EventWhen } from './datetime';
+import { forbidden, limitExceeded, notFound } from './errors';
+import { newId } from './ids';
+import { MAX_PEOPLE } from './invites';
+import type { SessionUser } from './session';
+
+/**
+ * The shareable invite link (spec §6.7): anyone with it can join after signing in, with no approval step.
+ * Only the organiser sees it and can reset it. Joining by link sends no email.
+ */
+
+/** What /join/<token> shows. */
+export type JoinLinkPage =
+  | { kind: 'invalid' }
+  | { kind: 'cancelled' }
+  | { kind: 'full' }
+  | { kind: 'member'; eventId: string }
+  | { kind: 'summary'; title: string; when: EventWhen; place: string; hostName: string };
+
+const FULL = 'This event is full.';
+
+/** The actor's row in an event: attached to their account, or a free invitation sent to their address. */
+async function rowFor(db: Db, eventId: string, actor: SessionUser) {
+  const [mine] = await db.select().from(participants).where(and(eq(participants.eventId, eventId), eq(participants.userId, actor.id)));
+  if (mine) return mine;
+  const [sent] = await db.select().from(participants)
+    .where(and(eq(participants.eventId, eventId), eq(participants.email, actor.email.toLowerCase()), isNull(participants.userId)));
+  return sent;
+}
+
+/** Everyone in the event, joined or only invited: the 50-people limit counts them all. */
+async function peopleIn(db: Db, eventId: string): Promise<number> {
+  const [{ n }] = await db.select({ n: count() }).from(participants).where(eq(participants.eventId, eventId));
+  return n;
+}
+
+/**
+ * Opening a link shows the basics and nothing else about the event. Someone already in goes straight to it; a
+ * newcomer to a full event is told so. Signed out, it's always the summary: who they are isn't known yet.
+ */
+export async function openJoinLink(db: Db, token: string, actor: SessionUser | null): Promise<JoinLinkPage> {
+  const [event] = await db.select().from(events).where(eq(events.joinToken, token));
+  if (!event) return { kind: 'invalid' };
+  if (event.cancelledAt) return { kind: 'cancelled' };
+  if (actor) {
+    const row = await rowFor(db, event.id, actor);
+    if (row?.userId === actor.id && row.answer === 'going') return { kind: 'member', eventId: event.id };
+    if (!row && (await peopleIn(db, event.id)) >= MAX_PEOPLE) return { kind: 'full' };
+  }
+  const [host] = await db.select({ name: user.name }).from(user).where(eq(user.id, event.hostId));
+  return {
+    kind: 'summary',
+    title: event.title,
+    when: { startsAt: event.startsAt, endsAt: event.endsAt, allDay: event.allDay },
+    place: event.location,
+    hostName: host?.name ?? '',
+  };
+}
+
+/**
+ * Joins through the link: an invitation already sent to the person is used, otherwise they're added as a guest.
+ * The event's row is locked first, so two taps never make two rows and two newcomers can't both take the last place.
+ */
+export async function joinByLink(db: Db, actor: SessionUser, token: string, now = new Date()): Promise<{ eventId: string }> {
+  return db.transaction(async tx => {
+    const [event] = await tx.select({ id: events.id, cancelledAt: events.cancelledAt }).from(events)
+      .where(eq(events.joinToken, token)).for('update');
+    if (!event || event.cancelledAt) throw notFound();
+    const row = await rowFor(tx, event.id, actor);
+    if (row) {
+      if (row.userId !== actor.id || row.answer !== 'going') {
+        await tx.update(participants).set({ userId: actor.id, answer: 'going', answeredAt: now }).where(eq(participants.id, row.id));
+      }
+      return { eventId: event.id };
+    }
+    if ((await peopleIn(tx, event.id)) >= MAX_PEOPLE) throw limitExceeded(FULL);
+    await tx.insert(participants).values({
+      id: newId(), eventId: event.id, email: actor.email.toLowerCase(), userId: actor.id, role: 'guest', answer: 'going',
+      sendStatus: 'sent', invitedAt: now, answeredAt: now,
+    });
+    return { eventId: event.id };
+  });
+}
+
+/** Gives the event a new link; the old one stops working at once. Only the organiser may. */
+export async function resetJoinLink(db: Db, actor: SessionUser, eventId: string): Promise<void> {
+  const [me] = await db.select({ role: participants.role }).from(participants)
+    .where(and(eq(participants.eventId, eventId), eq(participants.userId, actor.id)));
+  if (!me) throw notFound();
+  if (me.role !== 'host') throw forbidden();
+  await db.update(events).set({ joinToken: sql`default` }).where(eq(events.id, eventId));
+}

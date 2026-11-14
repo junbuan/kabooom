@@ -11,7 +11,7 @@ test.describe('landing page', () => {
   });
 
   test('describes only what works today', async ({ page }) => {
-    for (const title of ['Invite by email', 'Split the bill', 'Settle up'])
+    for (const title of ['Invite by email or link', 'Split the bill', 'Settle up'])
       await expect(page.getByRole('heading', { level: 2, name: title })).toBeVisible();
     await expect(page.getByText('Coming soon: RSVPs, date voting and payment reminders.')).toBeVisible();
     // Nothing unbuilt is described as working: no maybe or can't-go answers, no Drive folder yet.

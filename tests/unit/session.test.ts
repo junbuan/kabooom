@@ -19,7 +19,7 @@ describe('classifyPath', () => {
   it.each([
     ['/_astro/main.abc.css', 'asset'], ['/favicon.svg', 'asset'], ['/robots.txt', 'asset'], ['/favicon.ico', 'asset'],
     ['/api/auth/get-session', 'auth-api'], ['/', 'public'], ['/404', 'public'], ['/500', 'public'],
-    ['/invite/abc', 'public'], ['/signin', 'signin'], ['/welcome', 'welcome'], ['/account', 'private'], ['/events/abc', 'private'], ['/nope', 'private'],
+    ['/invite/abc', 'public'], ['/join/abc', 'public'], ['/signin', 'signin'], ['/welcome', 'welcome'], ['/account', 'private'], ['/events/abc', 'private'], ['/nope', 'private'],
   ])('%s is %s', (path, access) => expect(classifyPath(path)).toBe(access));
 
   // A page address may contain a dot (an event id is free text in the route), so looking like a file
@@ -48,6 +48,8 @@ describe('decide', () => {
     expect(at('public', nameless, '/')).toEqual(go('/welcome?next=%2F'));
     expect(at('signin', nameless, '/signin', '?next=%2Faccount')).toEqual(go('/welcome?next=%2Faccount'));
   });
+  it('asks a nameless user opening a join link for a name, then comes back', () =>
+    expect(at('public', nameless, '/join/abc')).toEqual(go('/welcome?next=%2Fjoin%2Fabc')));
   it('shows welcome only to a nameless user', () => {
     expect(at('welcome', nameless, '/welcome')).toEqual(stay);
     expect(at('welcome', named, '/welcome', '?next=%2Faccount')).toEqual(go('/account'));

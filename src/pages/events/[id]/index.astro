@@ -8,6 +8,7 @@ import { billLine, billStatusLine } from '../../../lib/bills/copy';
 import { listBillsForEvent } from '../../../lib/bills/read';
 import { getDb } from '../../../lib/db/client';
 import { formatEventWhen } from '../../../lib/datetime';
+import { requireEnv } from '../../../lib/env';
 import { RuleError } from '../../../lib/errors';
 import { getEventForUser, type EventView } from '../../../lib/events';
 import { summariseInvites } from '../../../lib/invites';
@@ -30,6 +31,10 @@ const joinResult = Astro.getActionResult(actions.events.join);
 if (joinResult && !joinResult.error) return Astro.redirect(here);
 const retryResult = Astro.getActionResult(actions.events.retryInvite);
 if (retryResult && !retryResult.error) return Astro.redirect(here);
+// A new invite link lands on a fresh copy of the page, which says so.
+const resetResult = Astro.getActionResult(actions.events.resetLink);
+if (resetResult && !resetResult.error) return Astro.redirect(`${here}?newlink=1`);
+const newLink = Astro.url.searchParams.get('newlink') === '1';
 const inviteResult = Astro.getActionResult(actions.events.invite);
 
 let event: EventView;
@@ -42,6 +47,8 @@ try {
 }
 
 const when = `${formatEventWhen(event)} · ${event.place}`;
+// The organiser's shareable link (spec §6.7), on the site's own address.
+const inviteLink = event.joinToken ? `${requireEnv('BETTER_AUTH_URL').replace(/\/+$/, '')}/join/${event.joinToken}` : null;
 // Bills are for people who have joined (spec §6).
 const billList = event.you.joined ? await listBillsForEvent(getDb(), user, event.id) : null;
 const waiting = event.waitingCount > 0 ? `and ${event.waitingCount} more invited` : '';
@@ -124,6 +131,32 @@ const retryError = retryResult?.error
           </ul>
           {waiting && <p class="event-note">{waiting}</p>}
         </section>
+
+        {inviteLink && (
+          <section class="event-section" aria-labelledby="link-heading">
+            <h2 id="link-heading">Invite link</h2>
+            {newLink && <p class="notice" role="status">New link made. The old one no longer works.</p>}
+            <div class="link-box" data-share-link data-share-title={event.title}>
+              <input class="link-input" type="text" readonly value={inviteLink} aria-labelledby="link-heading" aria-describedby="link-hint" data-link-input />
+              <div class="link-actions">
+                <button class="btn small" type="button" data-copy-link hidden>Copy link</button>
+                <button class="btn secondary small" type="button" data-share-button hidden>Share…</button>
+              </div>
+              <p class="link-status" aria-live="polite" data-copy-status></p>
+            </div>
+            <p class="field-hint" id="link-hint">Anyone with this link can join after signing in.</p>
+            <details class="confirm">
+              <summary class="link-btn">Reset link</summary>
+              <div class="confirm-body">
+                <p>Make a new link? The old one stops working. People already in stay.</p>
+                <form method="POST" action={actions.events.resetLink}>
+                  <input type="hidden" name="eventId" value={event.id} />
+                  <button class="btn danger small" type="submit">Make a new link</button>
+                </form>
+              </div>
+            </details>
+          </section>
+        )}
 
         {event.you.isOrganiser && (
           <section class="event-section" aria-labelledby="invite-heading">

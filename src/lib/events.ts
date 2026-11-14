@@ -91,6 +91,8 @@ export interface EventView extends EventWhen {
   waitingCount: number;
   /** For the organiser: everyone invited who hasn't joined yet. Empty for anyone else. */
   invites: PendingInvite[];
+  /** For the organiser: the invite link's secret (spec §6.7). Null for anyone else. */
+  joinToken: string | null;
 }
 export interface MemberContext { eventId: string; participantId: string; isOrganiser: boolean }
 
@@ -199,6 +201,7 @@ export async function getEventForUser(db: Db, actor: SessionUser, eventId: strin
     members: [],
     waitingCount: 0,
     invites: [],
+    joinToken: isOrganiser ? event.joinToken : null,
   };
   if (!joined) return view;
 

@@ -4,6 +4,7 @@ import { initLift } from './lift';
 import { initMorph } from './morph';
 import { initRail } from './rail';
 import { initPhotoShrink, initReceiptForm } from './receipt';
+import { initShareLinks } from './share-link';
 import { initContentSwap } from './swap';
 
 const env = {
@@ -33,4 +34,5 @@ document.addEventListener('astro:page-load', () => {
   initAuthForms();
   initReceiptForm();
   initPhotoShrink();
+  initShareLinks();
 });

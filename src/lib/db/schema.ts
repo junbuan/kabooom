@@ -82,6 +82,9 @@ export const events = pgTable('events', {
   // All day: the start of the last day of an event over several days. With times: the end. Null: no end (spec §6.4).
   endsAt: at('ends_at'),
   allDay: boolean('all_day').notNull().default(false),
+  // The shareable invite link's secret (spec §6.7): 32 random hex characters from Postgres, for every event,
+  // including the ones that existed before. Resetting the link sets it back to the default, drawing a new one.
+  joinToken: text('join_token').notNull().unique().default(sql`replace(gen_random_uuid()::text, '-', '')`),
   driveUrl: text('drive_url'),
   cancelledAt: at('cancelled_at'),
   createdAt: at('created_at').notNull().defaultNow(),

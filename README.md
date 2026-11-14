@@ -5,7 +5,9 @@ Kaboom is a free web app that helps friends organise outings: plan it, split it,
 What works today:
 
 - **Sign-in** with Google or an emailed code, a display name, and an account page.
-- **Events.** Create an event with a time and place, invite friends by email, and see who has joined. A friend joins by opening the emailed link, or with **Join** on their home page if they already have an account.
+- **Home.** What's coming up, the bills waiting on you (with what you owe and are owed) and invitations to answer, on one page.
+- **Events.** Create an event with a place and a start date, plus an optional end date and times: a dinner from 7 PM to 10 PM, or a trip from Friday to Sunday. Add a **Plan** for the itinerary; its web links can be opened. The organiser can edit the event later. The Events page has **Upcoming** and **History** tabs, and the most recent past event shows who was there, what was spent and where you stand.
+- **Inviting.** Invite friends by email, or copy the event's **invite link** into WhatsApp, Telegram or any other app: anyone with it joins after signing in. The organiser can reset the link if it spreads too far.
 - **Bill split.** Anyone in the event adds a bill, optionally from a receipt photo that Google Gemini reads. Everyone enters what they ate; the person who paid (or the organiser) approves each meal. The service charge, tax and rounding are shared in proportion to what each person ate, exactly to the sen. Once the bill is closed, everyone sees their share, the payer's "How to pay me" note and payment QR code, and an **I've paid** button. A payment marked by mistake can be undone, and the organiser can delete an event once nothing is owed on it.
 
 Date voting and payment reminders come next. The design is in [`docs/superpowers/specs`](docs/superpowers/specs).
@@ -114,10 +116,11 @@ Google sign-in cannot be tested automatically, so try these once on the live sit
 
 - [ ] Sign in with an email code. The email arrives, the code works, and you are asked for a display name.
 - [ ] Sign out.
-- [ ] Sign in with **Google**, using the same email address. You land on Your events, and the Account page still shows the display name you chose: it is one account, not two.
+- [ ] Sign in with **Google**, using the same email address. You land on Home, and the Account page still shows the display name you chose: it is one account, not two.
 - [ ] Sign out, ask for a code, then ask for another straight away. You see "Please wait a minute before asking for another code."
 - [ ] Open the site on your phone. The nav sits at the bottom of the screen.
 - [ ] Create an event and invite another address of yours. The invitation arrives, and its link brings you into the event.
+- [ ] On your phone, open an event you organise and tap **Share…** under Invite link. Send the link to yourself in WhatsApp; opening it shows the event and a **Join** button.
 - [ ] Add a bill with a photo of a real receipt. After a few seconds the total fills in (if it says "Couldn't read this receipt", see Good to know).
 
 If a page shows "Something went wrong", open the Vercel project's **Logs** tab. A missing setting is named there, for example `Email is not configured. Missing: SMTP_PASS`.
@@ -156,7 +159,7 @@ npm run check
 - Postgres through [Drizzle](https://orm.drizzle.team); table definitions in `src/lib/db/schema.ts`, migrations in `drizzle/`.
 - [Better Auth](https://www.better-auth.com) for sign-in, wrapped in `src/lib/auth/`.
 - Email through one `Mailer` in `src/lib/mail/`.
-- The rules for events, invitations and bills in `src/lib/` (`events.ts`, `invites.ts`, `bills/`), each checked on the server; the split arithmetic in `src/lib/bills/split.ts`, in whole sen.
+- The rules for events, invitations, invite links and bills in `src/lib/` (`events.ts`, `invites.ts`, `join-links.ts`, `bills/`), each checked on the server; dates and times in `src/lib/datetime.ts`, always in Malaysian time; the split arithmetic in `src/lib/bills/split.ts`, in whole sen.
 - Receipt reading in `src/lib/receipts/`: Gemini, or a fake for tests.
 - The motion (spring, lift, page morph, nav highlight, icon animations) in `src/scripts/`, ported from the personal site.
 

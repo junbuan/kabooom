@@ -4,6 +4,7 @@ import { getDb } from '../lib/db/client';
 import { requireEnv } from '../lib/env';
 import { checkEvent, createEvent, deleteEvent, eventFields, eventInputSchema, joinEvent, updateEvent } from '../lib/events';
 import { inviteByEmail, retryInvite, type InviteDeps } from '../lib/invites';
+import { joinByLink, resetJoinLink } from '../lib/join-links';
 import { getMailer } from '../lib/mail/mailer';
 import { actorOf, runRule } from './errors';
 
@@ -43,6 +44,18 @@ export const events = {
     input: z.object({ eventId: id }),
     handler: async ({ eventId }, context) => {
       await runRule(() => joinEvent(getDb(), actorOf(context), eventId));
+    },
+  }),
+  joinByLink: defineAction({
+    accept: 'form',
+    input: z.object({ token: z.string().min(1).max(200) }),
+    handler: ({ token }, context) => runRule(() => joinByLink(getDb(), actorOf(context), token)),
+  }),
+  resetLink: defineAction({
+    accept: 'form',
+    input: z.object({ eventId: id }),
+    handler: async ({ eventId }, context) => {
+      await runRule(() => resetJoinLink(getDb(), actorOf(context), eventId));
     },
   }),
   delete: defineAction({

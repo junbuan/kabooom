@@ -1,0 +1,38 @@
+import { test, expect } from '@playwright/test';
+import { expectAccessible, newEventAsOrganiser, signIn, uniqueEmail } from './helpers';
+
+test('a friend joins through the shared link after signing in', async ({ browser }) => {
+  const host = await (await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] })).newPage();
+  const eventUrl = await newEventAsOrganiser(host);
+  const link = await host.getByRole('textbox', { name: 'Invite link' }).inputValue();
+  expect(link).toMatch(/\/join\/[0-9a-f]{32}$/);
+  await host.getByRole('button', { name: 'Copy link' }).click();
+  await expect(host.getByText('Copied')).toBeVisible();
+  expect(await host.evaluate(() => navigator.clipboard.readText())).toBe(link);
+  await expectAccessible(host);
+
+  const friend = await (await browser.newContext()).newPage();
+  await friend.goto(link);
+  await expect(friend.getByRole('heading', { level: 1, name: 'Aina invited you to Steamboat Night' })).toBeVisible();
+  await expectAccessible(friend);
+  await friend.getByRole('link', { name: 'Sign in to join' }).click();
+  await friend.waitForURL(/\/signin\?next=%2Fjoin%2F/);
+  await signIn(friend, uniqueEmail('friend'), 'Fariq');
+  await expect(friend).toHaveURL(new URL(link).pathname);
+  await friend.getByRole('button', { name: 'Join' }).click();
+  await expect(friend).toHaveURL(eventUrl);
+  await expect(friend.getByRole('heading', { level: 2, name: 'Members (2)' })).toBeVisible();
+});
+
+test('resetting the link turns the old one off', async ({ browser, page }) => {
+  const host = await (await browser.newContext()).newPage();
+  await newEventAsOrganiser(host);
+  const old = await host.getByRole('textbox', { name: 'Invite link' }).inputValue();
+  await host.getByText('Reset link', { exact: true }).click();
+  await expect(host.getByText('Make a new link? The old one stops working. People already in stay.')).toBeVisible();
+  await host.getByRole('button', { name: 'Make a new link' }).click();
+  await expect(host.getByText('New link made. The old one no longer works.')).toBeVisible();
+  expect(await host.getByRole('textbox', { name: 'Invite link' }).inputValue()).not.toBe(old);
+  expect((await page.goto(old))?.status()).toBe(404);
+  await expect(page.getByRole('heading', { level: 1, name: "This invite link doesn't work" })).toBeVisible();
+});
