@@ -144,7 +144,7 @@ describe('closing a bill', () => {
     await closeBill(t.db, aina, billId);
     expect(shareOf(await view(fariq, billId), 'Fariq')).toEqual({ amountSen: 0, paymentStatus: 'paid' });
     expect(await listBillsForEvent(t.db, fariq, eventId)).toMatchObject({ youOweSen: 0, bills: [{ position: { kind: 'paid' } }] });
-    expect((await listBillsForEvent(t.db, aina, eventId)).bills[0].position).toEqual({ kind: 'payer_closed', unpaid: 2 });
+    expect((await listBillsForEvent(t.db, aina, eventId)).bills[0].position).toEqual({ kind: 'payer_closed', unpaid: 2, toConfirm: 0 });
     expect((await refusal(markIPaid(t.db, fariq, billId))).kind).toBe('conflict');
     // Nobody has really paid yet, so the bill can still be reopened.
     expect((await view(aina, billId)).canReopen).toBe(true);
@@ -335,8 +335,8 @@ describe('the event list', () => {
 
     const forAina = await listBillsForEvent(t.db, aina, eventId);
     expect(forAina.bills.map(b => b.position)).toEqual([
-      { kind: 'payer_closed', unpaid: 3 },
-      { kind: 'payer_closed', unpaid: 4 },
+      { kind: 'payer_closed', unpaid: 3, toConfirm: 0 },
+      { kind: 'payer_closed', unpaid: 4, toConfirm: 0 },
       { kind: 'payer_open', waiting: 0, ready: false },
       { kind: 'payer_open', waiting: 1, ready: false },
     ]);

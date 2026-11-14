@@ -1,8 +1,8 @@
-import { asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { billPeople, billPhotos, billShares, bills, events, participants } from '../db/schema';
 import { notFound } from '../errors';
-import { listMembers, requireMember, type EventMember, type MemberContext } from '../events';
+import { listMembers, listMembersByEvent, requireMember, type EventMember, type MemberContext } from '../events';
 import { getPayDetails, getPayQr, hasPayQr } from '../profiles';
 import type { SessionUser } from '../session';
 import { guestKey, memberKey } from './access';
@@ -69,7 +69,8 @@ export type BillPosition =
   | { kind: 'owe'; amountSen: number; payerName: string }
   | { kind: 'says_paid'; payerName: string }
   | { kind: 'paid' }
-  | { kind: 'payer_closed'; unpaid: number };
+  /** `unpaid` counts everyone else not yet confirmed as paid; `toConfirm`, those of them who say they've paid. */
+  | { kind: 'payer_closed'; unpaid: number; toConfirm: number };
 
 export interface BillSummary {
   id: string;
@@ -270,7 +271,14 @@ function positionOn(bill: BillRow, people: BillPerson[], me: MemberContext, paye
   const mine = people.find(p => p.participantId === me.participantId);
   const isPayer = bill.payerParticipantId === me.participantId;
   if (bill.status === 'closed') {
-    if (isPayer) return { kind: 'payer_closed', unpaid: people.filter(p => p.participantId !== me.participantId && p.share?.paymentStatus !== 'paid').length };
+    if (isPayer) {
+      const others = people.filter(p => p.participantId !== me.participantId);
+      return {
+        kind: 'payer_closed',
+        unpaid: others.filter(p => p.share?.paymentStatus !== 'paid').length,
+        toConfirm: others.filter(p => p.share?.paymentStatus === 'says_paid').length,
+      };
+    }
     if (!mine?.share) return { kind: 'not_on_bill' };
     if (mine.share.paymentStatus === 'owed') return { kind: 'owe', amountSen: mine.share.amountSen, payerName };
     if (mine.share.paymentStatus === 'says_paid') return { kind: 'says_paid', payerName };
@@ -288,39 +296,89 @@ function positionOn(bill: BillRow, people: BillPerson[], me: MemberContext, paye
   return { kind: 'enter_meal' };
 }
 
+/** A bill in a list, with the event it belongs to. */
+export interface EventBill extends BillSummary { eventId: string; eventTitle: string }
+/** A bill that isn't finished for you, for Home (spec §6.2). */
+export interface PendingBill extends EventBill { needsYou: boolean }
+
+/** Whether a bill still asks anything of you or of the people who owe you (spec §6.2). */
+export function isPending(position: BillPosition): boolean {
+  switch (position.kind) {
+    case 'paid':
+    case 'not_on_bill':
+      return false;
+    case 'payer_closed':
+      return position.unpaid > 0;
+    default:
+      return true;
+  }
+}
+
+/** Whether the next move on a bill is yours (spec §6.2). */
+export function needsYou(position: BillPosition): boolean {
+  switch (position.kind) {
+    case 'enter_meal':
+    case 'sent_back':
+    case 'owe':
+      return true;
+    case 'payer_open':
+      return position.waiting > 0 || position.ready;
+    case 'payer_closed':
+      return position.toConfirm > 0;
+    default:
+      return false;
+  }
+}
+
+function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const k = key(item);
+    const group = groups.get(k);
+    if (group) group.push(item);
+    else groups.set(k, [item]);
+  }
+  return groups;
+}
+
 /**
- * An event's bills, newest first, each with where the actor stands, plus what they owe and are owed on
- * closed bills. The totals are not netted across bills (spec §6.9).
+ * The bills of the events in `memberships` (the actor's place in each), newest first, each with where the
+ * actor stands, plus what they owe and are owed on closed bills (spec §6.2, Bill split §6.9). Totals aren't
+ * netted across bills. It takes the same few queries however many events there are.
  */
-export async function listBillsForEvent(
-  db: Db,
-  actor: SessionUser,
-  eventId: string,
-): Promise<{ bills: BillSummary[]; youOweSen: number; owedToYouSen: number }> {
-  const me = await requireMember(db, actor, eventId);
-  const rows = await db.select().from(bills).where(eq(bills.eventId, eventId)).orderBy(desc(bills.createdAt), desc(bills.id));
+async function billSheet(db: Db, memberships: MemberContext[]): Promise<{ bills: EventBill[]; youOweSen: number; owedToYouSen: number }> {
+  const eventIds = memberships.map(m => m.eventId);
+  if (eventIds.length === 0) return { bills: [], youOweSen: 0, owedToYouSen: 0 };
+  const rows = await db.select().from(bills).where(inArray(bills.eventId, eventIds)).orderBy(desc(bills.createdAt), desc(bills.id));
   const ids = rows.map(bill => bill.id);
-  const [members, people, shares] = await Promise.all([listMembers(db, eventId), rowsOf(db, ids), sharesOf(db, ids)]);
-  const nameOf = new Map(members.map(m => [m.participantId, m.name]));
+  const [membersByEvent, titles, people, shares] = await Promise.all([
+    listMembersByEvent(db, eventIds),
+    db.select({ id: events.id, title: events.title }).from(events).where(inArray(events.id, eventIds)),
+    rowsOf(db, ids),
+    sharesOf(db, ids),
+  ]);
+  const titleOf = new Map(titles.map(event => [event.id, event.title]));
+  const meIn = new Map(memberships.map(m => [m.eventId, m]));
+  const peopleOf = groupBy(people, row => row.billId);
+  const sharesByBill = groupBy(shares, share => share.billId);
 
   let youOweSen = 0;
   let owedToYouSen = 0;
-  const summaries = rows.map(bill => {
+  const summaries = rows.map((bill): EventBill => {
+    const me = meIn.get(bill.eventId)!;
+    const members = membersByEvent.get(bill.eventId) ?? [];
     const closed = bill.status === 'closed';
-    const onBill = assemblePeople(
-      members,
-      people.filter(row => row.billId === bill.id),
-      closed ? shares.filter(share => share.billId === bill.id) : null,
-    );
+    const onBill = assemblePeople(members, peopleOf.get(bill.id) ?? [], closed ? sharesByBill.get(bill.id) ?? [] : null);
     if (closed) {
-      const unpaid = (p: BillPerson) => p.share !== null && p.share.paymentStatus !== 'paid';
       if (bill.payerParticipantId === me.participantId) {
-        owedToYouSen += sum(onBill.filter(p => p.participantId !== me.participantId && unpaid(p)).map(p => p.share!.amountSen));
+        // Owed to you until you confirm it, including shares people say they've paid.
+        owedToYouSen += sum(onBill.filter(p => p.participantId !== me.participantId && p.share !== null && p.share.paymentStatus !== 'paid').map(p => p.share!.amountSen));
       } else {
-        youOweSen += sum(onBill.filter(p => p.participantId === me.participantId && unpaid(p)).map(p => p.share!.amountSen));
+        // You owe only what you haven't said you've paid (spec §6.2).
+        youOweSen += sum(onBill.filter(p => p.participantId === me.participantId && p.share?.paymentStatus === 'owed').map(p => p.share!.amountSen));
       }
     }
-    const payerName = nameOf.get(bill.payerParticipantId) ?? '';
+    const payerName = members.find(m => m.participantId === bill.payerParticipantId)?.name ?? '';
     return {
       id: bill.id,
       description: bill.description,
@@ -329,7 +387,37 @@ export async function listBillsForEvent(
       splitMode: bill.splitMode as BillSummary['splitMode'],
       status: bill.status as BillSummary['status'],
       position: positionOn(bill, onBill, me, payerName),
+      eventId: bill.eventId,
+      eventTitle: titleOf.get(bill.eventId) ?? '',
     };
   });
   return { bills: summaries, youOweSen, owedToYouSen };
+}
+
+/** An event's bills, newest first, each with where the actor stands, plus the totals for that event (Bill split §6.9). */
+export async function listBillsForEvent(
+  db: Db,
+  actor: SessionUser,
+  eventId: string,
+): Promise<{ bills: EventBill[]; youOweSen: number; owedToYouSen: number }> {
+  return billSheet(db, [await requireMember(db, actor, eventId)]);
+}
+
+/**
+ * Every bill that isn't finished for you, across the events you've joined that aren't cancelled (spec §6.2):
+ * the ones whose next move is yours first, then the rest, newest first within each; plus the totals.
+ */
+export async function listPendingBills(db: Db, actor: SessionUser): Promise<{ bills: PendingBill[]; youOweSen: number; owedToYouSen: number }> {
+  const memberships = await db
+    .select({ eventId: participants.eventId, participantId: participants.id, role: participants.role })
+    .from(participants)
+    .innerJoin(events, eq(events.id, participants.eventId))
+    .where(and(eq(participants.userId, actor.id), eq(participants.answer, 'going'), isNull(events.cancelledAt)));
+  const sheet = await billSheet(db, memberships.map(m => ({ eventId: m.eventId, participantId: m.participantId, isOrganiser: m.role === 'host' })));
+  const pending = sheet.bills.filter(bill => isPending(bill.position)).map(bill => ({ ...bill, needsYou: needsYou(bill.position) }));
+  return {
+    bills: [...pending.filter(bill => bill.needsYou), ...pending.filter(bill => !bill.needsYou)],
+    youOweSen: sheet.youOweSen,
+    owedToYouSen: sheet.owedToYouSen,
+  };
 }

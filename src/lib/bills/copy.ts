@@ -1,5 +1,5 @@
 import { formatAmount } from '../money';
-import type { BillPosition, BillView, PaymentStatus, PersonStatus } from './read';
+import type { BillPosition, BillSummary, BillView, PaymentStatus, PersonStatus } from './read';
 
 /** The words the bill screens use, kept in one place so the pages and the tests agree. */
 
@@ -17,8 +17,23 @@ export function positionLine(position: BillPosition): string {
     case 'owe': return `You owe ${position.payerName} ${formatAmount(position.amountSen)}`;
     case 'says_paid': return `Waiting for ${position.payerName} to confirm`;
     case 'paid': return 'Paid';
-    case 'payer_closed': return position.unpaid > 0 ? `${position.unpaid} still to pay` : 'Everyone has paid';
+    case 'payer_closed': {
+      if (position.unpaid === 0) return 'Everyone has paid';
+      const owing = position.unpaid - position.toConfirm;
+      if (position.toConfirm === 0) return `${owing} still to pay`;
+      return owing > 0 ? `${position.toConfirm} to confirm · ${owing} still to pay` : `${position.toConfirm} to confirm`;
+    }
   }
+}
+
+/** A bill as the lists name it: "Haidilao SS15 · RM 275.50 · paid by Aina", plus " · equally" for an equal split. */
+export function billLine(bill: Pick<BillSummary, 'description' | 'totalSen' | 'payerName' | 'splitMode'>): string {
+  return `${bill.description} · ${formatAmount(bill.totalSen)} · paid by ${bill.payerName}${bill.splitMode === 'equal' ? ' · equally' : ''}`;
+}
+
+/** A bill's state and where you stand on it: "Open · Enter your meal", "Closed · You owe Aina RM 59.89". */
+export function billStatusLine(bill: Pick<BillSummary, 'status' | 'position'>): string {
+  return `${bill.status === 'open' ? 'Open' : 'Closed'} · ${positionLine(bill.position)}`;
 }
 
 const STATUS: Record<PersonStatus, string> = {

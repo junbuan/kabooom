@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { and, asc, count, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { Db } from './db/client';
 import { bills, billShares, events, participants, user } from './db/schema';
 import { isPastEvent, parseEventWhen, type EventWhen, type WhenFields } from './datetime';
@@ -141,13 +141,23 @@ export async function updateEvent(db: Db, actor: SessionUser, eventId: string, i
 
 /** Members of an event (people who have joined), in bill order: the organiser, then by invitation time. */
 export async function listMembers(db: Db, eventId: string): Promise<EventMember[]> {
+  return (await listMembersByEvent(db, [eventId])).get(eventId) ?? [];
+}
+
+/** Members of several events in one query, each list in bill order (see listMembers). */
+export async function listMembersByEvent(db: Db, eventIds: string[]): Promise<Map<string, EventMember[]>> {
+  const byEvent = new Map<string, EventMember[]>(eventIds.map(id => [id, []]));
+  if (eventIds.length === 0) return byEvent;
   const rows = await db
-    .select({ participantId: participants.id, userId: participants.userId, name: user.name, role: participants.role })
+    .select({ eventId: participants.eventId, participantId: participants.id, userId: participants.userId, name: user.name, role: participants.role })
     .from(participants)
     .innerJoin(user, eq(user.id, participants.userId))
-    .where(and(eq(participants.eventId, eventId), eq(participants.answer, 'going')))
+    .where(and(inArray(participants.eventId, eventIds), eq(participants.answer, 'going')))
     .orderBy(sql`${participants.role} = 'host' desc`, asc(participants.invitedAt), asc(participants.id));
-  return rows.map(r => ({ participantId: r.participantId, userId: r.userId!, name: r.name, isOrganiser: r.role === 'host' }));
+  for (const r of rows) {
+    byEvent.get(r.eventId)?.push({ participantId: r.participantId, userId: r.userId!, name: r.name, isOrganiser: r.role === 'host' });
+  }
+  return byEvent;
 }
 
 async function myRow(db: Db, actor: SessionUser, eventId: string) {

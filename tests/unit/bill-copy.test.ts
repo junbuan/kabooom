@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { actionErrorMessage, closeHint, personStatusLabel, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
+import { actionErrorMessage, billLine, billStatusLine, closeHint, personStatusLabel, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
 import type { BillPosition } from '../../src/lib/bills/read';
 
 describe('positionLine', () => {
@@ -17,9 +17,20 @@ describe('positionLine', () => {
     [{ kind: 'owe', amountSen: 5989, payerName: 'Aina' }, 'You owe Aina RM 59.89'],
     [{ kind: 'says_paid', payerName: 'Aina' }, 'Waiting for Aina to confirm'],
     [{ kind: 'paid' }, 'Paid'],
-    [{ kind: 'payer_closed', unpaid: 3 }, '3 still to pay'],
-    [{ kind: 'payer_closed', unpaid: 0 }, 'Everyone has paid'],
+    [{ kind: 'payer_closed', unpaid: 3, toConfirm: 0 }, '3 still to pay'],
+    [{ kind: 'payer_closed', unpaid: 0, toConfirm: 0 }, 'Everyone has paid'],
+    [{ kind: 'payer_closed', unpaid: 2, toConfirm: 2 }, '2 to confirm'],
+    [{ kind: 'payer_closed', unpaid: 3, toConfirm: 1 }, '1 to confirm · 2 still to pay'],
   ] as [BillPosition, string][])('%j reads %j', (position, line) => expect(positionLine(position)).toBe(line));
+});
+
+describe('bill lines', () => {
+  it('writes a bill and its status as the lists show them', () => {
+    expect(billLine({ description: 'Haidilao SS15', totalSen: 27550, payerName: 'Aina', splitMode: 'by_meal' })).toBe('Haidilao SS15 · RM 275.50 · paid by Aina');
+    expect(billLine({ description: 'Grab', totalSen: 3000, payerName: 'Fariq', splitMode: 'equal' })).toBe('Grab · RM 30.00 · paid by Fariq · equally');
+    expect(billStatusLine({ status: 'open', position: { kind: 'enter_meal' } })).toBe('Open · Enter your meal');
+    expect(billStatusLine({ status: 'closed', position: { kind: 'owe', amountSen: 5989, payerName: 'Aina' } })).toBe('Closed · You owe Aina RM 59.89');
+  });
 });
 
 describe('personStatusLabel', () => {

@@ -3,7 +3,7 @@ import { actions, isInputError } from 'astro:actions';
 import AppLayout from '../../../layouts/AppLayout.astro';
 import Icon from '../../../components/Icon.astro';
 import PlanText from '../../../components/PlanText.astro';
-import { positionLine } from '../../../lib/bills/copy';
+import { billLine, billStatusLine } from '../../../lib/bills/copy';
 import { listBillsForEvent } from '../../../lib/bills/read';
 import { getDb } from '../../../lib/db/client';
 import { formatEventWhen } from '../../../lib/datetime';
@@ -43,8 +43,6 @@ try {
 const when = `${formatEventWhen(event)} · ${event.place}`;
 // Bills are for people who have joined (spec §6).
 const billList = event.you.joined ? await listBillsForEvent(getDb(), user, event.id) : null;
-const billLine = (bill: NonNullable<typeof billList>['bills'][number]) =>
-  `${bill.description} · ${formatAmount(bill.totalSen)} · paid by ${bill.payerName}${bill.splitMode === 'equal' ? ' · equally' : ''}`;
 const waiting = event.waitingCount > 0 ? `and ${event.waitingCount} more invited` : '';
 const STATUS = { sent: 'Sent', pending: 'Sending', failed: 'Not sent' } as const;
 const SAY_MESSAGE = new Set(['BAD_REQUEST', 'TOO_MANY_REQUESTS', 'CONFLICT']);
@@ -105,7 +103,7 @@ const retryError = retryResult?.error
                     <li>
                       <a class="bill-row" href={`/events/${event.id}/bills/${bill.id}`}>
                         <span class="bill-row-title">{billLine(bill)}</span>
-                        <span class="bill-row-status" data-status={bill.status}>{`${bill.status === 'open' ? 'Open' : 'Closed'} · ${positionLine(bill.position)}`}</span>
+                        <span class="bill-row-status" data-status={bill.status}>{billStatusLine(bill)}</span>
                       </a>
                     </li>
                   ))}
