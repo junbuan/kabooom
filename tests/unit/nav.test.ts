@@ -2,15 +2,15 @@ import { describe, it, expect } from 'vitest';
 import { NAV_ITEMS, sectionForPath } from '../../src/lib/nav';
 
 describe('navigation', () => {
-  it('has Events, New event and Account, in that order', () =>
+  it('has Home, Events and Account, in that order', () =>
     expect(NAV_ITEMS).toEqual([
-      { key: 'events', href: '/', label: 'Events', icon: 'calendar' },
-      { key: 'new', href: '/events/new', label: 'New event', icon: 'plus' },
+      { key: 'home', href: '/', label: 'Home', icon: 'home' },
+      { key: 'events', href: '/events', label: 'Events', icon: 'calendar' },
       { key: 'account', href: '/account', label: 'Account', icon: 'person' },
     ]));
   it.each([
-    ['/', 'events'], ['/events/abc', 'events'], ['/events/abc/bills/x', 'events'], ['/events/new', 'new'],
-    ['/account', 'account'], ['/account/', 'account'], ['/invite/abc', null], ['/signin', null], ['/nope', null],
-  ])(
-    '%s belongs to %s', (path, section) => expect(sectionForPath(path)).toBe(section));
+    ['/', 'home'], ['/events', 'events'], ['/events/', 'events'], ['/events/new', 'events'], ['/events/abc', 'events'],
+    ['/events/abc/bills/x', 'events'], ['/account', 'account'], ['/account/', 'account'], ['/invite/abc', null],
+    ['/join/abc', null], ['/signin', null], ['/eventsx', null], ['/nope', null],
+  ])('%s belongs to %s', (path, section) => expect(sectionForPath(path)).toBe(section));
 });

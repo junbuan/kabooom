@@ -2,16 +2,18 @@
 import { formatEventWhen } from '../lib/datetime';
 import type { EventTile } from '../lib/events';
 
-// One event on Your events. It grows into the event page's header when opened (see scripts/morph.ts).
+// One event in a list. It grows into the event page's header when opened (see scripts/morph.ts).
+// `compact` is a single row, for History's earlier events.
 interface Props {
   event: EventTile;
+  compact?: boolean;
 }
 
-const { event } = Astro.props;
+const { event, compact = false } = Astro.props;
 const when = `${formatEventWhen(event)} · ${event.place}`;
 const people = event.memberCount === 1 ? '1 person' : `${event.memberCount} people`;
 ---
-<a class="tile event-tile" href={`/events/${event.id}`} data-lift data-morph-key={`event-${event.id}`}>
+<a class:list={['tile', 'event-tile', { compact }]} href={`/events/${event.id}`} data-lift data-morph-key={`event-${event.id}`}>
   <h3 data-morph-title>{event.title}</h3>
   <p class="event-when">{when}</p>
   <p class="event-people">{people}</p>

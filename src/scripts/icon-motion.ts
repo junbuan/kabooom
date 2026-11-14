@@ -30,6 +30,14 @@ export const ICON_MOTION: Partial<Record<IconName, { duration: number; parts: Pa
       ],
     }],
   },
+  // The roof hops up off the house and settles back down.
+  home: {
+    duration: 600,
+    parts: [{
+      select: 'path:first-child',
+      keyframes: [{ transform: 'none' }, { transform: 'translateY(-2.5px)', offset: 0.35 }, { transform: 'translateY(.5px)', offset: 0.7 }, { transform: 'none' }],
+    }],
+  },
   // The head pops up and settles; the shoulders lift with it.
   person: {
     duration: 600,

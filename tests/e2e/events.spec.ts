@@ -5,7 +5,8 @@ async function organiserWithEvent(browser: Browser, title = 'Steamboat Night') {
   const context = await browser.newContext();
   const page = await context.newPage();
   await signIn(page, uniqueEmail('host'), 'Aina');
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'New event' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Events' }).click();
+  await page.getByRole('link', { name: 'New event' }).click();
   await page.getByLabel('Title').fill(title);
   await page.getByLabel('Start date').fill('2027-01-30');
   await page.getByLabel('Start time').fill('19:00');
@@ -21,6 +22,7 @@ test('an organiser creates an event and finds it under Upcoming', async ({ brows
   await expect(page.getByText(/^Sat, 30 Jan( 2027)? · 7:00 PM · Haidilao SS15$/)).toBeVisible();
   await expectAccessible(page);
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Events' }).click();
+  await expect(page.getByRole('link', { name: 'Upcoming' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('heading', { level: 2, name: 'Upcoming' })).toBeVisible();
   await expect(page.getByRole('link', { name: /Steamboat Night/ })).toBeVisible();
   await expectAccessible(page);
@@ -145,7 +147,32 @@ test('the organiser deletes an event, after a confirmation', async ({ browser })
   await expect(page.getByText('Delete Bubble tea run? Its bills and receipt photos are deleted for everyone.')).toBeVisible();
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Delete for everyone' }).click();
+  await expect(page).toHaveURL(/\/events\?deleted=1$/);
   await expect(page.getByRole('status')).toHaveText('Event deleted.');
   await expect(page.getByRole('link', { name: /Bubble tea run/ })).toHaveCount(0);
   expect((await page.goto(url))?.status()).toBe(404);
+});
+
+test('History shows the most recent past event in more detail', async ({ page }) => {
+  await signIn(page, uniqueEmail('host'), 'Aina');
+  for (const [title, date] of [['Karaoke', '2026-01-03'], ['Bubble tea run', '2026-01-10']]) {
+    await page.goto('/events/new');
+    await page.getByLabel('Title').fill(title);
+    await page.getByLabel('Start date').fill(date);
+    await page.getByLabel('Place').fill('SS15');
+    await page.getByRole('button', { name: 'Create event' }).click();
+    await page.waitForURL(/\/events\/[A-Za-z0-9]{12}$/);
+  }
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Events' }).click();
+  await expect(page.getByText('No upcoming events.')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Upcoming' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'History' }).click();
+  await expect(page).toHaveURL(/\/events\?tab=history$/);
+  await expect(page.getByRole('link', { name: 'History' })).toHaveAttribute('aria-current', 'page');
+  const recent = page.getByRole('region', { name: 'Most recent' });
+  await expect(recent.getByRole('link', { name: 'Bubble tea run' })).toBeVisible();
+  await expect(recent).toContainText('With Aina');
+  await expect(recent).toContainText('No bills');
+  await expect(page.getByRole('region', { name: 'Earlier' }).getByRole('link', { name: /Karaoke/ })).toBeVisible();
+  await expectAccessible(page);
 });

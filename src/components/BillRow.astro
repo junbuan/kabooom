@@ -1,0 +1,18 @@
+---
+// One bill in a list: what it was and where you stand on it. On Home it also names its event (spec §6.2).
+interface Props {
+  href: string;
+  title: string;
+  status: string;
+  /** 'open' or 'closed', for styling. */
+  statusKind?: string;
+  eventTitle?: string;
+}
+
+const { href, title, status, statusKind, eventTitle } = Astro.props;
+---
+<a class="bill-row" href={href}>
+  <span class="bill-row-title">{title}</span>
+  {eventTitle && <span class="bill-row-event">{eventTitle}</span>}
+  <span class="bill-row-status" data-status={statusKind}>{status}</span>
+</a>

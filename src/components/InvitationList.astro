@@ -1,0 +1,24 @@
+---
+import { actions } from 'astro:actions';
+import EventTile from './EventTile.astro';
+import type { EventTile as Tile } from '../lib/events';
+
+// Events you were invited to and haven't joined yet, each with Join (spec §6.2, §6.3).
+interface Props {
+  invitations: Tile[];
+}
+
+const { invitations } = Astro.props;
+---
+<ul class="event-list">
+  {invitations.map(event => (
+    <li class="event-item">
+      <EventTile event={event} />
+      {/* Joining lands on the event page, so the form posts there. */}
+      <form method="POST" action={`/events/${event.id}${actions.events.join.queryString}`}>
+        <input type="hidden" name="eventId" value={event.id} />
+        <button class="btn" type="submit" aria-label={`Join ${event.title}`}>Join</button>
+      </form>
+    </li>
+  ))}
+</ul>

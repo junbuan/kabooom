@@ -3,6 +3,7 @@ import { actions, isInputError } from 'astro:actions';
 import AppLayout from '../../../layouts/AppLayout.astro';
 import Icon from '../../../components/Icon.astro';
 import PlanText from '../../../components/PlanText.astro';
+import BillRow from '../../../components/BillRow.astro';
 import { billLine, billStatusLine } from '../../../lib/bills/copy';
 import { listBillsForEvent } from '../../../lib/bills/read';
 import { getDb } from '../../../lib/db/client';
@@ -19,9 +20,9 @@ const eventId = Astro.params.id ?? '';
 const here = `/events/${eventId}`;
 
 // Joining and retrying land on a fresh copy of the page, so reloading it never posts them again.
-// A deleted event lands on Your events, which says so.
+// A deleted event lands on Events, which says so.
 const deleteResult = Astro.getActionResult(actions.events.delete);
-if (deleteResult && !deleteResult.error) return Astro.redirect('/?deleted=1');
+if (deleteResult && !deleteResult.error) return Astro.redirect('/events?deleted=1');
 const deleteError = deleteResult?.error
   ? (deleteResult.error.code === 'CONFLICT' ? deleteResult.error.message : 'Something went wrong. Try again.')
   : undefined;
@@ -101,10 +102,7 @@ const retryError = retryResult?.error
                 <ul class="bill-list">
                   {billList.bills.map(bill => (
                     <li>
-                      <a class="bill-row" href={`/events/${event.id}/bills/${bill.id}`}>
-                        <span class="bill-row-title">{billLine(bill)}</span>
-                        <span class="bill-row-status" data-status={bill.status}>{billStatusLine(bill)}</span>
-                      </a>
+                      <BillRow href={`/events/${event.id}/bills/${bill.id}`} title={billLine(bill)} status={billStatusLine(bill)} statusKind={bill.status} />
                     </li>
                   ))}
                 </ul>

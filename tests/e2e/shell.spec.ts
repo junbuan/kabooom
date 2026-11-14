@@ -14,9 +14,9 @@ test.describe('signed in', () => {
   test.use({ storageState: AINA });
   test.beforeEach(async ({ page }) => { await page.goto('/'); });
 
-  test('Your events is shown with Events marked current', async ({ page }) => {
-    await expect(page.getByRole('heading', { level: 1, name: 'Your events' })).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Events' })).toHaveAttribute('aria-current', 'page');
+  test('Home is shown with Home marked current', async ({ page }) => {
+    await expect(page.getByRole('heading', { level: 1, name: 'Hi, Aina' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
   });
 
   test('the nav is a rail on the left on wide screens and a pill at the bottom on phones', async ({ page, isMobile }) => {

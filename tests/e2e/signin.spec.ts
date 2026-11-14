@@ -26,8 +26,8 @@ test('signs in with an emailed code, even typed untidily, and picks a name', asy
   await page.getByRole('button', { name: 'Continue' }).click();
 
   await expect(page).toHaveURL('/');
-  await expect(page.getByRole('heading', { level: 1, name: 'Your events' })).toBeVisible();
-  await expect(page.getByText('No events yet.')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /^Hi, / })).toBeVisible();
+  await expect(page.getByText('Nothing planned yet.')).toBeVisible();
 });
 
 test('a returning user skips the name step and lands where they were going', async ({ page, context }) => {

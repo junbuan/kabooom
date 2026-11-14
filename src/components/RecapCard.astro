@@ -1,0 +1,22 @@
+---
+import { formatEventWhen } from '../lib/datetime';
+import type { EventTile } from '../lib/events';
+import { namesLine, spentLine, standingLine, type EventRecap } from '../lib/recap';
+
+// The most recent past event, in more detail (spec §6.3): when and where, who was in it, the start of the
+// plan, what was spent and where you stand.
+interface Props {
+  event: EventTile;
+  recap: EventRecap;
+}
+
+const { event, recap } = Astro.props;
+---
+<article class="tile recap-card">
+  <h3><a href={`/events/${event.id}`}>{event.title}</a></h3>
+  <p class="event-when">{`${formatEventWhen(event)} · ${event.place}`}</p>
+  {recap.names.length > 0 && <p>{`With ${namesLine(recap.names)}`}</p>}
+  {recap.planExcerpt && <p class="plan-text">{recap.planExcerpt}</p>}
+  {recap.billCount > 0 && <p>{spentLine(recap)}</p>}
+  <p class="recap-standing">{standingLine(recap)}</p>
+</article>

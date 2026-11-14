@@ -1,18 +1,18 @@
 import type { IconName } from './icons';
 
-export type Section = 'events' | 'new' | 'account';
+export type Section = 'home' | 'events' | 'account';
 
-/** The nav's items, in order. */
+/** The nav's items, in order (spec §6.1). New event lives on the Events page. */
 export const NAV_ITEMS: readonly { key: Section; href: string; label: string; icon: IconName }[] = [
-  { key: 'events', href: '/', label: 'Events', icon: 'calendar' },
-  { key: 'new', href: '/events/new', label: 'New event', icon: 'plus' },
+  { key: 'home', href: '/', label: 'Home', icon: 'home' },
+  { key: 'events', href: '/events', label: 'Events', icon: 'calendar' },
   { key: 'account', href: '/account', label: 'Account', icon: 'person' },
 ];
 
-/** Which nav item a page belongs to, or null for a page outside the nav. An event's own pages count as Events. */
+/** Which nav item a page belongs to, or null for a page outside the nav. New event and an event's own pages count as Events. */
 export function sectionForPath(pathname: string): Section | null {
-  if (pathname === '/events/new' || pathname === '/events/new/') return 'new';
-  if (pathname === '/' || pathname.startsWith('/events/')) return 'events';
+  if (pathname === '/') return 'home';
+  if (pathname === '/events' || pathname.startsWith('/events/')) return 'events';
   if (pathname === '/account' || pathname.startsWith('/account/')) return 'account';
   return null;
 }

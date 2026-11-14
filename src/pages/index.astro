@@ -1,17 +1,23 @@
 ---
-import { actions } from 'astro:actions';
 import AppLayout from '../layouts/AppLayout.astro';
 import PlainLayout from '../layouts/PlainLayout.astro';
 import Logo from '../components/Logo.astro';
+import BillRow from '../components/BillRow.astro';
 import EventTile from '../components/EventTile.astro';
+import InvitationList from '../components/InvitationList.astro';
+import { billLine, billStatusLine } from '../lib/bills/copy';
+import { listPendingBills } from '../lib/bills/read';
 import { getDb } from '../lib/db/client';
-import { listEventsForUser, type EventLists } from '../lib/events';
+import { listEventsForUser } from '../lib/events';
+import { formatAmount } from '../lib/money';
 
-// One address, two pages: the landing page for visitors, Your events for someone signed in.
+// One address, two pages: the landing page for visitors, Home for someone signed in (spec §6.2).
 const user = Astro.locals.user;
-const lists: EventLists | null = user ? await listEventsForUser(getDb(), user) : null;
-const nothing = !lists || lists.invitations.length + lists.upcoming.length + lists.past.length === 0;
-const deleted = user !== null && Astro.url.searchParams.get('deleted') === '1';
+const [lists, pending] = user ? await Promise.all([listEventsForUser(getDb(), user), listPendingBills(getDb(), user)]) : [null, null];
+const comingUp = lists?.upcoming.slice(0, 3) ?? [];
+const invitations = lists?.invitations ?? [];
+const bills = pending?.bills ?? [];
+const nothing = comingUp.length + invitations.length + bills.length === 0;
 
 // Only what works today. Unbuilt features are named once, as coming soon.
 const features = [
@@ -21,48 +27,49 @@ const features = [
 ];
 ---
 {user ? (
-  <AppLayout title="Your events">
-    <h1 class="page-title">Your events</h1>
-    {deleted && <p class="notice event-deleted" role="status">Event deleted.</p>}
-    {nothing || !lists ? (
+  <AppLayout title="Home">
+    <h1 class="page-title">{`Hi, ${user.name}`}</h1>
+    {nothing ? (
       <div class="events-empty">
-        <p class="empty">No events yet.</p>
-        <div><a class="btn" href="/events/new" data-lift>Create your first event</a></div>
+        <p class="empty">Nothing planned yet.</p>
+        <div><a class="btn" href="/events/new" data-lift>Create an event</a></div>
       </div>
     ) : (
       <div class="event-groups">
-        {lists.invitations.length > 0 && (
-          <section class="event-group" aria-labelledby="group-invitations">
-            <h2 id="group-invitations">Invitations</h2>
+        {comingUp.length > 0 && (
+          <section class="event-group" aria-labelledby="home-coming-up">
+            <div class="section-head">
+              <h2 id="home-coming-up">Coming up</h2>
+              <a class="link-more" href="/events">All events</a>
+            </div>
             <ul class="event-list">
-              {lists.invitations.map(event => (
-                <li class="event-item">
-                  <EventTile event={event} />
-                  {/* Joining lands on the event page, so the form posts there. */}
-                  <form method="POST" action={`/events/${event.id}${actions.events.join.queryString}`}>
-                    <input type="hidden" name="eventId" value={event.id} />
-                    <button class="btn" type="submit" aria-label={`Join ${event.title}`}>Join</button>
-                  </form>
+              {comingUp.map(event => <li class="event-item"><EventTile event={event} /></li>)}
+            </ul>
+          </section>
+        )}
+        {bills.length > 0 && pending && (
+          <section class="event-group" aria-labelledby="home-bills">
+            <h2 id="home-bills">Bills to sort out</h2>
+            <ul class="bill-list">
+              {bills.map(bill => (
+                <li>
+                  <BillRow
+                    href={`/events/${bill.eventId}/bills/${bill.id}`}
+                    title={billLine(bill)}
+                    eventTitle={bill.eventTitle}
+                    status={billStatusLine(bill)}
+                    statusKind={bill.status}
+                  />
                 </li>
               ))}
             </ul>
+            <p class="bill-totals">{`You owe ${formatAmount(pending.youOweSen)} · Owed to you ${formatAmount(pending.owedToYouSen)}`}</p>
           </section>
         )}
-        {lists.upcoming.length > 0 && (
-          <section class="event-group" aria-labelledby="group-upcoming">
-            <h2 id="group-upcoming">Upcoming</h2>
-            <ul class="event-list">
-              {lists.upcoming.map(event => <li class="event-item"><EventTile event={event} /></li>)}
-            </ul>
-          </section>
-        )}
-        {lists.past.length > 0 && (
-          <section class="event-group" aria-labelledby="group-past">
-            <h2 id="group-past">Past</h2>
-            <ul class="event-list">
-              {lists.past.map(event => <li class="event-item"><EventTile event={event} /></li>)}
-            </ul>
-            {lists.olderPastHidden && <p class="event-note">Only your 30 most recent past events are shown.</p>}
+        {invitations.length > 0 && (
+          <section class="event-group" aria-labelledby="home-invitations">
+            <h2 id="home-invitations">Invitations</h2>
+            <InvitationList invitations={invitations} />
           </section>
         )}
       </div>
