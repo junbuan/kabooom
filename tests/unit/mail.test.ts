@@ -82,10 +82,11 @@ describe('signInCodeEmail', () => {
 });
 
 describe('inviteEmail', () => {
-  const email = inviteEmail({ hostName: 'Aina', title: 'Steamboat <Night>', startsAt: new Date('2026-10-31T11:00:00Z'), place: 'Haidilao SS15', link: 'http://localhost:4329/invite/abc' });
+  const email = inviteEmail({ hostName: 'Aina', title: 'Steamboat <Night>', when: { startsAt: new Date('2026-10-31T11:00:00Z'), endsAt: null, allDay: false }, place: 'Haidilao SS15', link: 'http://localhost:4329/invite/abc' });
   it('names who invited them to what', () => expect(email.subject).toBe('Aina invited you to Steamboat <Night>'));
   it('says when, where, and how to open it', () => {
-    expect(email.text).toContain('Sat, 31 Oct · 7:00 PM · Haidilao SS15');
+    // The year shows once 2026 is over.
+    expect(email.text).toMatch(/Sat, 31 Oct( 2026)? · 7:00 PM · Haidilao SS15/);
     expect(email.text).toContain('View invitation: http://localhost:4329/invite/abc');
     expect(email.text).toContain("If you weren't expecting this, you can ignore this email.");
     expect(email.html).toMatch(/href="http:\/\/localhost:4329\/invite\/abc"/);

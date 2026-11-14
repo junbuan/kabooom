@@ -7,8 +7,8 @@ async function organiserWithEvent(browser: Browser, title = 'Steamboat Night') {
   await signIn(page, uniqueEmail('host'), 'Aina');
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'New event' }).click();
   await page.getByLabel('Title').fill(title);
-  await page.getByLabel('Date').fill('2027-01-30');
-  await page.getByLabel('Time').fill('19:00');
+  await page.getByLabel('Start date').fill('2027-01-30');
+  await page.getByLabel('Start time').fill('19:00');
   await page.getByLabel('Place').fill('Haidilao SS15');
   await page.getByRole('button', { name: 'Create event' }).click();
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
@@ -17,7 +17,8 @@ async function organiserWithEvent(browser: Browser, title = 'Steamboat Night') {
 
 test('an organiser creates an event and finds it under Upcoming', async ({ browser }) => {
   const { page } = await organiserWithEvent(browser);
-  await expect(page.getByText('Sat, 30 Jan · 7:00 PM · Haidilao SS15')).toBeVisible();
+  // The year shows while it isn't 2027 yet.
+  await expect(page.getByText(/^Sat, 30 Jan( 2027)? · 7:00 PM · Haidilao SS15$/)).toBeVisible();
   await expectAccessible(page);
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Events' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Upcoming' })).toBeVisible();
@@ -30,13 +31,30 @@ test('the new event form keeps what was typed and explains a mistake beside the 
   await page.goto('/events/new');
   await expectAccessible(page);
   await page.getByLabel('Title').fill('   ');
-  await page.getByLabel('Date').fill('2027-01-30');
-  await page.getByLabel('Time').fill('19:00');
+  await page.getByLabel('Start date').fill('2027-01-30');
+  await page.getByLabel('Start time').fill('19:00');
   await page.getByLabel('Place').fill('Haidilao SS15');
   await page.getByRole('button', { name: 'Create event' }).click();
   await expect(page.getByText('Give the event a name.')).toBeVisible();
   await expect(page.getByLabel('Place')).toHaveValue('Haidilao SS15');
   await expectAccessible(page);
+});
+
+test('a trip over several days shows as a date range, and an end before the start is explained', async ({ page }) => {
+  await signIn(page, uniqueEmail('host'), 'Aina');
+  await page.goto('/events/new');
+  await page.getByLabel('Title').fill('Penang trip');
+  await page.getByLabel('Start date').fill('2027-02-05');
+  await page.getByLabel('End date').fill('2027-02-04');
+  await page.getByLabel('Place').fill('George Town');
+  await page.getByRole('button', { name: 'Create event' }).click();
+  await expect(page.getByText('The end must be after the start.')).toBeVisible();
+  await expect(page.getByLabel('Place')).toHaveValue('George Town');
+  await expectAccessible(page);
+  await page.getByLabel('End date').fill('2027-02-07');
+  await page.getByRole('button', { name: 'Create event' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Penang trip' })).toBeVisible();
+  await expect(page.getByText(/^Fri, 5 Feb( 2027)? – Sun, 7 Feb( 2027)? · George Town$/)).toBeVisible();
 });
 
 test('a friend joins through the emailed link', async ({ browser }) => {

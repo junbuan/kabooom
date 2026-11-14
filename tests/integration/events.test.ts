@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { createTestDb } from './helpers/db';
 import { addUser, eventWithMembers } from './helpers/people';
 import { events, participants } from '../../src/lib/db/schema';
@@ -13,7 +13,7 @@ afterAll(async () => { await t.drop(); });
 
 // Noon in Malaysia on Friday 13 November 2026.
 const now = new Date('2026-11-13T04:00:00Z');
-const details: EventInput = { title: 'Steamboat Night', date: '2026-12-05', time: '19:00', place: 'Haidilao SS15' };
+const details: EventInput = { title: 'Steamboat Night', startDate: '2026-12-05', startTime: '19:00', place: 'Haidilao SS15' };
 
 async function invite(eventId: string, person: SessionUser) {
   await t.db.insert(participants).values({ id: newId(), eventId, email: person.email, userId: person.id, role: 'guest' });
@@ -36,16 +36,27 @@ describe('creating an event', () => {
     [{ title: 'x'.repeat(81) }, 'Keep it to 80 characters or fewer.'],
     [{ place: '' }, 'Say where it is.'],
     [{ place: 'x'.repeat(121) }, 'Keep it to 120 characters or fewer.'],
-    [{ date: '2026-02-30' }, 'Pick a date and time.'],
-    [{ date: '2032-01-01' }, "That's more than five years away."],
+    [{ startDate: '2026-02-30' }, 'Pick a start date.'],
+    [{ startDate: '2032-01-01' }, "That's more than five years away."],
+    [{ endDate: '2026-12-04', endTime: '20:00' }, 'The end must be after the start.'],
   ])('refuses %j with the spec message', async (change, message) => {
     const aina = await addUser(t.db, 'Aina');
     await expect(createEvent(t.db, aina, { ...details, ...change }, now)).rejects.toMatchObject({ kind: 'validation', message });
   });
 
+  it('stores an all-day range, and times without an end', async () => {
+    const aina = await addUser(t.db, 'Aina');
+    const trip = await createEvent(t.db, aina, { title: 'Penang trip', startDate: '2026-12-11', endDate: '2026-12-13', place: 'George Town' }, now);
+    const dinner = await createEvent(t.db, aina, details, now);
+    const rows = await t.db.select().from(events).where(inArray(events.id, [trip.id, dinner.id]));
+    const byId = new Map(rows.map(r => [r.id, r]));
+    expect(byId.get(trip.id)).toMatchObject({ startsAt: new Date('2026-12-10T16:00:00Z'), endsAt: new Date('2026-12-12T16:00:00Z'), allDay: true });
+    expect(byId.get(dinner.id)).toMatchObject({ startsAt: new Date('2026-12-05T11:00:00Z'), endsAt: null, allDay: false });
+  });
+
   it('allows a date in the past', async () => {
     const aina = await addUser(t.db, 'Aina');
-    await expect(createEvent(t.db, aina, { ...details, date: '2026-01-10' }, now)).resolves.toHaveProperty('id');
+    await expect(createEvent(t.db, aina, { ...details, startDate: '2026-01-10' }, now)).resolves.toHaveProperty('id');
   });
 });
 
@@ -87,10 +98,10 @@ describe('Your events', () => {
   it('sorts invitations, upcoming and past events around midnight in Malaysia', async () => {
     const aina = await addUser(t.db, 'Aina');
     const mei = await addUser(t.db, 'Mei');
-    const later = await createEvent(t.db, aina, { ...details, title: 'Later today', date: '2026-11-13', time: '20:00' }, now);
-    const earlier = await createEvent(t.db, aina, { ...details, title: 'Earlier today', date: '2026-11-13', time: '09:00' }, now);
-    const yesterday = await createEvent(t.db, aina, { ...details, title: 'Last night', date: '2026-11-12', time: '23:30' }, now);
-    const lastWeek = await createEvent(t.db, aina, { ...details, title: 'Last week', date: '2026-11-06', time: '19:00' }, now);
+    const later = await createEvent(t.db, aina, { ...details, title: 'Later today', startDate: '2026-11-13', startTime: '20:00' }, now);
+    const earlier = await createEvent(t.db, aina, { ...details, title: 'Earlier today', startDate: '2026-11-13', startTime: '09:00' }, now);
+    const yesterday = await createEvent(t.db, aina, { ...details, title: 'Last night', startDate: '2026-11-12', startTime: '23:30' }, now);
+    const lastWeek = await createEvent(t.db, aina, { ...details, title: 'Last week', startDate: '2026-11-06', startTime: '19:00' }, now);
     await invite(later.id, mei);
     for (const { id } of [earlier, yesterday, lastWeek]) { await invite(id, mei); await joinEvent(t.db, mei, id); }
     const lists = await listEventsForUser(t.db, mei, now);
@@ -105,17 +116,30 @@ describe('Your events', () => {
     const aina = await addUser(t.db, 'Aina');
     const mei = await addUser(t.db, 'Mei');
     // Last night's dinner, added afterwards so its bill can be split; Mei hasn't joined yet.
-    const dinner = await createEvent(t.db, aina, { ...details, title: 'Last night', date: '2026-11-12', time: '19:00' }, now);
-    const nextWeek = await createEvent(t.db, aina, { ...details, title: 'Next week', date: '2026-11-20', time: '19:00' }, now);
+    const dinner = await createEvent(t.db, aina, { ...details, title: 'Last night', startDate: '2026-11-12', startTime: '19:00' }, now);
+    const nextWeek = await createEvent(t.db, aina, { ...details, title: 'Next week', startDate: '2026-11-20', startTime: '19:00' }, now);
     for (const { id } of [dinner, nextWeek]) await invite(id, mei);
     const lists = await listEventsForUser(t.db, mei, now);
     expect(lists.invitations.map(e => e.title)).toEqual(['Last night', 'Next week']);
     expect([lists.upcoming, lists.past]).toEqual([[], []]);
   });
 
+  it('keeps a trip in progress under Upcoming and orders History by when events ended', async () => {
+    const aina = await addUser(t.db, 'Aina');
+    const make = (title: string, fields: Partial<EventInput>) => createEvent(t.db, aina, { title, place: 'Somewhere', ...fields }, now);
+    await make('Penang trip', { startDate: '2026-11-12', endDate: '2026-11-14' });
+    await make('Camping', { startDate: '2026-11-01', endDate: '2026-11-08' });
+    await make('Karaoke', { startDate: '2026-11-10', startTime: '19:00' });
+    await make('Long weekend', { startDate: '2026-11-05', endDate: '2026-11-11' });
+    const lists = await listEventsForUser(t.db, aina, now);
+    expect(lists.upcoming.map(e => e.title)).toEqual(['Penang trip']);
+    expect(lists.upcoming[0]).toMatchObject({ allDay: true, endsAt: new Date('2026-11-13T16:00:00Z') });
+    expect(lists.past.map(e => e.title)).toEqual(['Long weekend', 'Karaoke', 'Camping']);
+  });
+
   it('shows the 30 most recent past events and says when older ones are hidden', async () => {
     const aina = await addUser(t.db, 'Aina');
-    for (let day = 1; day <= 31; day++) await createEvent(t.db, aina, { ...details, date: `2026-10-${String(day).padStart(2, '0')}` }, now);
+    for (let day = 1; day <= 31; day++) await createEvent(t.db, aina, { ...details, startDate: `2026-10-${String(day).padStart(2, '0')}` }, now);
     const lists = await listEventsForUser(t.db, aina, now);
     expect(lists.past).toHaveLength(30);
     expect(lists.past[0].startsAt.toISOString()).toBe('2026-10-31T11:00:00.000Z');

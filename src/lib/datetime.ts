@@ -25,22 +25,6 @@ export function startOfMalaysiaDay(now: Date): Date {
   return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - OFFSET_MS);
 }
 
-const formatter = new Intl.DateTimeFormat('en-US', {
-  timeZone: ZONE,
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-  hour: 'numeric',
-  minute: '2-digit',
-  hour12: true,
-});
-
-/** "Sat, 31 Oct · 7:00 PM", in Malaysian time. */
-export function formatEventTime(at: Date): string {
-  const parts = Object.fromEntries(formatter.formatToParts(at).map(p => [p.type, p.value]));
-  return `${parts.weekday}, ${parts.day} ${parts.month} · ${parts.hour}:${parts.minute} ${parts.dayPeriod.toUpperCase()}`;
-}
-
 /** Events can be planned up to five years ahead. */
 export function isWithinFiveYears(at: Date, now: Date): boolean {
   const limit = new Date(now);

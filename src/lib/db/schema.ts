@@ -79,6 +79,9 @@ export const events = pgTable('events', {
   description: text('description').notNull().default(''),
   location: text('location').notNull(),
   startsAt: at('starts_at').notNull(),
+  // All day: the start of the last day of an event over several days. With times: the end. Null: no end (spec §6.4).
+  endsAt: at('ends_at'),
+  allDay: boolean('all_day').notNull().default(false),
   driveUrl: text('drive_url'),
   cancelledAt: at('cancelled_at'),
   createdAt: at('created_at').notNull().defaultNow(),

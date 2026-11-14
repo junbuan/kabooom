@@ -3,7 +3,7 @@ import PlainLayout from '../../layouts/PlainLayout.astro';
 import ErrorPanel from '../../components/ErrorPanel.astro';
 import Logo from '../../components/Logo.astro';
 import { getDb } from '../../lib/db/client';
-import { formatEventTime } from '../../lib/datetime';
+import { formatEventWhen } from '../../lib/datetime';
 import { openInvite } from '../../lib/invites';
 
 // Where an invitation email leads. Signed out: what the invitation is for. Signed in: opening it joins (spec §5).
@@ -24,7 +24,7 @@ const signInHref = `/signin?next=${encodeURIComponent(`/invite/${token}`)}`;
     <div class="narrow auth">
       <Logo />
       <h1>{`${result.hostName} invited you to ${result.title}`}</h1>
-      <p class="auth-lead">{`${formatEventTime(result.startsAt)} · ${result.place}`}</p>
+      <p class="auth-lead">{`${formatEventWhen(result.when)} · ${result.place}`}</p>
       <div><a class="btn" href={signInHref} data-lift>Sign in to respond</a></div>
     </div>
   </PlainLayout>

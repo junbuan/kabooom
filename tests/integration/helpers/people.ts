@@ -15,12 +15,15 @@ export async function addUser(db: Db, name: string): Promise<SessionUser> {
 }
 
 /**
- * An event organised by `organiser` with `members` already joined, in the order given: each is invited a
+ * An event ("Steamboat Night" unless `title` says otherwise, 30 January 2027 at 7 PM) organised by `organiser`
+ * with `members` already joined, in the order given: each is invited a
  * second after the last, so the bill order in tests is fixed (organiser first, then members in order).
  * `pid` gives a person's participant id in the event.
  */
-export async function eventWithMembers(db: Db, organiser: SessionUser, members: SessionUser[]): Promise<{ eventId: string; pid: (u: SessionUser) => string }> {
-  const { id: eventId } = await createEvent(db, organiser, { title: 'Steamboat Night', date: '2027-01-30', time: '19:00', place: 'Haidilao SS15' });
+export async function eventWithMembers(
+  db: Db, organiser: SessionUser, members: SessionUser[], title = 'Steamboat Night',
+): Promise<{ eventId: string; pid: (u: SessionUser) => string }> {
+  const { id: eventId } = await createEvent(db, organiser, { title, startDate: '2027-01-30', startTime: '19:00', place: 'Haidilao SS15' });
   const start = Date.now();
   for (const [i, member] of members.entries()) {
     const at = new Date(start + (i + 1) * 1000);

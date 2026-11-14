@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { and, asc, count, eq, ne, sql } from 'drizzle-orm';
 import type { Db } from './db/client';
 import { bills, billShares, events, participants, user } from './db/schema';
-import { isWithinFiveYears, parseMalaysiaDateTime, startOfMalaysiaDay } from './datetime';
+import { isPastEvent, parseEventWhen, type EventWhen, type WhenFields } from './datetime';
 import { conflict, forbidden, notFound, validation } from './errors';
 import { newId } from './ids';
 import type { SessionUser } from './session';
@@ -16,31 +16,58 @@ import type { SessionUser } from './session';
 const RETRY_AFTER_MS = 2 * 60 * 1000;
 const PAST_SHOWN = 30;
 
-/** The new-event form. `now` is read when it's checked, so a long-open form still checks against today. */
+/** An optional field of the event form. Astro sends one left empty as undefined, which reads as ''. */
+const optionalText = z.string().max(20).optional();
+
+/** The event form's fields, each checked on its own. `checkEvent` checks them together. */
+export const eventFields = z.object({
+  title: z.string().trim().min(1, 'Give the event a name.').max(80, 'Keep it to 80 characters or fewer.'),
+  startDate: optionalText,
+  startTime: optionalText,
+  endDate: optionalText,
+  endTime: optionalText,
+  place: z.string().trim().min(1, 'Say where it is.').max(120, 'Keep it to 120 characters or fewer.'),
+});
+
+type WhenInput = Partial<Record<keyof WhenFields, string | undefined>>;
+const whenOf = (input: WhenInput): WhenFields =>
+  ({ startDate: input.startDate ?? '', startTime: input.startTime ?? '', endDate: input.endDate ?? '', endTime: input.endTime ?? '' });
+
+/**
+ * The event form's checks across fields (spec §6.4), one message beside each field that needs it. `now` is
+ * read when the check runs, so a long-open form still checks against today.
+ */
+export function checkEvent(now?: Date) {
+  return <T extends WhenInput>(input: T, ctx: z.RefinementCtx<T>) => {
+    const read = parseEventWhen(whenOf(input), now ?? new Date());
+    if (read.ok) return;
+    for (const [field, message] of Object.entries(read.errors)) ctx.addIssue({ code: 'custom', path: [field], message });
+  };
+}
+
+/** The new-event form. */
 export function eventInputSchemaAt(now?: Date) {
-  return z.object({
-    title: z.string().trim().min(1, 'Give the event a name.').max(80, 'Keep it to 80 characters or fewer.'),
-    date: z.string(),
-    time: z.string(),
-    place: z.string().trim().min(1, 'Say where it is.').max(120, 'Keep it to 120 characters or fewer.'),
-  }).superRefine((input, ctx) => {
-    const at = parseMalaysiaDateTime(input.date, input.time);
-    if (!at) ctx.addIssue({ code: 'custom', path: ['date'], message: 'Pick a date and time.' });
-    else if (!isWithinFiveYears(at, now ?? new Date())) ctx.addIssue({ code: 'custom', path: ['date'], message: "That's more than five years away." });
-  });
+  return eventFields.superRefine(checkEvent(now));
 }
 
 export const eventInputSchema = eventInputSchemaAt();
 
-export interface EventInput { title: string; date: string; time: string; place: string }
-export interface EventTile { id: string; title: string; startsAt: Date; place: string; memberCount: number; isOrganiser: boolean }
+/** What the event form sends. A When field left out reads as empty. */
+export interface EventInput {
+  title: string;
+  place: string;
+  startDate?: string;
+  startTime?: string;
+  endDate?: string;
+  endTime?: string;
+}
+export interface EventTile extends EventWhen { id: string; title: string; place: string; memberCount: number; isOrganiser: boolean }
 export interface EventLists { invitations: EventTile[]; upcoming: EventTile[]; past: EventTile[]; olderPastHidden: boolean }
 export interface EventMember { participantId: string; userId: string; name: string; isOrganiser: boolean }
 export interface PendingInvite { participantId: string; email: string; sendStatus: 'pending' | 'sent' | 'failed'; canRetry: boolean }
-export interface EventView {
+export interface EventView extends EventWhen {
   id: string;
   title: string;
-  startsAt: Date;
   place: string;
   organiserName: string;
   you: { participantId: string; isOrganiser: boolean; joined: boolean };
@@ -63,14 +90,22 @@ function invalid(error: z.ZodError): never {
   throw validation(fields);
 }
 
-/** Creates an event; the actor becomes its organiser and first member. */
-export async function createEvent(db: Db, actor: SessionUser, input: EventInput, now = new Date()): Promise<{ id: string }> {
+/** Checks the event form's input the way the action does, and reads its When fields. */
+function readEventInput(input: EventInput, now: Date): { title: string; place: string; when: EventWhen } {
   const parsed = eventInputSchemaAt(now).safeParse(input);
   if (!parsed.success) invalid(parsed.error);
-  const { title, date, time, place } = parsed.data;
+  const read = parseEventWhen(whenOf(parsed.data), now);
+  // The schema has already run this check, so it can't fail here.
+  if (!read.ok) throw validation(read.errors);
+  return { title: parsed.data.title, place: parsed.data.place, when: read.when };
+}
+
+/** Creates an event; the actor becomes its organiser and first member. */
+export async function createEvent(db: Db, actor: SessionUser, input: EventInput, now = new Date()): Promise<{ id: string }> {
+  const { title, place, when } = readEventInput(input, now);
   const id = newId();
   await db.transaction(async tx => {
-    await tx.insert(events).values({ id, hostId: actor.id, title, location: place, startsAt: parseMalaysiaDateTime(date, time)! });
+    await tx.insert(events).values({ id, hostId: actor.id, title, location: place, ...when });
     await tx.insert(participants).values({
       id: newId(), eventId: id, email: actor.email.toLowerCase(), userId: actor.id, role: 'host', answer: 'going',
       sendStatus: 'sent', invitedAt: now, answeredAt: now,
@@ -120,6 +155,8 @@ export async function getEventForUser(db: Db, actor: SessionUser, eventId: strin
     id: event.id,
     title: event.title,
     startsAt: event.startsAt,
+    endsAt: event.endsAt,
+    allDay: event.allDay,
     place: event.location,
     organiserName: organiser?.name ?? '',
     you: { participantId: me.id, isOrganiser, joined },
@@ -153,20 +190,25 @@ export async function listEventsForUser(db: Db, actor: SessionUser, now = new Da
   const memberCount = sql<number>`(select count(*)::int from ${participants} p2 where p2.event_id = ${events.id} and p2.answer = 'going')`;
   const rows = await db
     .select({
-      id: events.id, title: events.title, startsAt: events.startsAt, place: events.location,
-      answer: participants.answer, role: participants.role, memberCount,
+      id: events.id, title: events.title, startsAt: events.startsAt, endsAt: events.endsAt, allDay: events.allDay,
+      place: events.location, answer: participants.answer, role: participants.role, memberCount,
     })
     .from(participants)
     .innerJoin(events, eq(events.id, participants.eventId))
     .where(and(eq(participants.userId, actor.id), sql`${events.cancelledAt} is null`))
     .orderBy(asc(events.startsAt), asc(events.id));
 
-  const today = startOfMalaysiaDay(now).getTime();
-  const tile = (r: (typeof rows)[number]): EventTile =>
-    ({ id: r.id, title: r.title, startsAt: r.startsAt, place: r.place, memberCount: Number(r.memberCount), isOrganiser: r.role === 'host' });
+  const tile = (r: (typeof rows)[number]): EventTile => ({
+    id: r.id, title: r.title, startsAt: r.startsAt, endsAt: r.endsAt, allDay: r.allDay, place: r.place,
+    memberCount: Number(r.memberCount), isOrganiser: r.role === 'host',
+  });
   const invitations = rows.filter(r => r.answer !== 'going').map(tile);
-  const upcoming = rows.filter(r => r.answer === 'going' && r.startsAt.getTime() >= today).map(tile);
-  const allPast = rows.filter(r => r.answer === 'going' && r.startsAt.getTime() < today).map(tile).reverse();
+  // An event that started earlier but hasn't ended yet, like a trip, is still upcoming (spec §6.4).
+  const upcoming = rows.filter(r => r.answer === 'going' && !isPastEvent(r, now)).map(tile);
+  // Most recent first, by when each ended.
+  const endOf = (e: EventTile) => (e.endsAt ?? e.startsAt).getTime();
+  const allPast = rows.filter(r => r.answer === 'going' && isPastEvent(r, now)).map(tile)
+    .sort((a, b) => endOf(b) - endOf(a) || b.startsAt.getTime() - a.startsAt.getTime());
   return { invitations, upcoming, past: allPast.slice(0, PAST_SHOWN), olderPastHidden: allPast.length > PAST_SHOWN };
 }
 

@@ -167,6 +167,9 @@
 .field textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 /* Date and time side by side, stacking on the narrowest phones. */
 .field-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+/* The event form's When group: a plain group whose legend reads like a field label. */
+.when { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.when legend { margin-bottom: 4px; padding: 0; font-size: 0.875rem; font-weight: 600; color: var(--ink); }
 @media (max-width: 374px) { .field-pair { grid-template-columns: 1fr; } }
 .event-form { margin-top: 24px; }
 

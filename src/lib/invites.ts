@@ -7,6 +7,7 @@ import { newId, newInviteToken, hashToken } from './ids';
 import { recordEmail } from './mail/log';
 import type { Mailer } from './mail/mailer';
 import { inviteEmail } from './mail/templates';
+import type { EventWhen } from './datetime';
 import type { SessionUser } from './session';
 
 /** Inviting friends by email and joining through the link (Phase 1 §7.2; spec §5). */
@@ -23,7 +24,7 @@ export type OpenInviteResult =
   | { kind: 'cancelled' }
   | { kind: 'used' }
   | { kind: 'ok'; eventId: string }
-  | { kind: 'summary'; title: string; startsAt: Date; place: string; hostName: string };
+  | { kind: 'summary'; title: string; when: EventWhen; place: string; hostName: string };
 
 const emailSchema = z.email();
 
@@ -74,13 +75,13 @@ async function invitesSentToday(db: Db, actor: SessionUser, now: Date): Promise<
 async function sendInvitation(
   deps: InviteDeps,
   actor: SessionUser,
-  event: { title: string; startsAt: Date; location: string },
+  event: EventWhen & { title: string; location: string },
   invite: { participantId: string; email: string; token: string },
 ): Promise<void> {
   const content = inviteEmail({
     hostName: actor.name,
     title: event.title,
-    startsAt: event.startsAt,
+    when: { startsAt: event.startsAt, endsAt: event.endsAt, allDay: event.allDay },
     place: event.location,
     link: `${deps.baseUrl}/invite/${invite.token}`,
   });
@@ -195,7 +196,8 @@ export async function openInvite(db: Db, token: string, actor: SessionUser | nul
 
   if (!actor) {
     const [host] = await db.select({ name: user.name }).from(user).where(eq(user.id, event.hostId));
-    return { kind: 'summary', title: event.title, startsAt: event.startsAt, place: event.location, hostName: host?.name ?? '' };
+    const when = { startsAt: event.startsAt, endsAt: event.endsAt, allDay: event.allDay };
+    return { kind: 'summary', title: event.title, when, place: event.location, hostName: host?.name ?? '' };
   }
 
   const ok = { kind: 'ok', eventId: event.id } as const;

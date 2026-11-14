@@ -1,0 +1,37 @@
+---
+import Field from './Field.astro';
+import type { EventFormErrors, EventFormValues } from '../lib/event-form';
+
+// The New event and Edit event form (spec §6.4–§6.6). After a refusal it comes back holding what was typed,
+// with each message beside its field.
+interface Props {
+  action: string;
+  values: EventFormValues;
+  errors: EventFormErrors;
+  formError?: string;
+  submitLabel: string;
+  /** Which event, when editing one. */
+  eventId?: string;
+}
+
+const { action, values, errors, formError, submitLabel, eventId } = Astro.props;
+---
+<form class="auth-form event-form" method="POST" action={action}>
+  {eventId && <input type="hidden" name="eventId" value={eventId} />}
+  <Field label="Title" name="title" value={values.title} maxlength="80" required error={errors.title} />
+  <fieldset class="when" aria-describedby="when-hint">
+    <legend>When</legend>
+    <div class="field-pair">
+      <Field label="Start date" name="startDate" type="date" value={values.startDate} required error={errors.startDate} />
+      <Field label="Start time (optional)" name="startTime" type="time" value={values.startTime} error={errors.startTime} />
+    </div>
+    <div class="field-pair">
+      <Field label="End date (optional)" name="endDate" type="date" value={values.endDate} error={errors.endDate} />
+      <Field label="End time (optional)" name="endTime" type="time" value={values.endTime} error={errors.endTime} />
+    </div>
+    <p class="field-hint" id="when-hint">Leave the times empty for an all-day plan.</p>
+  </fieldset>
+  <Field label="Place" name="place" value={values.place} maxlength="120" required error={errors.place} />
+  <p class="auth-error" role="alert">{formError}</p>
+  <div><button class="btn" type="submit">{submitLabel}</button></div>
+</form>

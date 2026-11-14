@@ -120,8 +120,8 @@ export async function newEventAsOrganiser(page: Page, organiserName = 'Aina'): P
   await signIn(page, uniqueEmail('organiser'), organiserName);
   await page.goto('/events/new');
   await page.getByLabel('Title').fill('Steamboat Night');
-  await page.getByLabel('Date').fill('2027-01-30');
-  await page.getByLabel('Time').fill('19:00');
+  await page.getByLabel('Start date').fill('2027-01-30');
+  await page.getByLabel('Start time').fill('19:00');
   await page.getByLabel('Place').fill('Haidilao SS15');
   await page.getByRole('button', { name: 'Create event' }).click();
   await page.waitForURL(/\/events\/[A-Za-z0-9]{12}$/);

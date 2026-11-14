@@ -1,5 +1,5 @@
 ---
-import { formatEventTime } from '../lib/datetime';
+import { formatEventWhen } from '../lib/datetime';
 import type { EventTile } from '../lib/events';
 
 // One event on Your events. It grows into the event page's header when opened (see scripts/morph.ts).
@@ -8,7 +8,7 @@ interface Props {
 }
 
 const { event } = Astro.props;
-const when = `${formatEventTime(event.startsAt)} · ${event.place}`;
+const when = `${formatEventWhen(event)} · ${event.place}`;
 const people = event.memberCount === 1 ? '1 person' : `${event.memberCount} people`;
 ---
 <a class="tile event-tile" href={`/events/${event.id}`} data-lift data-morph-key={`event-${event.id}`}>

@@ -16,7 +16,7 @@ beforeEach(async () => {
 });
 afterEach(async () => { await t.cleanup(); });
 
-const details = { title: 'Steamboat Night', date: '2027-01-30', time: '19:00', place: 'Haidilao SS15' };
+const details = { title: 'Steamboat Night', startDate: '2027-01-30', startTime: '19:00', place: 'Haidilao SS15' };
 const tokenIn = (text: string) => /\/invite\/([A-Za-z0-9_-]{43})/.exec(text)?.[1];
 const rowFor = async (eventId: string, email: string) =>
   (await t.db.select().from(participants).where(and(eq(participants.eventId, eventId), eq(participants.email, email))))[0];

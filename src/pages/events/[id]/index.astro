@@ -5,7 +5,7 @@ import Icon from '../../../components/Icon.astro';
 import { positionLine } from '../../../lib/bills/copy';
 import { listBillsForEvent } from '../../../lib/bills/read';
 import { getDb } from '../../../lib/db/client';
-import { formatEventTime } from '../../../lib/datetime';
+import { formatEventWhen } from '../../../lib/datetime';
 import { RuleError } from '../../../lib/errors';
 import { getEventForUser, type EventView } from '../../../lib/events';
 import { summariseInvites } from '../../../lib/invites';
@@ -39,7 +39,7 @@ try {
   throw error;
 }
 
-const when = `${formatEventTime(event.startsAt)} · ${event.place}`;
+const when = `${formatEventWhen(event)} · ${event.place}`;
 // Bills are for people who have joined (spec §6).
 const billList = event.you.joined ? await listBillsForEvent(getDb(), user, event.id) : null;
 const billLine = (bill: NonNullable<typeof billList>['bills'][number]) =>
