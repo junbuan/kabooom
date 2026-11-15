@@ -5,15 +5,16 @@ import Icon from '../../../components/Icon.astro';
 import PlanText from '../../../components/PlanText.astro';
 import AnswerButtons from '../../../components/AnswerButtons.astro';
 import BillRow from '../../../components/BillRow.astro';
+import WhenFields from '../../../components/WhenFields.astro';
 import { billLine, billStatusLine, totalsLine } from '../../../lib/bills/copy';
 import { listBillsForEvent } from '../../../lib/bills/read';
+import { getDateVote, MAX_DATE_OPTIONS } from '../../../lib/date-vote';
 import { getDb } from '../../../lib/db/client';
-import { formatEventWhen } from '../../../lib/datetime';
+import { eventWhenText, formatEventWhen, type WhenErrors, type WhenFields as WhenValues } from '../../../lib/datetime';
 import { requireEnv } from '../../../lib/env';
 import { RuleError } from '../../../lib/errors';
 import { getEventForUser, type EventView } from '../../../lib/events';
 import { summariseInvites } from '../../../lib/invites';
-import { formatAmount } from '../../../lib/money';
 
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
 const user = Astro.locals.user;
@@ -40,6 +41,20 @@ const resetError = resetResult?.error ? 'Something went wrong. Try again.' : und
 const newLink = Astro.url.searchParams.get('newlink') === '1';
 const inviteResult = Astro.getActionResult(actions.events.invite);
 
+// The date vote (spec §6.3). Each change lands on a fresh copy of the page; picking a date says so.
+const addDateResult = Astro.getActionResult(actions.events.addDateOption);
+if (addDateResult && !addDateResult.error) return Astro.redirect(here);
+const canMakeResult = Astro.getActionResult(actions.events.canMake);
+if (canMakeResult && !canMakeResult.error) return Astro.redirect(here);
+const removeDateResult = Astro.getActionResult(actions.events.removeDateOption);
+if (removeDateResult && !removeDateResult.error) return Astro.redirect(here);
+const pickResult = Astro.getActionResult(actions.events.pickDate);
+if (pickResult && !pickResult.error) return Astro.redirect(`${here}?picked=1`);
+const picked = Astro.url.searchParams.get('picked') === '1';
+// A tick, removal or pick that didn't happen says why: someone may have just picked or removed that date.
+const voteFailure = canMakeResult?.error ?? removeDateResult?.error ?? pickResult?.error;
+const voteError = voteFailure ? (voteFailure.code === 'CONFLICT' ? voteFailure.message : 'Something went wrong. Try again.') : undefined;
+
 let event: EventView;
 try {
   event = await getEventForUser(getDb(), user, eventId);
@@ -49,7 +64,12 @@ try {
   throw error;
 }
 
-const when = `${formatEventWhen(event)} · ${event.place}`;
+// Members see the vote; someone who hasn't answered yet only sees that the date is still to be decided.
+const vote = event.you.joined && event.dateVoteOpen ? await getDateVote(getDb(), user, event.id) : null;
+const optionCount = vote?.options.length ?? 0;
+const optionsNote = optionCount > 0 ? `${optionCount} ${optionCount === 1 ? 'option' : 'options'}` : '';
+const when = [eventWhenText(event), optionsNote, event.place].filter(Boolean).join(' · ');
+const canMakeLine = (names: string[]) => `${names.length} can make it${names.length > 0 ? `: ${names.join(', ')}` : ''}`;
 // The organiser's shareable link (spec §6.7), on the site's own address.
 const inviteLink = event.joinToken ? `${requireEnv('BETTER_AUTH_URL').replace(/\/+$/, '')}/join/${event.joinToken}` : null;
 // Bills are for people who have joined (spec §6).
@@ -77,6 +97,32 @@ if (inviteResult?.error) {
   // Addresses that weren't valid come back in the box, ready to fix and send again.
   addresses = inviteResult.data.filter(outcome => outcome.result === 'invalid').map(outcome => outcome.email).join('\n');
 }
+// The Add a date form comes back holding what was typed, with each message beside its field.
+const WHEN_NAMES = ['startDate', 'startTime', 'endDate', 'endTime'] as const;
+const dateValues: WhenValues = { startDate: '', startTime: '', endDate: '', endTime: '' };
+const dateErrors: WhenErrors = {};
+let dateFormError: string | undefined;
+if (addDateResult?.error) {
+  const sent = await Astro.request.clone().formData();
+  for (const name of WHEN_NAMES) {
+    const value = sent.get(name);
+    if (typeof value === 'string') dateValues[name] = value;
+  }
+  const failure = addDateResult.error;
+  if (isInputError(failure)) {
+    for (const name of WHEN_NAMES) {
+      const message = failure.fields[name]?.[0];
+      if (message) dateErrors[name] = message;
+    }
+    if (Object.keys(dateErrors).length === 0) dateFormError = 'Something went wrong. Try again.';
+  } else if (failure.code === 'BAD_REQUEST') {
+    // The rule's own refusal: that date is already an option.
+    dateErrors.startDate = failure.message;
+  } else {
+    dateFormError = failure.code === 'TOO_MANY_REQUESTS' ? failure.message : 'Something went wrong. Try again.';
+  }
+}
+const addDateFailed = Boolean(addDateResult?.error);
 const retryError = retryResult?.error
   ? (SAY_MESSAGE.has(retryResult.error.code) ? retryResult.error.message : 'Something went wrong. Try again.')
   : undefined;
@@ -87,6 +133,8 @@ const retryError = retryResult?.error
       <h1 class="page-title" data-morph-title>{event.title}</h1>
       <p class="event-when">{when}</p>
     </header>
+    {picked && <p class="notice" role="status">{`Date set to ${eventWhenText(event)}`}</p>}
+    {voteError && <p class="notice notice-error" role="alert">{voteError}</p>}
     {event.you.isOrganiser && <div><a class="btn secondary small" href={`/events/${event.id}/edit`} data-lift>Edit event</a></div>}
 
     <section class="event-section" aria-labelledby="answer-heading">
@@ -98,6 +146,74 @@ const retryError = retryResult?.error
 
     {event.you.joined && (
       <>
+        {vote && (
+          <section class="event-section" aria-labelledby="vote-heading">
+            <h2 id="vote-heading">Vote on the date</h2>
+            <p class="event-note">
+              {event.you.isOrganiser
+                ? "Tick every date you can make. Picking one sets the event's date and ends the vote."
+                : 'Tick every date you can make.'}
+            </p>
+            <ul class="date-options">
+              {vote.options.map(option => (
+                <li class="date-option">
+                  <p class="date-option-when" id={`option-${option.id}`}>{formatEventWhen(option.when)}</p>
+                  <p class="event-note">{canMakeLine(option.names)}</p>
+                  <div class="date-option-actions">
+                    <form method="POST" action={actions.events.canMake}>
+                      <input type="hidden" name="eventId" value={event.id} />
+                      <input type="hidden" name="optionId" value={option.id} />
+                      <input type="hidden" name="canMake" value={option.youCanMake ? 'no' : 'yes'} />
+                      <button class="btn secondary small" type="submit" aria-pressed={option.youCanMake ? 'true' : 'false'} aria-describedby={`option-${option.id}`}>
+                        {option.youCanMake && <span aria-hidden="true">✓</span>}I can make it
+                      </button>
+                    </form>
+                    {event.you.isOrganiser && (
+                      <>
+                        <form method="POST" action={actions.events.pickDate}>
+                          <input type="hidden" name="eventId" value={event.id} />
+                          <input type="hidden" name="optionId" value={option.id} />
+                          <button class="btn secondary small" type="submit" aria-describedby={`option-${option.id}`}>Pick this date</button>
+                        </form>
+                        <form method="POST" action={actions.events.removeDateOption}>
+                          <input type="hidden" name="eventId" value={event.id} />
+                          <input type="hidden" name="optionId" value={option.id} />
+                          <button class="link-btn" type="submit" aria-describedby={`option-${option.id}`}>Remove</button>
+                        </form>
+                      </>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {event.you.isOrganiser && (optionCount < MAX_DATE_OPTIONS ? (
+              <form class="auth-form add-date-form" method="POST" action={actions.events.addDateOption}>
+                <input type="hidden" name="eventId" value={event.id} />
+                <WhenFields values={dateValues} errors={dateErrors} hints={['Leave the times empty for an all-day plan.']} />
+                {dateFormError && <p class="auth-error" role="alert">{dateFormError}</p>}
+                <div><button class="btn small" type="submit">Add a date</button></div>
+              </form>
+            ) : (
+              <p class="event-note">A vote can have 6 dates at most.</p>
+            ))}
+          </section>
+        )}
+
+        {event.you.isOrganiser && !vote && (
+          <details class="confirm vote-start" open={addDateFailed ? true : undefined}>
+            <summary class="btn secondary small">Vote on the date</summary>
+            <div class="confirm-body">
+              <p>Offer up to 6 dates, and everyone in the event ticks the ones they can make.</p>
+              <form class="auth-form add-date-form" method="POST" action={actions.events.addDateOption}>
+                <input type="hidden" name="eventId" value={event.id} />
+                <WhenFields values={dateValues} errors={dateErrors} hints={['Leave the times empty for an all-day plan.']} />
+                {dateFormError && <p class="auth-error" role="alert">{dateFormError}</p>}
+                <div><button class="btn small" type="submit">Add a date</button></div>
+              </form>
+            </div>
+          </details>
+        )}
+
         {event.plan && (
           <section class="event-section" aria-labelledby="plan-heading">
             <h2 id="plan-heading">Plan</h2>

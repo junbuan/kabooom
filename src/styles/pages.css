@@ -36,6 +36,8 @@
 .field label { font-size: 0.875rem; font-weight: 600; color: var(--ink); }
 .field input {
   width: 100%;
+  /* A date or time field otherwise keeps its own width and spills past a narrow column. */
+  min-width: 0;
   min-height: 48px;
   padding: 0 14px;
   border: 1px solid var(--line);
@@ -166,7 +168,8 @@
 }
 .field textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 /* Date and time side by side, stacking on the narrowest phones. */
-.field-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+/* minmax(0, 1fr): a date field's own width never pushes the pair past the edge of a narrow panel. */
+.field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 /* The event form's When group: a plain group whose legend reads like a field label. */
 .when { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .when legend { margin-bottom: 4px; padding: 0; font-size: 0.875rem; font-weight: 600; color: var(--ink); }
@@ -350,12 +353,25 @@
 .pay-details-box summary { cursor: pointer; font-weight: 600; color: var(--ink); }
 .pay-details-body { display: grid; gap: 10px; margin-top: 12px; }
 
-/* Going, Maybe, Can't go: the pressed one is filled (spec §6.2.2). */
+/* Going, Maybe, Can't go and I can make it: the pressed one is filled (spec §6.2.2, §6.3). */
 .answer-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-.answer-buttons .btn.secondary[aria-pressed='true'] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.answer-buttons .btn.secondary[aria-pressed='true'],
+.date-option .btn.secondary[aria-pressed='true'] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 /* Stays filled under a hovering pointer, so the light text keeps its contrast. */
-@media (hover: hover) { .answer-buttons .btn.secondary[aria-pressed='true']:not([disabled]):hover { background: var(--ink); } }
+@media (hover: hover) {
+  .answer-buttons .btn.secondary[aria-pressed='true']:not([disabled]):hover,
+  .date-option .btn.secondary[aria-pressed='true']:not([disabled]):hover { background: var(--ink); }
+}
 /* On Home, each invitation's three answers sit in one row under its box. */
 .event-item .answer-form .btn { width: auto; }
 .member-group { display: grid; gap: 8px; }
 .tile-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* A date vote (spec §6.3): each date with who can make it, and its buttons underneath. */
+.date-options { display: grid; gap: 10px; padding: 0; list-style: none; }
+.date-option { display: grid; gap: 6px; padding: 14px 18px; border-radius: 18px; background: var(--tile); }
+.date-option-when { font-weight: 600; color: var(--ink); }
+.date-option-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 4px; }
+/* On the card's fill, the plain buttons take the page colour so they still read as buttons. */
+.date-option .btn.secondary { background: var(--bg); }
+.add-date-form { margin-top: 6px; }

@@ -1,0 +1,28 @@
+---
+import Field from './Field.astro';
+import type { WhenErrors, WhenFields } from '../lib/datetime';
+
+// The four When fields (spec §6.4), shared by the event form and a date vote's Add a date form (spec §6.3).
+// Each message shows beside its field.
+interface Props {
+  values: WhenFields;
+  errors: WhenErrors;
+  /** Lines under the fields, read out with the group. */
+  hints: string[];
+}
+
+const { values, errors, hints } = Astro.props;
+const hintIds = hints.map((_, i) => `when-hint-${i}`);
+---
+<fieldset class="when" aria-describedby={hintIds.join(' ') || undefined}>
+  <legend>When</legend>
+  <div class="field-pair">
+    <Field label="Start date" name="startDate" type="date" value={values.startDate} required error={errors.startDate} />
+    <Field label="Start time (optional)" name="startTime" type="time" value={values.startTime} error={errors.startTime} />
+  </div>
+  <div class="field-pair">
+    <Field label="End date (optional)" name="endDate" type="date" value={values.endDate} error={errors.endDate} />
+    <Field label="End time (optional)" name="endTime" type="time" value={values.endTime} error={errors.endTime} />
+  </div>
+  {hints.map((hint, i) => <p class="field-hint" id={hintIds[i]}>{hint}</p>)}
+</fieldset>

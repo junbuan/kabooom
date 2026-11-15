@@ -5,7 +5,7 @@ import ErrorPanel from '../../components/ErrorPanel.astro';
 import Logo from '../../components/Logo.astro';
 import AnswerButtons from '../../components/AnswerButtons.astro';
 import { getDb } from '../../lib/db/client';
-import { formatEventWhen } from '../../lib/datetime';
+import { eventWhenText } from '../../lib/datetime';
 import { openJoinLink } from '../../lib/join-links';
 
 // Where a shared invite link leads (spec §6.7). It shows only the basics, and joining always takes a tap on Join:
@@ -34,7 +34,7 @@ const signInHref = `/signin?next=${encodeURIComponent(`/join/${token}`)}`;
     <div class="narrow auth">
       <Logo />
       <h1>{`${view.hostName} invited you to ${view.title}`}</h1>
-      <p class="auth-lead">{`${formatEventWhen(view.when)} · ${view.place}`}</p>
+      <p class="auth-lead">{`${eventWhenText({ ...view.when, dateVoteOpen: view.dateVoteOpen })} · ${view.place}`}</p>
       {user ? (
         <>
           <AnswerButtons action={actions.events.joinByLink.queryString} hidden={{ token }} />

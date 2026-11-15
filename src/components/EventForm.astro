@@ -1,5 +1,6 @@
 ---
 import Field from './Field.astro';
+import WhenFields from './WhenFields.astro';
 import type { EventFormErrors, EventFormValues } from '../lib/event-form';
 
 // The New event and Edit event form (spec §6.4–§6.6). After a refusal it comes back holding what was typed,
@@ -15,22 +16,14 @@ interface Props {
 }
 
 const { action, values, errors, formError, submitLabel, eventId } = Astro.props;
+// A new event can start on a best guess and let people vote on the date afterwards (spec §6.3).
+const whenHints = ['Leave the times empty for an all-day plan.'];
+if (!eventId) whenHints.push('Not sure of the date yet? Make your best guess, then let people vote from the event page.');
 ---
 <form class="auth-form event-form" method="POST" action={action}>
   {eventId && <input type="hidden" name="eventId" value={eventId} />}
   <Field label="Title" name="title" value={values.title} maxlength="80" required error={errors.title} />
-  <fieldset class="when" aria-describedby="when-hint">
-    <legend>When</legend>
-    <div class="field-pair">
-      <Field label="Start date" name="startDate" type="date" value={values.startDate} required error={errors.startDate} />
-      <Field label="Start time (optional)" name="startTime" type="time" value={values.startTime} error={errors.startTime} />
-    </div>
-    <div class="field-pair">
-      <Field label="End date (optional)" name="endDate" type="date" value={values.endDate} error={errors.endDate} />
-      <Field label="End time (optional)" name="endTime" type="time" value={values.endTime} error={errors.endTime} />
-    </div>
-    <p class="field-hint" id="when-hint">Leave the times empty for an all-day plan.</p>
-  </fieldset>
+  <WhenFields values={values} errors={errors} hints={whenHints} />
   <Field label="Place" name="place" value={values.place} maxlength="120" required error={errors.place} />
   <div class="field">
     <label for="field-plan">Plan</label>

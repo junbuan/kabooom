@@ -1,5 +1,5 @@
 ---
-import { formatEventWhen } from '../lib/datetime';
+import { eventWhenText } from '../lib/datetime';
 import type { EventTile } from '../lib/events';
 import { namesLine, spentLine, standingLine, type EventRecap } from '../lib/recap';
 
@@ -14,7 +14,7 @@ const { event, recap } = Astro.props;
 ---
 <a class="tile recap-card" href={`/events/${event.id}`} data-lift>
   <h3>{event.title}</h3>
-  <p class="event-when">{`${formatEventWhen(event)} · ${event.place}`}</p>
+  <p class="event-when">{`${eventWhenText(event)} · ${event.place}`}</p>
   {recap.names.length > 0 && <p>{`With ${namesLine(recap.names)}`}</p>}
   {recap.planExcerpt && <p class="plan-text">{recap.planExcerpt}</p>}
   {recap.billCount > 0 && <p>{spentLine(recap)}</p>}

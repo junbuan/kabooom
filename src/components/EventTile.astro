@@ -1,5 +1,5 @@
 ---
-import { formatEventWhen, isHappeningNow } from '../lib/datetime';
+import { eventWhenText, isHappeningNow } from '../lib/datetime';
 import type { EventTile } from '../lib/events';
 
 // One event in a list. It grows into the event page's header when opened (see scripts/morph.ts).
@@ -10,20 +10,22 @@ interface Props {
 }
 
 const { event, compact = false } = Astro.props;
-const when = `${formatEventWhen(event)} · ${event.place}`;
+const when = `${eventWhenText(event)} · ${event.place}`;
 const people = `${event.memberCount} going`;
 // Your answer on the box (spec §6.1); an invitation not yet answered has none.
 const ANSWER_TAG = { going: 'Going', maybe: 'Maybe', declined: "Can't go" } as const;
 const answerTag = event.isOrganiser ? 'Organiser' : event.answer === 'invited' ? null : ANSWER_TAG[event.answer];
+// While the date is being voted on, the stored date is only a guess, so it can't be happening now.
+const happeningNow = !event.dateVoteOpen && isHappeningNow(event, new Date());
 ---
 <a class:list={['tile', 'event-tile', { compact }]} href={`/events/${event.id}`} data-lift data-morph-key={`event-${event.id}`}>
   <h3 data-morph-title>{event.title}</h3>
   <p class="event-when">{when}</p>
   <p class="event-people">{people}</p>
-  {!compact && (answerTag || isHappeningNow(event, new Date())) && (
+  {!compact && (answerTag || happeningNow) && (
     <p class="tile-tags">
       {answerTag && <span class="tag">{answerTag}</span>}
-      {isHappeningNow(event, new Date()) && <span class="tag tag-now">Happening now</span>}
+      {happeningNow && <span class="tag tag-now">Happening now</span>}
     </p>
   )}
 </a>
