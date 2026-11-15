@@ -157,9 +157,9 @@ test('the organiser deletes an event, after a confirmation', async ({ browser })
   expect((await page.goto(url))?.status()).toBe(404);
 });
 
-test('History shows the most recent past event in more detail', async ({ page }) => {
+test("Events shows what's coming up, and History is a page of its own", async ({ page }) => {
   await signIn(page, uniqueEmail('host'), 'Aina');
-  for (const [title, date] of [['Karaoke', '2026-01-03'], ['Bubble tea run', '2026-01-10']]) {
+  for (const [title, date] of [['Steamboat Night', EVENT_DATE], ['Karaoke', '2026-01-03'], ['Bubble tea run', '2026-01-10']]) {
     await page.goto('/events/new');
     await page.getByLabel('Title').fill(title);
     await page.getByLabel('Start date').fill(date);
@@ -168,15 +168,26 @@ test('History shows the most recent past event in more detail', async ({ page })
     await page.waitForURL(/\/events\/[A-Za-z0-9]{12}$/);
   }
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Events' }).click();
-  await expect(page.getByRole('link', { name: 'Upcoming' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Coming up' }).getByRole('link', { name: /Steamboat Night/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Most recent' })).toHaveCount(0);
+  await expectAccessible(page);
+
+  await page.getByRole('link', { name: 'History' }).click();
+  await expect(page).toHaveURL(/\/events\/history$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'History' })).toBeVisible();
   const recent = page.getByRole('region', { name: 'Most recent' });
   await expect(recent.getByRole('link', { name: /Bubble tea run/ })).toBeVisible();
   await expect(recent).toContainText('With Aina');
   await expect(recent).toContainText('No bills');
   await expect(page.getByRole('region', { name: 'Earlier' }).getByRole('link', { name: /Karaoke/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Coming up' })).toHaveCount(0);
   await expectAccessible(page);
-  // Anywhere on the card opens the event, not only its title.
-  const card = (await recent.getByRole('link', { name: /Bubble tea run/ }).boundingBox())!;
+  await page.getByRole('link', { name: '‹ Events' }).click();
+  await expect(page).toHaveURL(/\/events$/);
+
+  // On History, anywhere on the card opens the event, not only its title.
+  await page.goto('/events/history');
+  const card = (await page.getByRole('region', { name: 'Most recent' }).getByRole('link', { name: /Bubble tea run/ }).boundingBox())!;
   await page.mouse.click(card.x + card.width * 0.9, card.y + card.height * 0.6);
   await expect(page).toHaveURL(/\/events\/[A-Za-z0-9]{12}$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Bubble tea run' })).toBeVisible();

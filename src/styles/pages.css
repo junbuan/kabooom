@@ -378,3 +378,7 @@
 
 /* Who made Kaboom, at the bottom of every page (spec §6.1). */
 .site-footer { margin-top: 72px; padding-top: 20px; border-top: 1px solid var(--line); text-align: center; font-size: 0.875rem; color: var(--muted); }
+
+/* Events: History and New event side by side in the header (spec §6.4). */
+.head-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.events-coming-up { margin-top: 24px; }
