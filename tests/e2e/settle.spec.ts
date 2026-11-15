@@ -108,6 +108,24 @@ test('a replaced payment QR code shows at once', async ({ page }) => {
   await expect.poll(() => page.getByRole('img', { name: 'Your payment QR code' }).evaluate(img => (img as HTMLImageElement).naturalWidth)).toBe(8);
 });
 
+test('a refused save keeps the Remove QR code tick, so saving again removes it', async ({ page }) => {
+  await signIn(page, uniqueEmail('qr-remove'), 'Aina');
+  await page.goto('/account/edit');
+  await page.getByLabel('Payment QR code (optional)').setInputFiles('tests/fixtures/qr.png');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Saved.')).toBeVisible();
+  await page.getByRole('link', { name: 'Edit profile' }).click();
+  await page.getByLabel('Remove QR code').check();
+  await page.getByLabel('Display name').fill('   ');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Enter a name.')).toBeVisible();
+  await expect(page.getByLabel('Remove QR code')).toBeChecked();
+  await page.getByLabel('Display name').fill('Aina');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Saved.')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Your payment QR code' })).toHaveCount(0);
+});
+
 test('a payment QR code is shown to people who owe, and can be removed', async ({ browser }) => {
   const aina = await (await browser.newContext()).newPage();
   const eventUrl = await newEventAsOrganiser(aina, 'Aina');

@@ -14,7 +14,7 @@ const result = Astro.getActionResult(actions.account.saveProfile);
 if (result && !result.error) return Astro.redirect('/account?saved=1');
 
 const profile = await getProfile(getDb(), user.id);
-let values = { name: user.name, payDetails: profile.payDetails, autoReminders: profile.autoReminders };
+let values = { name: user.name, payDetails: profile.payDetails, autoReminders: profile.autoReminders, removePayQr: false };
 const errors: { name?: string; payDetails?: string; payQr?: string } = {};
 let formError: string | undefined;
 if (result?.error) {
@@ -25,7 +25,10 @@ if (result?.error) {
   } else {
     // Nothing typed is lost: the form comes back holding what was sent (browsers can't refill a chosen file).
     const sent = await Astro.request.clone().formData();
-    values = { name: String(sent.get('name') ?? ''), payDetails: String(sent.get('payDetails') ?? ''), autoReminders: sent.get('autoReminders') !== null };
+    values = {
+      name: String(sent.get('name') ?? ''), payDetails: String(sent.get('payDetails') ?? ''),
+      autoReminders: sent.get('autoReminders') !== null, removePayQr: sent.get('removePayQr') !== null,
+    };
     if (isInputError(error)) {
       errors.name = error.fields.name?.[0];
       errors.payDetails = error.fields.payDetails?.[0];
@@ -67,7 +70,7 @@ if (result?.error) {
         />
         <p class="field-hint" id="payQr-hint">A DuitNow or bank QR that people who owe you can scan.</p>
         <p class="field-error" id="field-payQr-error">{errors.payQr}</p>
-        {profile.qrVersion !== null && <label class="check"><input type="checkbox" name="removePayQr" /> Remove QR code</label>}
+        {profile.qrVersion !== null && <label class="check"><input type="checkbox" name="removePayQr" checked={values.removePayQr} /> Remove QR code</label>}
       </div>
       <div class="field">
         <label class="check">
