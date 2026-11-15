@@ -6,11 +6,15 @@ What works today:
 
 - **Sign-in** with Google or an emailed code, a display name, and an account page.
 - **Home.** What's coming up, the bills waiting on you (with what you owe and are owed) and invitations to answer, on one page.
-- **Events.** Create an event with a place and a start date, plus an optional end date and times: a dinner from 7 PM to 10 PM, or a trip from Friday to Sunday. Add a **Plan** for the itinerary; its web links can be opened. The organiser can edit the event later. The Events page has **Upcoming** and **History** tabs, and the most recent past event shows who was there, what was spent and where you stand.
+- **Events.** Create an event with a place and a start date, plus an optional end date and times: a dinner from 7 PM to 10 PM, or a trip from Friday to Sunday. Add a **Plan** for the itinerary; its web links can be opened. The organiser can edit the event later. Home shows what's coming up, including anything happening now; the Events page keeps the **History**, where the most recent past event shows who was there, what was spent and where you stand.
+- **Answers.** Everyone invited answers **Going**, **Maybe** or **Can't go**, and can change their mind at any time. The event page groups people by answer; bills list the people going.
+- **Date voting.** Not sure of the date? The organiser offers up to 6 dates, everyone ticks **I can make it** on the ones that work, and the organiser picks one. Until then the event reads "Date to be decided".
 - **Inviting.** Invite friends by email, or copy the event's **invite link** into WhatsApp, Telegram or any other app: anyone with it joins after signing in. The organiser can reset the link if it spreads too far.
 - **Bill split.** Anyone in the event adds a bill, optionally from a receipt photo that Google Gemini reads. Everyone enters what they ate; the person who paid (or the organiser) approves each meal. The service charge, tax and rounding are shared in proportion to what each person ate, exactly to the sen. Once the bill is closed, everyone sees their share, the payer's "How to pay me" note and payment QR code, and an **I've paid** button. A payment marked by mistake can be undone, and the organiser can delete an event once nothing is owed on it.
 
-Date voting and payment reminders come next. The design is in [`docs/superpowers/specs`](docs/superpowers/specs).
+- **Payment reminders.** Three days after a bill closes, anyone who still owes gets one email listing what they owe and how to pay, then again every three days, five times at most. The payer or organiser can also tap **Remind** to send one now, once a day. People can turn the automatic emails off on their Account page.
+
+The designs are in [`docs/superpowers/specs`](docs/superpowers/specs).
 
 ## Run it on your computer
 
@@ -105,6 +109,7 @@ In the Vercel project: **Settings → Environment Variables**. Add each of these
 | `MAIL_FROM` | Who emails appear to come from | `Kaboom <your.address@gmail.com>` |
 | `GEMINI_API_KEY` | Reads totals off receipt photos (optional) | Step 5 |
 | `GEMINI_MODEL` | Which Gemini model reads them (optional) | Leave it unset for `gemini-3.5-flash`; see Good to know |
+| `CRON_SECRET` | Lets only Vercel's daily job send payment reminders | Make one: `openssl rand -hex 32`. Mark it **Sensitive**. Vercel sends it with each daily run |
 
 Do **not** set `MAIL_CAPTURE_DIR` or `RECEIPT_FAKE_TOTAL` on Vercel. They are for your own computer and the tests only, and Kaboom refuses to start with either there, so real email and real receipt reading can never be switched off by mistake.
 
@@ -120,7 +125,8 @@ Google sign-in cannot be tested automatically, so try these once on the live sit
 - [ ] Sign out, ask for a code, then ask for another straight away. You see "Please wait a minute before asking for another code."
 - [ ] Open the site on your phone. The nav sits at the bottom of the screen.
 - [ ] Create an event and invite another address of yours. The invitation arrives, and its link brings you into the event.
-- [ ] On your phone, open an event you organise and tap **Share…** under Invite link. Send the link to yourself in WhatsApp; opening it shows the event and a **Join** button.
+- [ ] On your phone, open an event you organise and tap **Share…** under Invite link. Send the link to yourself in WhatsApp; opening it shows the event and the **Going**, **Maybe** and **Can't go** buttons.
+- [ ] In the Vercel project, **Settings → Cron Jobs** lists `/api/cron/reminders`, once a day. Opening `https://your-site/api/cron/reminders` in a browser answers `{"error":"unauthorized"}`: only Vercel, with `CRON_SECRET`, can run it.
 - [ ] Add a bill with a photo of a real receipt. After a few seconds the total fills in (if it says "Couldn't read this receipt", see Good to know).
 
 If a page shows "Something went wrong", open the Vercel project's **Logs** tab. A missing setting is named there, for example `Email is not configured. Missing: SMTP_PASS`.
@@ -150,6 +156,7 @@ npm run check
 - **Preview deployments.** Vercel also builds a preview of every branch you push. Only the live site's build updates the database's tables; previews never do. Unless you turn on Neon's preview branches, a preview uses the live database, so try a branch that changes the database on your own computer first.
 - **Vercel's free plan** is for non-commercial use. That suits an app for friends; check Vercel's terms before Kaboom charges money.
 - **Sending limits.** One sign-in code per address per minute, five per hour, and three tries per code. An organiser can send 100 invitations a day.
+- **Payment reminders** go out once a day at about 9 AM Malaysian time (Vercel's cron runs at 01:00 UTC; on the free plan it may start any time within that hour). They count toward the Gmail limit above: one email per person who owes, however many bills. A reminder that fails to send waits for the next one, three days later.
 - **Receipt photos go to Google.** When a reader is set up, each receipt photo is sent to Google Gemini to read the total. On the free tier, Google may use what it is sent to improve its products, so don't photograph anything private. The photo itself is kept with the bill in your own database.
 - **If every receipt says "Couldn't read this receipt".** Your key's free tier may not include `gemini-3.5-flash`. Set `GEMINI_MODEL` to `gemini-3.5-flash-lite` in Vercel and redeploy. The same message also appears once the free tier's daily limit is used up; people can still type the total.
 

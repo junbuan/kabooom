@@ -20,6 +20,7 @@ describe('classifyPath', () => {
     ['/_astro/main.abc.css', 'asset'], ['/favicon.svg', 'asset'], ['/robots.txt', 'asset'], ['/favicon.ico', 'asset'],
     ['/api/auth/get-session', 'auth-api'], ['/', 'public'], ['/404', 'public'], ['/500', 'public'],
     ['/invite/abc', 'public'], ['/join/abc', 'public'], ['/signin', 'signin'], ['/welcome', 'welcome'], ['/account', 'private'], ['/events/abc', 'private'], ['/nope', 'private'],
+    ['/api/cron/reminders', 'cron'], ['/api/cronjob', 'private'],
   ])('%s is %s', (path, access) => expect(classifyPath(path)).toBe(access));
 
   // A page address may contain a dot (an event id is free text in the route), so looking like a file
@@ -33,6 +34,8 @@ describe('decide', () => {
     decide({ access: access as never, user, method, pathname, search });
 
   it('lets anyone see the landing page', () => expect(at('public', null, '/')).toEqual(stay));
+  // The daily job's secret is its guard (spec §6.4); it never has a session.
+  it('lets the cron job through without a session', () => expect(at('cron', null, '/api/cron/reminders')).toEqual(stay));
   it('sends a signed-out visitor to sign in and remembers where they were going', () =>
     expect(at('private', null, '/account', '?tab=1')).toEqual(go('/signin?next=%2Faccount%3Ftab%3D1')));
   it('drops the query when the interrupted request was a form post', () =>

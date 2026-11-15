@@ -20,7 +20,7 @@ export function safeNext(next: string | null | undefined): string {
   return next;
 }
 
-export type Access = 'asset' | 'auth-api' | 'public' | 'signin' | 'welcome' | 'private';
+export type Access = 'asset' | 'auth-api' | 'cron' | 'public' | 'signin' | 'welcome' | 'private';
 
 /**
  * The only addresses that skip the sign-in check as files. This is a fixed list on purpose: a page
@@ -33,6 +33,8 @@ const PUBLIC_FILES = new Set(['/favicon.svg', '/favicon.ico', '/robots.txt']);
 export function classifyPath(pathname: string): Access {
   if (pathname.startsWith('/_astro/') || PUBLIC_FILES.has(pathname)) return 'asset';
   if (pathname.startsWith('/api/auth/')) return 'auth-api';
+  // The daily jobs carry their own secret instead of a session (spec §6.4).
+  if (pathname.startsWith('/api/cron/')) return 'cron';
   if (pathname === '/' || pathname === '/404' || pathname === '/500') return 'public';
   // An invitation or invite link shows a summary to someone signed out, so it can't send them to sign in first.
   if (pathname.startsWith('/invite/') || pathname.startsWith('/join/')) return 'public';
@@ -49,7 +51,7 @@ const redirect = (to: string): Decision => ({ kind: 'redirect', to });
 /** Whether a request may go ahead, or where it must go first. The first matching rule wins. */
 export function decide(input: { access: Access; user: SessionUser | null; method: string; pathname: string; search: string }): Decision {
   const { access, user, method, pathname, search } = input;
-  if (access === 'asset' || access === 'auth-api') return CONTINUE;
+  if (access === 'asset' || access === 'auth-api' || access === 'cron') return CONTINUE;
 
   const nextParam = new URLSearchParams(search).get('next');
 

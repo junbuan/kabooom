@@ -4,7 +4,7 @@ import { displayNameSchema } from '../lib/account';
 import { getAuth } from '../lib/auth';
 import { getDb } from '../lib/db/client';
 import { PHOTO_REFUSED } from '../lib/bills/copy';
-import { setPayDetails, setPayQr } from '../lib/profiles';
+import { setAutoReminders, setPayDetails, setPayQr } from '../lib/profiles';
 import { MAX_PHOTO_BYTES, sniffImageType } from '../lib/receipts/photo';
 import { actorOf, runRule } from './errors';
 
@@ -46,6 +46,16 @@ export const account = {
         if (bytes) await setPayQr(getDb(), actor, bytes);
         else if (removePayQr) await setPayQr(getDb(), actor, null);
       });
+    },
+  }),
+
+  /** The daily emails about money the actor owes (spec §6.4). An unticked box arrives as nothing: off. */
+  setReminders: defineAction({
+    accept: 'form',
+    input: z.object({ autoReminders: z.boolean().optional() }),
+    handler: async ({ autoReminders }, context) => {
+      const actor = actorOf(context);
+      await runRule(() => setAutoReminders(getDb(), actor, autoReminders ?? false));
     },
   }),
 };

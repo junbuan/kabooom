@@ -3,6 +3,9 @@ import { z } from 'astro/zod';
 import { eq } from 'drizzle-orm';
 import { getDb } from '../lib/db/client';
 import { bills } from '../lib/db/schema';
+import { requireEnv } from '../lib/env';
+import { getMailer } from '../lib/mail/mailer';
+import { remindNow } from '../lib/reminders';
 import { closeBill, confirmPaid, markIPaid, markPaid, notYet, reopenBill, undoPaid } from '../lib/bills/settle';
 import {
   addBill, addGuest, approveMeal, checkBillFields, clearMeal, deleteBill, enterMeal, enterMealFor, markNotOnBill, putBack, sendBack, updateBill,
@@ -55,7 +58,7 @@ const actInput = z.discriminatedUnion('op', [
   z.object({ op: z.literal('addGuest'), billId: id, name: text(200), meal: text(100) }),
   z.object({ op: z.literal('approve'), billId: id, personKey, expected: sen }),
   z.object({ op: z.literal('sendBack'), billId: id, personKey, expected: sen, note: text(500) }),
-  z.object({ op: z.literal(['notOnBill', 'putBack', 'gotIt', 'markPaid', 'notYet', 'undoPaid']), billId: id, personKey }),
+  z.object({ op: z.literal(['notOnBill', 'putBack', 'gotIt', 'markPaid', 'notYet', 'undoPaid', 'remind']), billId: id, personKey }),
 ]);
 
 /** The event a bill belongs to. Only asked after a rule has let the actor in. */
@@ -104,7 +107,7 @@ export const billActions = {
   act: defineAction({
     accept: 'form',
     input: actInput,
-    handler: async (input, context): Promise<{ eventId: string; billId: string; deleted?: true }> => {
+    handler: async (input, context): Promise<{ eventId: string; billId: string; deleted?: true; reminded?: true }> => {
       const actor = actorOf(context);
       const db = getDb();
       const { billId } = input;
@@ -129,6 +132,10 @@ export const billActions = {
           case 'markPaid': await markPaid(db, actor, billId, input.personKey); break;
           case 'notYet': await notYet(db, actor, billId, input.personKey); break;
           case 'undoPaid': await undoPaid(db, actor, billId, input.personKey); break;
+          case 'remind': {
+            await remindNow({ db, mailer: getMailer(), baseUrl: requireEnv('BETTER_AUTH_URL') }, actor, billId, input.personKey);
+            return { eventId: await eventOf(billId), billId, reminded: true as const };
+          }
         }
         return { eventId: await eventOf(billId), billId };
       });

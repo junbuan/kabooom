@@ -21,7 +21,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (locals.sessionFailed) return next();
 
   const access = classifyPath(url.pathname);
-  if (access === 'asset' || access === 'auth-api') return next();
+  // A daily job has no session to load: its secret is checked by the endpoint itself.
+  if (access === 'asset' || access === 'auth-api' || access === 'cron') return next();
 
   let result;
   try {

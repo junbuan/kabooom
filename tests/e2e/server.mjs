@@ -27,6 +27,8 @@ Object.assign(process.env, {
   MAIL_CAPTURE_DIR: MAIL_DIR,
   // Every receipt photo reads as RM 275.50 at "Test Restaurant", so the receipt form can be tested without Google.
   RECEIPT_FAKE_TOTAL: '275.50',
+  // The secret the daily reminders job must send (spec §6.4).
+  CRON_SECRET: 'test-cron-secret',
 });
 
 await import('../../dist/server/entry.mjs');

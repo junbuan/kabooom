@@ -7,7 +7,7 @@ test('the design example, from receipt to paid', async ({ browser }) => {
   const eventUrl = await newEventAsOrganiser(aina, 'Aina');
   await aina.goto('/account');
   await aina.getByLabel('How to pay me').fill('DuitNow 012-345 6789');
-  await aina.getByRole('button', { name: 'Save' }).last().click();
+  await aina.locator('form', { has: aina.getByLabel('How to pay me') }).getByRole('button', { name: 'Save' }).click();
   // Saving posts in the background; let it land before the next step navigates away.
   await expect(aina.getByText('Saved.')).toBeVisible();
   const fariq = await joinedFriend(browser, aina, eventUrl, 'Fariq');
@@ -97,7 +97,7 @@ test('a payment QR code is shown to people who owe, and can be removed', async (
   const eventUrl = await newEventAsOrganiser(aina, 'Aina');
   await aina.goto('/account');
   await aina.getByLabel('Payment QR code (optional)').setInputFiles('tests/fixtures/receipt.jpg');
-  await aina.getByRole('button', { name: 'Save' }).last().click();
+  await aina.locator('form', { has: aina.getByLabel('How to pay me') }).getByRole('button', { name: 'Save' }).click();
   await expect(aina.getByText('Saved.')).toBeVisible();
   await expect(aina.getByRole('img', { name: 'Your payment QR code' })).toBeVisible();
   await expectAccessible(aina);
@@ -123,7 +123,7 @@ test('a payment QR code is shown to people who owe, and can be removed', async (
   // Removing it takes it off the bill too.
   await aina.goto('/account');
   await aina.getByLabel('Remove QR code').check();
-  await aina.getByRole('button', { name: 'Save' }).last().click();
+  await aina.locator('form', { has: aina.getByLabel('How to pay me') }).getByRole('button', { name: 'Save' }).click();
   await expect(aina.getByText('Saved.')).toBeVisible();
   await expect(aina.getByRole('img', { name: 'Your payment QR code' })).toHaveCount(0);
   await fariq.reload();

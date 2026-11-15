@@ -17,8 +17,12 @@ const here = `/events/${eventId}/bills/${billId}`;
 
 // Every button on this page posts `bills.act`. Success lands on a fresh copy of the page, so a reload never posts again.
 const acted = Astro.getActionResult(actions.bills.act);
-if (acted && !acted.error) return Astro.redirect(acted.data.deleted ? `/events/${acted.data.eventId}` : here);
+if (acted && !acted.error) {
+  return Astro.redirect(acted.data.deleted ? `/events/${acted.data.eventId}` : acted.data.reminded ? `${here}?reminded=1` : here);
+}
 const actError = acted?.error ? actionErrorMessage(acted.error) : undefined;
+// A reminder sent lands on a fresh copy of the page, which says so.
+const reminded = !acted && Astro.url.searchParams.get('reminded') === '1';
 
 let bill: BillView;
 try {
@@ -51,6 +55,7 @@ const payDetailsOpen = myShare !== null && myShare.paymentStatus !== 'paid';
   <div class="bill-page">
     <a class="back-link" href={`/events/${bill.eventId}`}>‹ {bill.eventTitle}</a>
     {actError && <p class="notice notice-error" role="alert">{actError}</p>}
+    {reminded && <p class="notice" role="status">Reminder sent.</p>}
 
     <header class="bill-head">
       <div class="bill-title">
@@ -217,6 +222,15 @@ const payDetailsOpen = myShare !== null && myShare.paymentStatus !== 'paid';
                           <input type="hidden" name="personKey" value={person.key} />
                           <button class="btn secondary small" type="submit">Mark paid</button>
                         </form>
+                        {/* Someone on Kaboom who still owes can be reminded by email now, once a day (spec §6.4). */}
+                        {!person.isGuest && !person.isYou && (
+                          <form method="POST" action={act}>
+                            <input type="hidden" name="op" value="remind" />
+                            <input type="hidden" name="billId" value={bill.id} />
+                            <input type="hidden" name="personKey" value={person.key} />
+                            <button class="btn secondary small" type="submit" aria-label={`Remind ${person.name}`}>Remind</button>
+                          </form>
+                        )}
                       </>
                     )}
                     {person.share.paymentStatus === 'says_paid' && (
