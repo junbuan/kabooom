@@ -165,3 +165,8 @@ export function isPastEvent(when: Pick<EventWhen, 'startsAt' | 'endsAt'>, now: D
 export function isHappeningNow(when: Pick<EventWhen, 'startsAt' | 'endsAt'>, now: Date): boolean {
   return when.startsAt.getTime() <= now.getTime() && !isPastEvent(when, now);
 }
+
+/** An event's time as written everywhere, or "Date to be decided" while its date vote is open (spec §6.3). */
+export function eventWhenText(when: EventWhen & { dateVoteOpen?: boolean }, now?: Date): string {
+  return when.dateVoteOpen ? 'Date to be decided' : formatEventWhen(when, now);
+}

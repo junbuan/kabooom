@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { and, asc, count, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { Db } from './db/client';
-import { bills, billShares, events, participants, user } from './db/schema';
+import { bills, billShares, eventDateOptions, events, participants, user } from './db/schema';
 import { isPastEvent, parseEventWhen, type EventWhen, type WhenFields } from './datetime';
 import { conflict, forbidden, notFound, validation } from './errors';
 import { newId } from './ids';
@@ -82,6 +82,8 @@ export interface EventTile extends EventWhen {
   isOrganiser: boolean;
   /** The actor's answer; `invited` on an invitation not yet answered. */
   answer: AnswerState;
+  /** True while the event's date is being voted on (spec §6.3): its time reads "Date to be decided". */
+  dateVoteOpen: boolean;
 }
 export interface EventLists { invitations: EventTile[]; upcoming: EventTile[]; past: EventTile[]; olderPastHidden: boolean }
 /** An answer someone gave (spec §6.2); `invited` means they haven't answered yet. */
@@ -107,6 +109,8 @@ export interface EventView extends EventWhen {
   invites: PendingInvite[];
   /** For the organiser: the invite link's secret (spec §6.7). Null for anyone else. */
   joinToken: string | null;
+  /** True while the event's date is being voted on (spec §6.3). Everyone invited sees it, answered or not. */
+  dateVoteOpen: boolean;
 }
 export interface MemberContext { eventId: string; participantId: string; isOrganiser: boolean }
 
@@ -199,6 +203,12 @@ function canRetry(row: { sendStatus: string; lastSentAt: Date | null; invitedAt:
   return row.sendStatus === 'pending' && now.getTime() - (row.lastSentAt ?? row.invitedAt).getTime() > RETRY_AFTER_MS;
 }
 
+/** A date vote is open exactly when the event has date options (spec §6.3). */
+export async function hasDateVote(db: Db, eventId: string): Promise<boolean> {
+  const [option] = await db.select({ id: eventDateOptions.id }).from(eventDateOptions).where(eq(eventDateOptions.eventId, eventId)).limit(1);
+  return option !== undefined;
+}
+
 /** One event as the actor may see it. Invited people who haven't joined see only the basics. */
 export async function getEventForUser(db: Db, actor: SessionUser, eventId: string, now = new Date()): Promise<EventView> {
   const me = await myRow(db, actor, eventId);
@@ -222,6 +232,7 @@ export async function getEventForUser(db: Db, actor: SessionUser, eventId: strin
     waitingCount: 0,
     invites: [],
     joinToken: isOrganiser ? event.joinToken : null,
+    dateVoteOpen: await hasDateVote(db, eventId),
   };
   if (!joined) return view;
 
@@ -249,10 +260,11 @@ export async function getEventForUser(db: Db, actor: SessionUser, eventId: strin
  */
 export async function listEventsForUser(db: Db, actor: SessionUser, now = new Date()): Promise<EventLists> {
   const memberCount = sql<number>`(select count(*)::int from ${participants} p2 where p2.event_id = ${events.id} and p2.answer = 'going')`;
+  const dateVoteOpen = sql<boolean>`exists (select 1 from ${eventDateOptions} o where o.event_id = ${events.id})`;
   const rows = await db
     .select({
       id: events.id, title: events.title, startsAt: events.startsAt, endsAt: events.endsAt, allDay: events.allDay,
-      place: events.location, answer: participants.answer, role: participants.role, memberCount,
+      place: events.location, answer: participants.answer, role: participants.role, memberCount, dateVoteOpen,
     })
     .from(participants)
     .innerJoin(events, eq(events.id, participants.eventId))
@@ -262,6 +274,7 @@ export async function listEventsForUser(db: Db, actor: SessionUser, now = new Da
   const tile = (r: (typeof rows)[number]): EventTile => ({
     id: r.id, title: r.title, startsAt: r.startsAt, endsAt: r.endsAt, allDay: r.allDay, place: r.place,
     memberCount: Number(r.memberCount), isOrganiser: r.role === 'host', answer: r.answer as AnswerState,
+    dateVoteOpen: Boolean(r.dateVoteOpen),
   });
   const invitations = rows.filter(r => r.answer === 'invited').map(tile);
   // An event that started earlier but hasn't ended yet, like a trip, is still upcoming (spec §6.4).

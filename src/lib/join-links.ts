@@ -2,7 +2,7 @@ import { and, count, eq, isNull, sql } from 'drizzle-orm';
 import type { Db } from './db/client';
 import { events, participants, user } from './db/schema';
 import type { EventWhen } from './datetime';
-import type { Answer } from './events';
+import { hasDateVote, type Answer } from './events';
 import { forbidden, limitExceeded, notFound } from './errors';
 import { newId } from './ids';
 import { MAX_PEOPLE } from './invites';
@@ -19,7 +19,7 @@ export type JoinLinkPage =
   | { kind: 'cancelled' }
   | { kind: 'full' }
   | { kind: 'member'; eventId: string }
-  | { kind: 'summary'; title: string; when: EventWhen; place: string; hostName: string };
+  | { kind: 'summary'; title: string; when: EventWhen; place: string; hostName: string; dateVoteOpen: boolean };
 
 const FULL = 'This event is full.';
 
@@ -58,6 +58,7 @@ export async function openJoinLink(db: Db, token: string, actor: SessionUser | n
     when: { startsAt: event.startsAt, endsAt: event.endsAt, allDay: event.allDay },
     place: event.location,
     hostName: host?.name ?? '',
+    dateVoteOpen: await hasDateVote(db, event.id),
   };
 }
 

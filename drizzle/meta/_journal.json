@@ -36,6 +36,13 @@
       "when": 1794688226928,
       "tag": "0004_cool_ozymandias",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1794732388032,
+      "tag": "0005_glorious_banshee",
+      "breakpoints": true
     }
   ]
 }

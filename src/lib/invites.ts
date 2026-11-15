@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { and, count, eq, gte, isNull, sql } from 'drizzle-orm';
+import { and, count, eq, gte, isNull } from 'drizzle-orm';
 import type { Db } from './db/client';
 import { emailLog, events, participants, user } from './db/schema';
 import { conflict, forbidden, limitExceeded, notFound, validation } from './errors';
@@ -8,6 +8,7 @@ import { recordEmail } from './mail/log';
 import type { Mailer } from './mail/mailer';
 import { inviteEmail } from './mail/templates';
 import type { EventWhen } from './datetime';
+import { hasDateVote } from './events';
 import type { SessionUser } from './session';
 
 /** Inviting friends by email and joining through the link (Phase 1 §7.2; spec §5). */
@@ -24,7 +25,7 @@ export type OpenInviteResult =
   | { kind: 'cancelled' }
   | { kind: 'used' }
   | { kind: 'ok'; eventId: string }
-  | { kind: 'summary'; title: string; when: EventWhen; place: string; hostName: string };
+  | { kind: 'summary'; title: string; when: EventWhen; place: string; hostName: string; dateVoteOpen: boolean };
 
 const emailSchema = z.email();
 
@@ -75,7 +76,7 @@ async function invitesSentToday(db: Db, actor: SessionUser, now: Date): Promise<
 async function sendInvitation(
   deps: InviteDeps,
   actor: SessionUser,
-  event: EventWhen & { title: string; location: string },
+  event: EventWhen & { title: string; location: string; dateVoteOpen: boolean },
   invite: { participantId: string; email: string; token: string },
 ): Promise<void> {
   const content = inviteEmail({
@@ -84,6 +85,7 @@ async function sendInvitation(
     when: { startsAt: event.startsAt, endsAt: event.endsAt, allDay: event.allDay },
     place: event.location,
     link: `${deps.baseUrl}/invite/${invite.token}`,
+    dateVoteOpen: event.dateVoteOpen,
   });
   let status: 'sent' | 'failed' = 'sent';
   let error: string | null = null;
@@ -162,7 +164,9 @@ export async function inviteByEmail(
     return { outcomes, toSend };
   });
 
-  await inBatches(toSend, 3, invite => sendInvitation(deps, actor, event, invite));
+  if (toSend.length === 0) return outcomes;
+  const voting = { ...event, dateVoteOpen: await hasDateVote(deps.db, eventId) };
+  await inBatches(toSend, 3, invite => sendInvitation(deps, actor, voting, invite));
   return outcomes;
 }
 
@@ -180,7 +184,7 @@ export async function retryInvite(deps: InviteDeps, actor: SessionUser, eventId:
   }
   const { token, hash } = newInviteToken();
   await deps.db.update(participants).set({ inviteTokenHash: hash, sendStatus: 'pending' }).where(eq(participants.id, row.id));
-  await sendInvitation(deps, actor, event, { participantId: row.id, email: row.email, token });
+  await sendInvitation(deps, actor, { ...event, dateVoteOpen: await hasDateVote(deps.db, eventId) }, { participantId: row.id, email: row.email, token });
 }
 
 /**
@@ -197,7 +201,7 @@ export async function openInvite(db: Db, token: string, actor: SessionUser | nul
   if (!actor) {
     const [host] = await db.select({ name: user.name }).from(user).where(eq(user.id, event.hostId));
     const when = { startsAt: event.startsAt, endsAt: event.endsAt, allDay: event.allDay };
-    return { kind: 'summary', title: event.title, when, place: event.location, hostName: host?.name ?? '' };
+    return { kind: 'summary', title: event.title, when, place: event.location, hostName: host?.name ?? '', dateVoteOpen: await hasDateVote(db, event.id) };
   }
 
   const ok = { kind: 'ok', eventId: event.id } as const;

@@ -1,4 +1,4 @@
-import { formatEventWhen, type EventWhen } from '../datetime';
+import { eventWhenText, type EventWhen } from '../datetime';
 
 /**
  * Every email Kaboom sends. Each has a plain-text part and an HTML part that say the same thing.
@@ -34,9 +34,12 @@ export function signInCodeEmail(input: { code: string }): EmailContent {
   };
 }
 
-/** The invitation an organiser sends (Phase 1 §9). The category isn't shown yet, so it isn't mentioned. */
-export function inviteEmail(input: { hostName: string; title: string; when: EventWhen; place: string; link: string }): EmailContent {
-  const when = `${formatEventWhen(input.when)} · ${input.place}`;
+/**
+ * The invitation an organiser sends (Phase 1 §9). The category isn't shown yet, so it isn't mentioned. While
+ * the date is being voted on, it reads "Date to be decided" (spec §6.3).
+ */
+export function inviteEmail(input: { hostName: string; title: string; when: EventWhen; place: string; link: string; dateVoteOpen?: boolean }): EmailContent {
+  const when = `${eventWhenText({ ...input.when, dateVoteOpen: input.dateVoteOpen })} · ${input.place}`;
   return {
     subject: `${input.hostName} invited you to ${input.title}`,
     text:

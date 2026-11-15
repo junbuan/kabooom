@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, bigserial, boolean, check, customType, index, integer, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { bigint, bigserial, boolean, check, customType, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 
 /**
  * Every table in one place, so one migration system owns them all.
@@ -113,6 +113,23 @@ export const participants = pgTable('participants', {
   index('participants_user_id_idx').on(t.userId),
   index('participants_email_idx').on(t.email),
 ]);
+
+/** A date offered in an event's date vote (spec §6.3). An event has a vote open exactly while it has options. */
+export const eventDateOptions = pgTable('event_date_options', {
+  id: text('id').primaryKey(),
+  eventId: text('event_id').notNull().references(() => events.id, { onDelete: 'cascade' }),
+  startsAt: at('starts_at').notNull(),
+  endsAt: at('ends_at'),
+  allDay: boolean('all_day').notNull().default(false),
+  createdAt: at('created_at').notNull().defaultNow(),
+}, t => [index('event_date_options_event_id_idx').on(t.eventId)]);
+
+/** A member's "I can make it" on a date option. */
+export const eventDateVotes = pgTable('event_date_votes', {
+  optionId: text('option_id').notNull().references(() => eventDateOptions.id, { onDelete: 'cascade' }),
+  participantId: text('participant_id').notNull().references(() => participants.id, { onDelete: 'cascade' }),
+  createdAt: at('created_at').notNull().defaultNow(),
+}, t => [primaryKey({ columns: [t.optionId, t.participantId] })]);
 
 export const emailLog = pgTable('email_log', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),

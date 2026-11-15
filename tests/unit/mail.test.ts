@@ -94,5 +94,9 @@ describe('inviteEmail', () => {
   it('never treats a title as markup', () => {
     expect(email.html).toContain('Steamboat &lt;Night&gt;');
     expect(email.html).not.toContain('<Night>');
+  });  it('says the date is still to be decided while it is being voted on', () => {
+    const voting = inviteEmail({ hostName: 'Aina', title: 'Steamboat Night', when: { startsAt: new Date('2026-10-31T11:00:00Z'), endsAt: null, allDay: false }, place: 'Haidilao SS15', link: 'http://localhost:4329/invite/abc', dateVoteOpen: true });
+    expect(voting.text).toContain('Date to be decided · Haidilao SS15');
+    expect(voting.html).toContain('Date to be decided · Haidilao SS15');
   });
 });

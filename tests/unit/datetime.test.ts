@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   parseMalaysiaDateTime, startOfMalaysiaDay, isWithinFiveYears,
-  parseEventWhen, whenFields, formatEventWhen, isPastEvent, isHappeningNow, type WhenFields,
+  parseEventWhen, whenFields, formatEventWhen, isPastEvent, isHappeningNow, eventWhenText, type WhenFields,
 } from '../../src/lib/datetime';
 
 describe('Malaysia time', () => {
@@ -113,4 +113,13 @@ describe('happening now', () => {
     ['tonight', { startsAt: at('2026-11-14T11:00:00Z'), endsAt: null }, false],
     ['yesterday', { startsAt: at('2026-11-13T11:00:00Z'), endsAt: null }, false],
   ])('%s: %s', (_, when, happening) => expect(isHappeningNow(when, now)).toBe(happening));
+});
+
+describe('when a vote is open', () => {
+  it('says the date is still to be decided', () => {
+    const when = { startsAt: at('2026-12-04T16:00:00Z'), endsAt: null, allDay: true };
+    expect(eventWhenText({ ...when, dateVoteOpen: true }, now)).toBe('Date to be decided');
+    expect(eventWhenText({ ...when, dateVoteOpen: false }, now)).toBe('Sat, 5 Dec');
+    expect(eventWhenText(when, now)).toBe('Sat, 5 Dec');
+  });
 });

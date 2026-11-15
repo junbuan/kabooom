@@ -39,7 +39,7 @@ describe('an event\'s invite link', () => {
     const token = await tokenOf(eventId);
     expect(await openJoinLink(t.db, token, null)).toEqual({
       kind: 'summary', title: 'Steamboat Night', place: 'Haidilao SS15', hostName: 'Aina',
-      when: { startsAt: new Date('2027-01-30T11:00:00Z'), endsAt: null, allDay: false },
+      when: { startsAt: new Date('2027-01-30T11:00:00Z'), endsAt: null, allDay: false }, dateVoteOpen: false,
     });
     expect(await openJoinLink(t.db, token, aina)).toEqual({ kind: 'member', eventId });
     expect(await openJoinLink(t.db, 'nope', mei)).toEqual({ kind: 'invalid' });

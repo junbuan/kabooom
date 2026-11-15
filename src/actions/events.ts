@@ -1,5 +1,6 @@
 import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
+import { addDateOption, pickDate, removeDateOption, setCanMake } from '../lib/date-vote';
 import { getDb } from '../lib/db/client';
 import { requireEnv } from '../lib/env';
 import { checkEvent, createEvent, deleteEvent, eventFields, eventInputSchema, setAnswer, updateEvent } from '../lib/events';
@@ -14,6 +15,9 @@ const inviteDeps = (): InviteDeps => ({ db: getDb(), mailer: getMailer(), baseUr
 const id = z.string().min(1).max(64);
 /** Going, Maybe or Can't go (spec §6.2). */
 const answerField = z.enum(['going', 'maybe', 'declined']);
+/** A date option's When fields, checked like the event's own (spec §6.3). An empty field arrives as undefined. */
+const dateOptionInput = eventFields.pick({ startDate: true, startTime: true, endDate: true, endTime: true })
+  .extend({ eventId: id }).superRefine(checkEvent());
 
 export const events = {
   create: defineAction({
@@ -47,6 +51,32 @@ export const events = {
     handler: async ({ eventId, answer }, context) => {
       await runRule(() => setAnswer(getDb(), actorOf(context), eventId, answer));
     },
+  }),
+  addDateOption: defineAction({
+    accept: 'form',
+    input: dateOptionInput,
+    handler: ({ eventId, startDate, startTime, endDate, endTime }, context) => runRule(() => addDateOption(getDb(), actorOf(context), eventId, {
+      startDate: startDate ?? '', startTime: startTime ?? '', endDate: endDate ?? '', endTime: endTime ?? '',
+    })),
+  }),
+  removeDateOption: defineAction({
+    accept: 'form',
+    input: z.object({ eventId: id, optionId: id }),
+    handler: async ({ eventId, optionId }, context) => {
+      await runRule(() => removeDateOption(getDb(), actorOf(context), eventId, optionId));
+    },
+  }),
+  canMake: defineAction({
+    accept: 'form',
+    input: z.object({ eventId: id, optionId: id, canMake: z.enum(['yes', 'no']) }),
+    handler: async ({ eventId, optionId, canMake }, context) => {
+      await runRule(() => setCanMake(getDb(), actorOf(context), eventId, optionId, canMake === 'yes'));
+    },
+  }),
+  pickDate: defineAction({
+    accept: 'form',
+    input: z.object({ eventId: id, optionId: id }),
+    handler: ({ eventId, optionId }, context) => runRule(() => pickDate(getDb(), actorOf(context), eventId, optionId)),
   }),
   joinByLink: defineAction({
     accept: 'form',
