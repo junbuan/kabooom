@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { and, count, eq, gte, isNull } from 'drizzle-orm';
+import { recordActivity } from './activity';
 import type { Db } from './db/client';
 import { emailLog, events, participants, user } from './db/schema';
 import { conflict, forbidden, limitExceeded, notFound, validation } from './errors';
@@ -130,6 +131,8 @@ export async function inviteByEmail(
     let sentToday = await invitesSentToday(tx, actor, now);
     const outcomes: { email: string; result: InviteResult }[] = [];
     const toSend: { participantId: string; email: string; token: string }[] = [];
+    // People invited who already have an account: the invitation shows in their Activity too (spec §6.6).
+    const invitedAccounts: string[] = [];
 
     for (const email of addresses) {
       if (email.length > 254 || !emailSchema.safeParse(email).success) {
@@ -159,7 +162,15 @@ export async function inviteByEmail(
       people += 1;
       sentToday += 1;
       toSend.push({ participantId, email, token });
+      if (account) invitedAccounts.push(account.id);
       outcomes.push({ email, result: 'invited' });
+    }
+    if (toSend.length > 0) {
+      await recordActivity(tx, {
+        kind: 'invited', eventId, actorUserId: actor.id,
+        details: { actorName: actor.name, eventTitle: event.title, count: toSend.length },
+        to: [actor.id, ...invitedAccounts],
+      }, now);
     }
     return { outcomes, toSend };
   });

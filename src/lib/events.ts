@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { and, asc, count, eq, inArray, ne, sql } from 'drizzle-orm';
+import { recordActivity } from './activity';
 import type { Db } from './db/client';
 import { bills, billShares, eventDateOptions, events, participants, user } from './db/schema';
-import { isPastEvent, parseEventWhen, type EventWhen, type WhenFields } from './datetime';
+import { formatEventWhen, isPastEvent, parseEventWhen, type EventWhen, type WhenFields } from './datetime';
 import { conflict, forbidden, notFound, validation } from './errors';
 import { newId } from './ids';
 import type { SessionUser } from './session';
@@ -144,8 +145,25 @@ export async function createEvent(db: Db, actor: SessionUser, input: EventInput,
       id: newId(), eventId: id, email: actor.email.toLowerCase(), userId: actor.id, role: 'host', answer: 'going',
       sendStatus: 'sent', invitedAt: now, answeredAt: now,
     });
+    await recordActivity(tx, { kind: 'event_created', eventId: id, actorUserId: actor.id, details: { actorName: actor.name, eventTitle: title }, to: [actor.id] }, now);
   });
   return { id };
+}
+
+/** What an edit changed, for the organiser's Activity (spec §6.6). The plan says only that it changed. */
+function eventChanges(
+  before: { title: string; location: string; description: string } & EventWhen,
+  after: { title: string; place: string; plan: string; when: EventWhen },
+  now: Date,
+): { field: string; from?: string; to?: string }[] {
+  const changes: { field: string; from?: string; to?: string }[] = [];
+  if (before.title !== after.title) changes.push({ field: 'title', from: before.title, to: after.title });
+  const sameWhen = before.startsAt.getTime() === after.when.startsAt.getTime()
+    && (before.endsAt?.getTime() ?? null) === (after.when.endsAt?.getTime() ?? null) && before.allDay === after.when.allDay;
+  if (!sameWhen) changes.push({ field: 'when', from: formatEventWhen(before, now), to: formatEventWhen(after.when, now) });
+  if (before.location !== after.place) changes.push({ field: 'place', from: before.location, to: after.place });
+  if (before.description !== after.plan) changes.push({ field: 'plan' });
+  return changes;
 }
 
 /** Changes an event's title, time, place and plan (spec §6.6). Only the organiser may, and nobody is emailed. */
@@ -154,9 +172,15 @@ export async function updateEvent(db: Db, actor: SessionUser, eventId: string, i
   if (!me) throw notFound();
   if (me.role !== 'host') throw forbidden();
   const { title, place, when, plan } = readEventInput(input, now);
-  const changed = await db.update(events).set({ title, location: place, description: plan, ...when, updatedAt: now })
-    .where(eq(events.id, eventId)).returning({ id: events.id });
-  if (changed.length === 0) throw notFound();
+  await db.transaction(async tx => {
+    const [before] = await tx.select().from(events).where(eq(events.id, eventId)).for('update');
+    if (!before) throw notFound();
+    await tx.update(events).set({ title, location: place, description: plan, ...when, updatedAt: now }).where(eq(events.id, eventId));
+    const changes = eventChanges(before, { title, place, plan, when }, now);
+    if (changes.length > 0) {
+      await recordActivity(tx, { kind: 'event_edited', eventId, actorUserId: actor.id, details: { actorName: actor.name, eventTitle: title, changes }, to: [actor.id] }, now);
+    }
+  });
 }
 
 /**
@@ -298,12 +322,19 @@ export async function listEventsForUser(db: Db, actor: SessionUser, now = new Da
 export async function setAnswer(db: Db, actor: SessionUser, eventId: string, answer: Answer, now = new Date()): Promise<void> {
   const row = await myRow(db, actor, eventId);
   if (!row) throw notFound();
-  const [event] = await db.select({ cancelledAt: events.cancelledAt }).from(events).where(eq(events.id, eventId));
+  const [event] = await db.select({ cancelledAt: events.cancelledAt, title: events.title, hostId: events.hostId }).from(events).where(eq(events.id, eventId));
   if (!event) throw notFound();
   if (event.cancelledAt) throw conflict('This event was cancelled.');
   if (row.role === 'host') throw conflict("You're organising, so you're always going.");
   if (row.answer === answer) return;
-  await db.update(participants).set({ answer, answeredAt: now }).where(eq(participants.id, row.id));
+  await db.transaction(async tx => {
+    await tx.update(participants).set({ answer, answeredAt: now }).where(eq(participants.id, row.id));
+    await recordActivity(tx, {
+      kind: 'answered', eventId, actorUserId: actor.id,
+      details: { actorName: actor.name, eventTitle: event.title, answer, previous: row.answer as AnswerState },
+      to: [actor.id, event.hostId],
+    }, now);
+  });
 }
 
 /**

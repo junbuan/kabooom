@@ -1,8 +1,9 @@
 import { and, count, eq, isNull, sql } from 'drizzle-orm';
+import { recordActivity } from './activity';
 import type { Db } from './db/client';
 import { events, participants, user } from './db/schema';
 import type { EventWhen } from './datetime';
-import { hasDateVote, type Answer } from './events';
+import { hasDateVote, type Answer, type AnswerState } from './events';
 import { forbidden, limitExceeded, notFound } from './errors';
 import { newId } from './ids';
 import { MAX_PEOPLE } from './invites';
@@ -68,14 +69,21 @@ export async function openJoinLink(db: Db, token: string, actor: SessionUser | n
  */
 export async function joinByLink(db: Db, actor: SessionUser, token: string, answer: Answer, now = new Date()): Promise<{ eventId: string }> {
   return db.transaction(async tx => {
-    const [event] = await tx.select({ id: events.id, cancelledAt: events.cancelledAt }).from(events)
+    const [event] = await tx.select({ id: events.id, cancelledAt: events.cancelledAt, title: events.title, hostId: events.hostId }).from(events)
       .where(eq(events.joinToken, token)).for('update');
     if (!event || event.cancelledAt) throw notFound();
+    // Answering through the link shows in the person's and the organiser's Activity (spec §6.6).
+    const answered = (previous: AnswerState) => recordActivity(tx, {
+      kind: 'answered', eventId: event.id, actorUserId: actor.id,
+      details: { actorName: actor.name, eventTitle: event.title, answer, previous, via: 'link' },
+      to: [actor.id, event.hostId],
+    }, now);
     const row = await rowFor(tx, event.id, actor);
     if (row) {
       // The organiser is always going (spec §6.2.1): a post through the link changes nothing for them.
       if (row.role !== 'host' && (row.userId !== actor.id || row.answer !== answer)) {
         await tx.update(participants).set({ userId: actor.id, answer, answeredAt: now }).where(eq(participants.id, row.id));
+        if (row.answer !== answer) await answered(row.answer as AnswerState);
       }
       return { eventId: event.id };
     }
@@ -84,6 +92,7 @@ export async function joinByLink(db: Db, actor: SessionUser, token: string, answ
       id: newId(), eventId: event.id, email: actor.email.toLowerCase(), userId: actor.id, role: 'guest', answer,
       sendStatus: 'sent', invitedAt: now, answeredAt: now,
     });
+    await answered('invited');
     return { eventId: event.id };
   });
 }
@@ -94,5 +103,8 @@ export async function resetJoinLink(db: Db, actor: SessionUser, eventId: string)
     .where(and(eq(participants.eventId, eventId), eq(participants.userId, actor.id)));
   if (!me) throw notFound();
   if (me.role !== 'host') throw forbidden();
-  await db.update(events).set({ joinToken: sql`default` }).where(eq(events.id, eventId));
+  await db.transaction(async tx => {
+    const [event] = await tx.update(events).set({ joinToken: sql`default` }).where(eq(events.id, eventId)).returning({ title: events.title });
+    await recordActivity(tx, { kind: 'link_reset', eventId, actorUserId: actor.id, details: { actorName: actor.name, eventTitle: event.title }, to: [actor.id] });
+  });
 }
