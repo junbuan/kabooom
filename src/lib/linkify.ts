@@ -1,10 +1,13 @@
 /**
  * A plan's text split into plain text and web links (spec §6.5). Only http and https addresses become
- * links; everything else, including HTML and javascript: addresses, stays text.
+ * links, plus addresses typed as "www.example.com", which open over https. Everything else, including HTML
+ * and javascript: addresses, stays text.
  */
 export type PlanPiece = { kind: 'text'; text: string } | { kind: 'link'; text: string; href: string };
 
-const CANDIDATE = /https?:\/\/[^\s<>"]+/gi;
+const CANDIDATE = /(?:https?:\/\/|\bwww\.)[^\s<>"]+/gi;
+/** A www address needs a dot after "www." (www.example.com), so "www." alone or "www.example" stays text. */
+const WWW = /^www\.[^./\s]+\.[^\s]+/i;
 /** Punctuation that ends a sentence rather than an address: "See https://example.com." */
 const TRAILING = new Set(['.', ',', ';', ':', '!', '?', "'", '"']);
 
@@ -42,11 +45,14 @@ export function linkify(text: string): PlanPiece[] {
   };
   let done = 0;
   for (const match of text.matchAll(CANDIDATE)) {
-    const href = trimAddress(match[0]);
+    const address = trimAddress(match[0]);
+    const www = /^www\./i.test(address);
+    if (www && !WWW.test(address)) continue;
+    const href = www ? `https://${address}` : address;
     if (!isWebAddress(href)) continue;
     addText(text.slice(done, match.index));
-    pieces.push({ kind: 'link', text: href, href });
-    done = match.index + href.length;
+    pieces.push({ kind: 'link', text: address, href });
+    done = match.index + address.length;
   }
   addText(text.slice(done));
   return pieces;

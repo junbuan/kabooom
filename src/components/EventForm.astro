@@ -42,7 +42,7 @@ const { action, values, errors, formError, submitLabel, eventId } = Astro.props;
       aria-invalid={errors.plan ? 'true' : undefined}
       aria-describedby={errors.plan ? 'field-plan-hint field-plan-error' : 'field-plan-hint'}
     >{values.plan}</textarea>
-    <p class="field-hint" id="field-plan-hint">Itinerary, meeting point, what to bring… Everyone in the event can see it.</p>
+    <p class="field-hint" id="field-plan-hint">Itinerary, meeting point, what to bring… Paste links straight in. Everyone in the event can see it.</p>
     <p class="field-error" id="field-plan-error">{errors.plan}</p>
   </div>
   <p class="auth-error" role="alert">{formError}</p>
