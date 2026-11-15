@@ -48,7 +48,7 @@ test.describe('signed in', () => {
 
   test('every nav item is at least 44px to tap', async ({ page }) => {
     const links = await page.locator('.rail nav a').all();
-    expect(links).toHaveLength(3);
+    expect(links).toHaveLength(4);
     for (const link of links) {
       const box = (await link.boundingBox())!;
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);

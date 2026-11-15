@@ -118,6 +118,22 @@ export async function inviteLinkFor(email: string): Promise<string> {
   }
 }
 
+/**
+ * Gives the account at `email` `count` lines in its Activity log, "You created Old outing 1." to "… N.", a minute
+ * apart and two days old, so the newest is the highest number. They lead nowhere: they have no event.
+ */
+export async function seedActivityLines(email: string, count: number): Promise<void> {
+  await sql(
+    `insert into activity (user_id, actor_user_id, kind, details, created_at)
+     select u.id, u.id, 'event_created', jsonb_build_object('actorName', u.name, 'eventTitle', 'Old outing ' || n),
+            now() - interval '2 days' - ($2::int - n) * interval '1 minute'
+     from "user" u, generate_series(1, $2::int) as n
+     where u.email = $1
+     order by n`,
+    [email.toLowerCase(), count],
+  );
+}
+
 /** Puts a person straight into an event as a joined member, without signing them in. */
 export async function seedMember(eventId: string, name: string): Promise<{ userId: string; email: string }> {
   const userId = `seed${Date.now()}${serial++}`;

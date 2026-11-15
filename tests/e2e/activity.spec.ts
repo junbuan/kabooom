@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { expectAccessible, joinedFriend, newEventAsOrganiser, signIn, uniqueEmail } from './helpers';
+import { expectAccessible, joinedFriend, newEventAsOrganiser, seedActivityLines, signIn, uniqueEmail } from './helpers';
 
 /** Activity (spec §6.5): a To do you can act on, and a log of what you and your friends did. */
 
@@ -98,4 +98,24 @@ test('someone with nothing yet is told what Activity will show', async ({ page }
   await expect(page.getByText('Nothing here yet. What you and your friends do in your events will show up here.')).toBeVisible();
   await expect(todo(page)).toHaveCount(0);
   await expectAccessible(page);
+});
+
+test('the log shows the newest 50 lines, and Show older shows the rest', async ({ page }) => {
+  const email = uniqueEmail('busy');
+  await signIn(page, email, 'Sam');
+  await seedActivityLines(email, 52);
+  await page.goto('/activity');
+  await expect(log(page).getByRole('listitem')).toHaveCount(50);
+  await expect(log(page).getByText('You created Old outing 52.', { exact: true })).toBeVisible();
+  await expect(log(page).getByText('You created Old outing 3.', { exact: true })).toBeVisible();
+  await expect(log(page).getByText('You created Old outing 2.', { exact: true })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Show older' }).click();
+  await expect(page).toHaveURL(/\/activity\?before=\d+$/);
+  await expect(log(page).getByRole('listitem')).toHaveCount(2);
+  await expect(log(page).getByText('You created Old outing 2.', { exact: true })).toBeVisible();
+  await expect(log(page).getByText('You created Old outing 1.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Show older' })).toHaveCount(0);
+  // Nonsense in the address shows the newest lines.
+  await page.goto('/activity?before=nonsense');
+  await expect(log(page).getByRole('listitem')).toHaveCount(50);
 });
