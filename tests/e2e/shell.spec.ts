@@ -1,5 +1,5 @@
-import { test, expect } from '@playwright/test';
-import { AINA, expectAccessible } from './helpers';
+import { test, expect, type Page } from '@playwright/test';
+import { AINA, expectAccessible, signIn, uniqueEmail } from './helpers';
 
 test.describe('signed out', () => {
   test('there is no nav', async ({ page }) => {
@@ -56,4 +56,26 @@ test.describe('signed in', () => {
   });
 
   test('passes the accessibility scan', async ({ page }) => { await expectAccessible(page); });
+});
+
+/** How far the footer's bottom edge sits above where it belongs: the bottom of the screen, less the page's own bottom padding. */
+async function footerGap(page: Page): Promise<number> {
+  await expect(page.getByText('Made with love by Jun', { exact: true })).toBeVisible();
+  // Pages fade and slide in; measure once they've settled.
+  await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running'));
+  return page.locator('.site-footer').evaluate(footer => {
+    const padding = parseFloat(getComputedStyle(footer.closest('main')!).paddingBottom);
+    return window.innerHeight - padding - footer.getBoundingClientRect().bottom;
+  });
+}
+
+test('the footer sits at the bottom of the screen on a short page, and after the content on a long one', async ({ page }) => {
+  await page.goto('/signin');
+  expect(Math.abs(await footerGap(page))).toBeLessThanOrEqual(1);
+  await signIn(page, uniqueEmail('short'), 'Sam');
+  await page.goto('/activity');
+  expect(Math.abs(await footerGap(page))).toBeLessThanOrEqual(1);
+  // A page taller than the screen: the footer comes after everything, below the fold.
+  await page.evaluate(() => { document.querySelector('main')!.firstElementChild!.insertAdjacentHTML('beforeend', '<div style="height: 3000px"></div>'); });
+  expect(await footerGap(page)).toBeLessThan(-1000);
 });

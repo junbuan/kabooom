@@ -20,7 +20,7 @@ const { title, description } = Astro.props;
   <body>
     <Rail current={sectionForPath(Astro.url.pathname)} />
     <main class="page">
-      <slot />
+      <div class="page-body"><slot /></div>
       <Footer />
     </main>
     <script>
