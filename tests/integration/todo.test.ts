@@ -44,7 +44,8 @@ describe('To do', () => {
     await addDateOption(t.db, aina, eventId, day('2027-03-06'), now);
 
     expect(await kinds(sam)).toEqual(['invitation']);
-    expect(await kinds(aina)).toEqual(['confirm', 'approve', 'close', 'vote']);
+    // Aina paid for Haidilao and has no meal of her own in yet, so it's hers to enter as well.
+    expect(await kinds(aina)).toEqual(['confirm', 'approve', 'enter_meal', 'close', 'vote']);
     expect(await kinds(fariq)).toEqual(['enter_meal', 'vote']);
     expect(await kinds(mei)).toEqual(['vote']);
     expect(await kinds(junHao)).toEqual(['enter_meal', 'vote']);
@@ -52,8 +53,9 @@ describe('To do', () => {
     const ainas = await listTodo(t.db, aina, now);
     expect(ainas[0]).toEqual({ kind: 'confirm', billId: boba, eventId, billDescription: 'Boba', eventTitle: 'Steamboat Night', personKey: memberKey(pid(fariq)), name: 'Fariq', amountSen: 2000 });
     expect(ainas[1]).toEqual({ kind: 'approve', billId: haidilao, eventId, billDescription: 'Haidilao SS15', eventTitle: 'Steamboat Night', personKey: memberKey(pid(mei)), name: 'Mei', mealSen: 4000 });
-    expect(ainas[2]).toMatchObject({ kind: 'close', billDescription: 'Karaoke' });
-    expect(ainas[3]).toEqual({ kind: 'vote', eventId, eventTitle: 'Steamboat Night' });
+    expect(ainas[2]).toEqual({ kind: 'enter_meal', billId: haidilao, eventId, billDescription: 'Haidilao SS15', eventTitle: 'Steamboat Night' });
+    expect(ainas[3]).toMatchObject({ kind: 'close', billDescription: 'Karaoke' });
+    expect(ainas[4]).toEqual({ kind: 'vote', eventId, eventTitle: 'Steamboat Night' });
     expect((await listTodo(t.db, sam, now))[0]).toMatchObject({ kind: 'invitation', event: { id: eventId, title: 'Steamboat Night' } });
     expect((await listTodo(t.db, fariq, now))[0]).toMatchObject({ kind: 'enter_meal', billId: haidilao });
   });
@@ -68,6 +70,18 @@ describe('To do', () => {
     expect(await listTodo(t.db, aina, now)).toEqual([
       { kind: 'owe', billId, eventId, billDescription: 'Boba', eventTitle: 'Steamboat Night', payerName: 'Mei', amountSen: 1000 },
     ]);
+  });
+
+  it("asks the payer for their own meal until it's in, unless they're not on the bill", async () => {
+    const [aina, fariq] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq')];
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq]);
+    const billId = await billFor(t.db, fariq, eventId);
+    expect(await kinds(fariq)).toEqual(['enter_meal']);
+    await enterMeal(t.db, fariq, billId, '60');
+    expect(await kinds(fariq)).toEqual([]);
+    const other = await billFor(t.db, fariq, eventId, { description: 'Supper' });
+    await markNotOnBill(t.db, aina, other, memberKey(pid(fariq)));
+    expect(await kinds(fariq)).toEqual([]);
   });
 
   it('drops a vote once ticked, and an invitation once answered', async () => {

@@ -76,6 +76,25 @@ async function mealsToApprove(db: Db, actor: SessionUser) {
   }));
 }
 
+/**
+ * Open bills split by meal that the actor paid, where the actor's own meal isn't in yet or was sent back. The
+ * payer's place on a bill speaks for the payer's job (approving, closing), not their own meal, so it's looked up
+ * here. The payer is on the bill as the bill page lists people: Going, or with an entry of their own already
+ * (see assemblePeople in bills/read.ts). A cleared meal leaves no entry; one marked not on the bill is not asked.
+ */
+async function payersOwnMealsToEnter(db: Db, actor: SessionUser): Promise<Set<string>> {
+  const rows = await db.select({ billId: bills.id })
+    .from(bills)
+    .innerJoin(events, eq(events.id, bills.eventId))
+    .innerJoin(payer, eq(payer.id, bills.payerParticipantId))
+    .leftJoin(billPeople, and(eq(billPeople.billId, bills.id), eq(billPeople.participantId, payer.id)))
+    .where(and(
+      eq(payer.userId, actor.id), eq(bills.status, 'open'), eq(bills.splitMode, 'by_meal'), isNull(events.cancelledAt),
+      or(and(isNull(billPeople.id), eq(payer.answer, 'going')), eq(billPeople.status, 'sent_back')),
+    ));
+  return new Set(rows.map(row => row.billId));
+}
+
 /** Events with an open date vote where the actor has answered and hasn't ticked any date yet. */
 async function votesToTick(db: Db, actor: SessionUser) {
   const rows = await db.select({ eventId: events.id, eventTitle: events.title })
@@ -95,8 +114,9 @@ async function votesToTick(db: Db, actor: SessionUser) {
  * approve, meals to enter, bills ready to close, and date votes to tick (spec §6.5).
  */
 export async function listTodo(db: Db, actor: SessionUser, now = new Date()): Promise<TodoItem[]> {
-  const [lists, pending, confirm, approve, vote] = await Promise.all([
+  const [lists, pending, confirm, approve, vote, ownMeals] = await Promise.all([
     listEventsForUser(db, actor, now), listPendingBills(db, actor), paymentsToConfirm(db, actor), mealsToApprove(db, actor), votesToTick(db, actor),
+    payersOwnMealsToEnter(db, actor),
   ]);
   const ref = (bill: (typeof pending.bills)[number]): BillRef => ({ billId: bill.id, eventId: bill.eventId, billDescription: bill.description, eventTitle: bill.eventTitle });
   const owe: TodoItem[] = [];
@@ -106,6 +126,8 @@ export async function listTodo(db: Db, actor: SessionUser, now = new Date()): Pr
     const position = bill.position;
     if (position.kind === 'owe') owe.push({ kind: 'owe', ...ref(bill), payerName: position.payerName, amountSen: position.amountSen });
     else if (position.kind === 'enter_meal' || position.kind === 'sent_back') enterMeal.push({ kind: 'enter_meal', ...ref(bill) });
+    // A payer still to enter their own meal can't close yet: that meal is what's left.
+    else if (position.kind === 'payer_open' && ownMeals.has(bill.id)) enterMeal.push({ kind: 'enter_meal', ...ref(bill) });
     else if (position.kind === 'payer_open' && position.ready) close.push({ kind: 'close', ...ref(bill) });
   }
   return [
