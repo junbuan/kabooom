@@ -2,8 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createTestDb, type TestDb } from './helpers/db';
 import { addUser, billFor, eventWithMembers } from './helpers/people';
 import { memberKey } from '../../src/lib/bills/access';
-import { closeBill, markIPaid } from '../../src/lib/bills/settle';
-import { enterMeal, markNotOnBill } from '../../src/lib/bills/write';
+import { closeBill, markIPaid, reopenBill } from '../../src/lib/bills/settle';
+import { enterMeal, markNotOnBill, updateBill } from '../../src/lib/bills/write';
 import { addDateOption, setCanMake } from '../../src/lib/date-vote';
 import { participants } from '../../src/lib/db/schema';
 import { setAnswer } from '../../src/lib/events';
@@ -82,6 +82,14 @@ describe('To do', () => {
     const other = await billFor(t.db, fariq, eventId, { description: 'Supper' });
     await markNotOnBill(t.db, aina, other, memberKey(pid(fariq)));
     expect(await kinds(fariq)).toEqual([]);
+    // Closing a bill split equally gives everyone without an entry a row of their own, and reopening keeps it.
+    const reopened = await billFor(t.db, fariq, eventId, { splitMode: 'equal', total: '60', description: 'Boba' });
+    await closeBill(t.db, fariq, reopened);
+    await reopenBill(t.db, fariq, reopened);
+    await updateBill(t.db, fariq, reopened, { description: 'Boba', total: '60', splitMode: 'by_meal', photo: null, removePhoto: false });
+    expect(await listTodo(t.db, fariq, now)).toEqual([
+      { kind: 'enter_meal', billId: reopened, eventId, billDescription: 'Boba', eventTitle: 'Steamboat Night' },
+    ]);
   });
 
   it('drops a vote once ticked, and an invitation once answered', async () => {

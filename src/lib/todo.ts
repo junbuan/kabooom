@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { guestKey, memberKey } from './bills/access';
 import { listPendingBills } from './bills/read';
@@ -80,7 +80,8 @@ async function mealsToApprove(db: Db, actor: SessionUser) {
  * Open bills split by meal that the actor paid, where the actor's own meal isn't in yet or was sent back. The
  * payer's place on a bill speaks for the payer's job (approving, closing), not their own meal, so it's looked up
  * here. The payer is on the bill as the bill page lists people: Going, or with an entry of their own already
- * (see assemblePeople in bills/read.ts). A cleared meal leaves no entry; one marked not on the bill is not asked.
+ * (see assemblePeople in bills/read.ts). A cleared meal leaves no entry; closing a bill split equally leaves a
+ * not_entered row that reopening keeps; one marked not on the bill is not asked.
  */
 async function payersOwnMealsToEnter(db: Db, actor: SessionUser): Promise<Set<string>> {
   const rows = await db.select({ billId: bills.id })
@@ -90,7 +91,7 @@ async function payersOwnMealsToEnter(db: Db, actor: SessionUser): Promise<Set<st
     .leftJoin(billPeople, and(eq(billPeople.billId, bills.id), eq(billPeople.participantId, payer.id)))
     .where(and(
       eq(payer.userId, actor.id), eq(bills.status, 'open'), eq(bills.splitMode, 'by_meal'), isNull(events.cancelledAt),
-      or(and(isNull(billPeople.id), eq(payer.answer, 'going')), eq(billPeople.status, 'sent_back')),
+      or(and(isNull(billPeople.id), eq(payer.answer, 'going')), inArray(billPeople.status, ['not_entered', 'sent_back'])),
     ));
   return new Set(rows.map(row => row.billId));
 }
