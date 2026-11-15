@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, bigserial, boolean, check, customType, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { bigint, bigserial, boolean, check, customType, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 
 /**
  * Every table in one place, so one migration system owns them all.
@@ -221,3 +221,20 @@ export const profiles = pgTable('profiles', {
   autoRemindersOff: boolean('auto_reminders_off').notNull().default(false),
   updatedAt: at('updated_at').notNull().defaultNow(),
 });
+
+/**
+ * One line in one person's Activity log (spec §6.6). Each action writes a row for every person who should see
+ * it, in the same transaction as the action. An event's lines go with it; a deleted bill's stay, without the bill.
+ */
+export const activity = pgTable('activity', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  eventId: text('event_id').references(() => events.id, { onDelete: 'cascade' }),
+  billId: text('bill_id').references(() => bills.id, { onDelete: 'set null' }),
+  /** Who did it; null for Kaboom itself (automatic reminders) or someone whose account is gone. */
+  actorUserId: text('actor_user_id').references(() => user.id, { onDelete: 'set null' }),
+  kind: text('kind').notNull(),
+  /** The names, titles and amounts the line shows, as they were at the time. */
+  details: jsonb('details').$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  createdAt: at('created_at').notNull().defaultNow(),
+}, t => [index('activity_user_id_idx').on(t.userId, t.id)]);
