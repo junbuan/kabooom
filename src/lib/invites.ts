@@ -119,42 +119,48 @@ export async function inviteByEmail(
   if (addresses.length === 0) throw validation({ addresses: 'Enter at least one email address.' });
   if (addresses.length > MAX_ADDRESSES) throw validation({ addresses: 'Invite up to 20 people at a time.' });
 
-  const existing = await deps.db.select().from(participants).where(eq(participants.eventId, eventId));
-  let people = existing.length;
-  let sentToday = await invitesSentToday(deps.db, actor, now);
-  const outcomes: { email: string; result: InviteResult }[] = [];
-  const toSend: { participantId: string; email: string; token: string }[] = [];
+  // Counted and added under a lock on the event's row. Joining by link takes the same lock, so an invitation
+  // and a join can't both take the last place (spec §6.7). The emails go out afterwards, outside the lock.
+  const { outcomes, toSend } = await deps.db.transaction(async tx => {
+    await tx.select({ id: events.id }).from(events).where(eq(events.id, eventId)).for('update');
+    const existing = await tx.select().from(participants).where(eq(participants.eventId, eventId));
+    let people = existing.length;
+    let sentToday = await invitesSentToday(tx, actor, now);
+    const outcomes: { email: string; result: InviteResult }[] = [];
+    const toSend: { participantId: string; email: string; token: string }[] = [];
 
-  for (const email of addresses) {
-    if (email.length > 254 || !emailSchema.safeParse(email).success) {
-      outcomes.push({ email, result: 'invalid' });
-      continue;
+    for (const email of addresses) {
+      if (email.length > 254 || !emailSchema.safeParse(email).success) {
+        outcomes.push({ email, result: 'invalid' });
+        continue;
+      }
+      const [account] = await tx.select({ id: user.id }).from(user).where(eq(user.email, email));
+      if (account && existing.some(row => row.userId === account.id)) {
+        outcomes.push({ email, result: 'already_member' });
+        continue;
+      }
+      if (existing.some(row => row.email === email)) {
+        outcomes.push({ email, result: 'already_invited' });
+        continue;
+      }
+      if (people >= MAX_PEOPLE || sentToday >= INVITES_PER_DAY) {
+        outcomes.push({ email, result: 'limit' });
+        continue;
+      }
+      const { token, hash } = newInviteToken();
+      const participantId = newId();
+      await tx.insert(participants).values({
+        id: participantId, eventId, email, userId: account?.id ?? null, role: 'guest', answer: 'invited',
+        inviteTokenHash: hash, sendStatus: 'pending', invitedAt: now,
+      });
+      existing.push({ email, userId: account?.id ?? null } as (typeof existing)[number]);
+      people += 1;
+      sentToday += 1;
+      toSend.push({ participantId, email, token });
+      outcomes.push({ email, result: 'invited' });
     }
-    const [account] = await deps.db.select({ id: user.id }).from(user).where(eq(user.email, email));
-    if (account && existing.some(row => row.userId === account.id)) {
-      outcomes.push({ email, result: 'already_member' });
-      continue;
-    }
-    if (existing.some(row => row.email === email)) {
-      outcomes.push({ email, result: 'already_invited' });
-      continue;
-    }
-    if (people >= MAX_PEOPLE || sentToday >= INVITES_PER_DAY) {
-      outcomes.push({ email, result: 'limit' });
-      continue;
-    }
-    const { token, hash } = newInviteToken();
-    const participantId = newId();
-    await deps.db.insert(participants).values({
-      id: participantId, eventId, email, userId: account?.id ?? null, role: 'guest', answer: 'invited',
-      inviteTokenHash: hash, sendStatus: 'pending', invitedAt: now,
-    });
-    existing.push({ email, userId: account?.id ?? null } as (typeof existing)[number]);
-    people += 1;
-    sentToday += 1;
-    toSend.push({ participantId, email, token });
-    outcomes.push({ email, result: 'invited' });
-  }
+    return { outcomes, toSend };
+  });
 
   await inBatches(toSend, 3, invite => sendInvitation(deps, actor, event, invite));
   return outcomes;

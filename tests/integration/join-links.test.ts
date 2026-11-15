@@ -1,4 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { count, eq } from 'drizzle-orm';
 import { createTestDb, type TestDb } from './helpers/db';
 import { addUser, eventWithMembers } from './helpers/people';
@@ -6,6 +9,8 @@ import { refusal } from './helpers/rules';
 import { emailLog, events, participants } from '../../src/lib/db/schema';
 import { getEventForUser } from '../../src/lib/events';
 import { newId } from '../../src/lib/ids';
+import { inviteByEmail } from '../../src/lib/invites';
+import { createCaptureMailer } from '../../src/lib/mail/capture';
 import { joinByLink, openJoinLink, resetJoinLink } from '../../src/lib/join-links';
 
 let t: TestDb;
@@ -86,6 +91,29 @@ describe('an event\'s invite link', () => {
     const results = await Promise.allSettled([joinByLink(t.db, mei, token), joinByLink(t.db, sam, token)]);
     expect(results.map(r => r.status).sort()).toEqual(['fulfilled', 'rejected']);
     expect(await rowsIn(eventId)).toHaveLength(50);
+  });
+
+  it('keeps an email invitation and a link join from both taking the last place', async () => {
+    const deps = { db: t.db, mailer: createCaptureMailer(await mkdtemp(join(tmpdir(), 'kaboom-race-'))), baseUrl: 'http://localhost:4329' };
+    for (let round = 0; round < 5; round++) {
+      const { aina, mei } = await people();
+      const { eventId } = await eventWithMembers(t.db, aina, []);
+      await fill(eventId, 48);
+      await Promise.allSettled([
+        inviteByEmail(deps, aina, eventId, `friend-${round}-${eventId.toLowerCase()}@example.com`),
+        joinByLink(t.db, mei, await tokenOf(eventId)),
+      ]);
+      expect(await rowsIn(eventId)).toHaveLength(50);
+    }
+  });
+
+  it('refuses a cancelled event\'s link', async () => {
+    const { aina, mei } = await people();
+    const { eventId } = await eventWithMembers(t.db, aina, []);
+    const token = await tokenOf(eventId);
+    await t.db.update(events).set({ cancelledAt: new Date() }).where(eq(events.id, eventId));
+    expect(await openJoinLink(t.db, token, mei)).toEqual({ kind: 'cancelled' });
+    expect((await refusal(joinByLink(t.db, mei, token))).kind).toBe('not_found');
   });
 
   it('resets the link: the old one stops working; only the organiser may', async () => {
