@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { expectAccessible, invitedFriend, newEventAsOrganiser } from './helpers';
+import { expectAccessible, invitedFriend, joinedFriend, newEventAsOrganiser } from './helpers';
 
 test('a friend answers Maybe, then Going, and the organiser sees the groups', async ({ browser }) => {
   const host = await (await browser.newContext()).newPage();
@@ -37,4 +37,15 @@ test("a Maybe member who isn't on a bill is told how to get on it", async ({ bro
   await friend.goto(host.url());
   await expect(friend.getByText("You're not on this bill. If you were there, change your answer to Going.")).toBeVisible();
   await expect(friend.getByLabel('Your meal')).toHaveCount(0);
+});
+
+test('Add a bill offers only the people going as the payer', async ({ browser }) => {
+  const host = await (await browser.newContext()).newPage();
+  const eventUrl = await newEventAsOrganiser(host);
+  await joinedFriend(browser, host, eventUrl, 'Fariq');
+  const mei = await invitedFriend(browser, host, eventUrl, 'Mei');
+  await mei.getByRole('button', { name: 'Maybe' }).click();
+  await expect(mei.getByRole('button', { name: 'Maybe' })).toHaveAttribute('aria-pressed', 'true');
+  await host.goto(`${eventUrl}/bills/new`);
+  await expect(host.getByLabel('Paid by').locator('option')).toHaveText(['Aina', 'Fariq']);
 });

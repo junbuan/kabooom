@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { getDb } from '../../../lib/db/client';
+import { getDb, withRetry } from '../../../lib/db/client';
 import { env, requireEnv } from '../../../lib/env';
 import { getMailer } from '../../../lib/mail/mailer';
 import { sendDueReminders } from '../../../lib/reminders';
@@ -22,6 +22,8 @@ export const GET: APIRoute = async ({ request }) => {
   const secret = env('CRON_SECRET');
   // With no secret set, nothing gets in.
   if (!secret || !sameSecret(request.headers.get('authorization') ?? '', `Bearer ${secret}`)) return json({ error: 'unauthorized' }, 401);
-  const result = await sendDueReminders({ db: getDb(), mailer: getMailer(), baseUrl: requireEnv('BETTER_AUTH_URL') });
+  // At 9 AM after a quiet night the free database may still be asleep: one retry while it wakes, as for pages.
+  // Trying again is safe: shares already claimed are never claimed twice.
+  const result = await withRetry(() => sendDueReminders({ db: getDb(), mailer: getMailer(), baseUrl: requireEnv('BETTER_AUTH_URL') }));
   return json(result);
 };

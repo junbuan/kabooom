@@ -4,7 +4,7 @@ import { createTestDb, type TestDb } from './helpers/db';
 import { addUser, billFor, eventWithMembers } from './helpers/people';
 import { refusal } from './helpers/rules';
 import { participants } from '../../src/lib/db/schema';
-import { addBill, enterMeal } from '../../src/lib/bills/write';
+import { addBill, enterMeal, updateBill } from '../../src/lib/bills/write';
 import { closeBill, markIPaid } from '../../src/lib/bills/settle';
 import { getBillForUser, listBillsForEvent, listPendingBills } from '../../src/lib/bills/read';
 import type { SessionUser } from '../../src/lib/session';
@@ -73,6 +73,22 @@ describe('bills and answers', () => {
     await markIPaid(t.db, fariq, billId);
     expect((await getBillForUser(t.db, fariq, billId)).you?.share?.paymentStatus).toBe('says_paid');
     expect((await refusal(addBill(t.db, aina, eventId, { description: 'Grab', total: '10', splitMode: 'equal', payerParticipantId: pid(fariq) }))).kind).toBe('not_found');
+  });
+
+  it("keeps a payer who isn't Going among the payer choices, so editing the bill leaves them the payer", async () => {
+    const { aina, fariq, mei } = await people();
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    const billId = await billFor(t.db, fariq, eventId);
+    await answer(eventId, fariq, 'maybe');
+    await answer(eventId, mei, 'maybe');
+    // The Edit form's "Paid by" offers the people going, plus whoever paid, whatever they answered.
+    const choices = (await getBillForUser(t.db, fariq, billId)).members.map(m => m.name);
+    expect(choices).toEqual(['Aina', 'Fariq']);
+    await updateBill(t.db, fariq, billId, { total: '257.50', payerParticipantId: pid(fariq) });
+    const after = await getBillForUser(t.db, fariq, billId);
+    expect([after.payer.name, after.totalSen, after.canManage]).toEqual(['Fariq', 25750, true]);
+    // Someone else who isn't going still can't be made the payer.
+    expect((await refusal(updateBill(t.db, fariq, billId, { payerParticipantId: pid(mei) }))).kind).toBe('not_found');
   });
 
   it("gives a member who isn't on an open bill no row of their own", async () => {

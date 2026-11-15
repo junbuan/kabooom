@@ -54,7 +54,7 @@ export interface BillView {
   closeBlocker: CloseBlocker;
   /** By meal: people still neither approved nor marked as not on this bill. */
   peopleLeft: number;
-  /** Everyone in the event, for choosing who paid. */
+  /** Who can be chosen as the payer: the people going, and whoever paid already, whatever they answered. */
   members: { participantId: string; name: string }[];
 }
 
@@ -251,8 +251,10 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
     canReopen: status === 'closed' && canManage
       && !someonePaid(records.map(p => ({ participantId: p.participantId, paymentStatus: p.share?.paymentStatus ?? 'owed', amountSen: p.share?.amountSen ?? 0 })), bill.payerParticipantId),
     ...blocker,
-    // Only someone Going can be chosen to pay (spec §6.2.4).
-    members: members.filter(m => m.answer === 'going').map(m => ({ participantId: m.participantId, name: m.name })),
+    // Someone Going can be chosen to pay; whoever already paid stays a choice whatever they answer (spec §6.2.4),
+    // or the Edit form would quietly hand the bill to someone else.
+    members: members.filter(m => m.answer === 'going' || m.participantId === bill.payerParticipantId)
+      .map(m => ({ participantId: m.participantId, name: m.name })),
   };
 }
 

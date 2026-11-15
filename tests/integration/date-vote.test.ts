@@ -8,7 +8,7 @@ import { addUser, eventWithMembers } from './helpers/people';
 import { refusal } from './helpers/rules';
 import { addDateOption, getDateVote, pickDate, removeDateOption, setCanMake } from '../../src/lib/date-vote';
 import { events } from '../../src/lib/db/schema';
-import { getEventForUser, listEventsForUser } from '../../src/lib/events';
+import { getEventForUser, listEventsForUser, setAnswer } from '../../src/lib/events';
 import { inviteByEmail, openInvite } from '../../src/lib/invites';
 import { openJoinLink } from '../../src/lib/join-links';
 import { createCaptureMailer, readCaptured } from '../../src/lib/mail/capture';
@@ -61,6 +61,24 @@ describe('a date vote', () => {
     expect((await refusal(setCanMake(t.db, sam, eventId, option.id, true))).kind).toBe('not_found');
     expect((await refusal(pickDate(t.db, fariq, eventId, option.id))).kind).toBe('forbidden');
     expect((await refusal(addDateOption(t.db, aina, eventId, day('2027-02-30'), now))).fields).toEqual({ startDate: 'Pick a start date.' });
+  });
+
+  it('keeps an event whose date is being voted on under Coming up, even once its guessed date has passed', async () => {
+    const { aina, fariq, mei } = await people();
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    await setAnswer(t.db, mei, eventId, 'declined');
+    // The guess was 30 January 2027; a week later the vote is still open.
+    const later = new Date('2027-02-06T04:00:00Z');
+    await addDateOption(t.db, aina, eventId, day('2027-03-06'), later);
+    for (const who of [aina, fariq, mei]) {
+      const lists = await listEventsForUser(t.db, who, later);
+      expect(lists.upcoming.map(e => e.id)).toContain(eventId);
+      expect(lists.past.map(e => e.id)).not.toContain(eventId);
+    }
+    // Once a date is picked, the event counts by that date again.
+    const [option] = (await getDateVote(t.db, aina, eventId))!.options;
+    await pickDate(t.db, aina, eventId, option.id);
+    expect((await listEventsForUser(t.db, fariq, new Date('2027-03-08T04:00:00Z'))).past.map(e => e.id)).toContain(eventId);
   });
 
   it('removes an option with its ticks', async () => {

@@ -33,8 +33,10 @@ if (result?.error) {
   placed = placeErrors(result.error);
 }
 const scanUrl = getReceiptReader() ? '/api/receipts/scan' : null;
-// Only the organiser can say someone else paid (spec §6.1).
-const payers = event.you.isOrganiser ? event.members.map(m => ({ participantId: m.participantId, name: m.name })) : null;
+// Only the organiser can say someone else paid (spec §6.1), and only someone going can pay (spec §6.2.4).
+const payers = event.you.isOrganiser
+  ? event.members.filter(m => m.answer === 'going').map(m => ({ participantId: m.participantId, name: m.name }))
+  : null;
 ---
 <AppLayout title="Add a bill">
   <div class="narrow bill-form-page">

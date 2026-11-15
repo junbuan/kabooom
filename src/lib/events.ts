@@ -277,13 +277,16 @@ export async function listEventsForUser(db: Db, actor: SessionUser, now = new Da
     dateVoteOpen: Boolean(r.dateVoteOpen),
   });
   const invitations = rows.filter(r => r.answer === 'invited').map(tile);
+  // While the date is being voted on, the stored date is only a guess: the event stays upcoming, so people can
+  // find it to vote, until a date is picked (spec §6.3).
+  const isPast = (r: (typeof rows)[number]) => !r.dateVoteOpen && isPastEvent(r, now);
   // An event that started earlier but hasn't ended yet, like a trip, is still upcoming (spec §6.4).
   // Everything you've answered, Can't go included, so you can change your mind (spec §6.1).
-  const upcoming = rows.filter(r => r.answer !== 'invited' && !isPastEvent(r, now)).map(tile);
+  const upcoming = rows.filter(r => r.answer !== 'invited' && !isPast(r)).map(tile);
   // Most recent first, by when each ended.
   const endOf = (e: EventTile) => (e.endsAt ?? e.startsAt).getTime();
   // History keeps the events you went to, or might have: Going and Maybe.
-  const allPast = rows.filter(r => (r.answer === 'going' || r.answer === 'maybe') && isPastEvent(r, now)).map(tile)
+  const allPast = rows.filter(r => (r.answer === 'going' || r.answer === 'maybe') && isPast(r)).map(tile)
     .sort((a, b) => endOf(b) - endOf(a) || b.startsAt.getTime() - a.startsAt.getTime());
   return { invitations, upcoming, past: allPast.slice(0, PAST_SHOWN), olderPastHidden: allPast.length > PAST_SHOWN };
 }
