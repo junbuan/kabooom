@@ -34,6 +34,8 @@ if (retryResult && !retryResult.error) return Astro.redirect(here);
 // A new invite link lands on a fresh copy of the page, which says so.
 const resetResult = Astro.getActionResult(actions.events.resetLink);
 if (resetResult && !resetResult.error) return Astro.redirect(`${here}?newlink=1`);
+// A reset that didn't happen must say so: the organiser may be shutting off a link that spread too far.
+const resetError = resetResult?.error ? 'Something went wrong. Try again.' : undefined;
 const newLink = Astro.url.searchParams.get('newlink') === '1';
 const inviteResult = Astro.getActionResult(actions.events.invite);
 
@@ -136,6 +138,7 @@ const retryError = retryResult?.error
           <section class="event-section" aria-labelledby="link-heading">
             <h2 id="link-heading">Invite link</h2>
             {newLink && <p class="notice" role="status">New link made. The old one no longer works.</p>}
+            {resetError && <p class="notice notice-error" role="alert">{resetError}</p>}
             <div class="link-box" data-share-link data-share-title={event.title}>
               <input class="link-input" type="text" readonly value={inviteLink} aria-labelledby="link-heading" aria-describedby="link-hint" data-link-input />
               <div class="link-actions">
@@ -145,7 +148,7 @@ const retryError = retryResult?.error
               <p class="link-status" aria-live="polite" data-copy-status></p>
             </div>
             <p class="field-hint" id="link-hint">Anyone with this link can join after signing in.</p>
-            <details class="confirm">
+            <details class="confirm" open={resetError ? true : undefined}>
               <summary class="link-btn">Reset link</summary>
               <div class="confirm-body">
                 <p>Make a new link? The old one stops working. People already in stay.</p>

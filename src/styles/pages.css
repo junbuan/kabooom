@@ -339,5 +339,5 @@
 }
 .link-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .link-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Always rendered, even empty: a live region that only appears with its text is often not read out. */
 .link-status { flex-basis: 100%; min-height: 1.2em; font-size: 0.875rem; color: var(--body-text); }
-.link-status:empty { display: none; }

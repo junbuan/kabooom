@@ -36,3 +36,22 @@ test('resetting the link turns the old one off', async ({ browser, page }) => {
   expect((await page.goto(old))?.status()).toBe(404);
   await expect(page.getByRole('heading', { level: 1, name: "This invite link doesn't work" })).toBeVisible();
 });
+
+test('the copy status stays in place, so screen readers announce Copied', async ({ page }) => {
+  await newEventAsOrganiser(page);
+  const status = page.locator('[data-copy-status]');
+  await expect(status).toBeAttached();
+  // A live region that only appears with its text is often not read out.
+  expect(await status.evaluate(el => getComputedStyle(el).display)).not.toBe('none');
+});
+
+test('a reset that fails says so, and stays open to try again', async ({ page }) => {
+  await newEventAsOrganiser(page);
+  await page.getByText('Reset link', { exact: true }).click();
+  // Point the form at an event that doesn't exist, so the reset is refused.
+  const resetForm = page.locator('form', { has: page.getByRole('button', { name: 'Make a new link' }) });
+  await resetForm.locator('input[name="eventId"]').evaluate(el => { (el as HTMLInputElement).value = 'nope'; });
+  await page.getByRole('button', { name: 'Make a new link' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Something went wrong. Try again.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Make a new link' })).toBeVisible();
+});
