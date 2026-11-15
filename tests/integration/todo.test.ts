@@ -1,0 +1,84 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { createTestDb, type TestDb } from './helpers/db';
+import { addUser, billFor, eventWithMembers } from './helpers/people';
+import { memberKey } from '../../src/lib/bills/access';
+import { closeBill, markIPaid } from '../../src/lib/bills/settle';
+import { enterMeal, markNotOnBill } from '../../src/lib/bills/write';
+import { addDateOption, setCanMake } from '../../src/lib/date-vote';
+import { participants } from '../../src/lib/db/schema';
+import { setAnswer } from '../../src/lib/events';
+import { newId } from '../../src/lib/ids';
+import type { SessionUser } from '../../src/lib/session';
+import { listTodo } from '../../src/lib/todo';
+
+/** Activity's To do (spec §6.5): what's waiting on each person, worked out from how things stand. */
+
+let t: TestDb;
+beforeEach(async () => { t = await createTestDb(); });
+afterEach(async () => { await t.drop(); });
+
+const now = new Date('2026-11-15T04:00:00Z');
+const kinds = async (who: SessionUser) => (await listTodo(t.db, who, now)).map(item => item.kind);
+const invite = (eventId: string, who: SessionUser) =>
+  t.db.insert(participants).values({ id: newId(), eventId, email: who.email, userId: who.id, role: 'guest', answer: 'invited', sendStatus: 'sent' });
+const day = (startDate: string) => ({ startDate, startTime: '', endDate: '', endTime: '' });
+
+describe('To do', () => {
+  it('lists what is waiting on each person, in order', async () => {
+    const [aina, fariq, mei, junHao, sam] = [
+      await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq'), await addUser(t.db, 'Mei'), await addUser(t.db, 'Jun Hao'), await addUser(t.db, 'Sam'),
+    ];
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq, mei, junHao]);
+    await invite(eventId, sam);
+    // Boba: closed, and Fariq says it's paid, so Aina is to confirm.
+    const boba = await billFor(t.db, aina, eventId, { splitMode: 'equal', total: '40', description: 'Boba' });
+    await markNotOnBill(t.db, aina, boba, memberKey(pid(mei)));
+    await markNotOnBill(t.db, aina, boba, memberKey(pid(junHao)));
+    await closeBill(t.db, aina, boba);
+    await markIPaid(t.db, fariq, boba);
+    // Haidilao: open, by meal. Mei's meal waits for approval; Fariq and Jun Hao have nothing entered.
+    const haidilao = await billFor(t.db, aina, eventId);
+    await enterMeal(t.db, mei, haidilao, '40');
+    // Karaoke: open, split equally, so ready to close.
+    await billFor(t.db, aina, eventId, { splitMode: 'equal', total: '30', description: 'Karaoke' });
+    await addDateOption(t.db, aina, eventId, day('2027-03-06'), now);
+
+    expect(await kinds(sam)).toEqual(['invitation']);
+    expect(await kinds(aina)).toEqual(['confirm', 'approve', 'close', 'vote']);
+    expect(await kinds(fariq)).toEqual(['enter_meal', 'vote']);
+    expect(await kinds(mei)).toEqual(['vote']);
+    expect(await kinds(junHao)).toEqual(['enter_meal', 'vote']);
+
+    const ainas = await listTodo(t.db, aina, now);
+    expect(ainas[0]).toEqual({ kind: 'confirm', billId: boba, eventId, billDescription: 'Boba', eventTitle: 'Steamboat Night', personKey: memberKey(pid(fariq)), name: 'Fariq', amountSen: 2000 });
+    expect(ainas[1]).toEqual({ kind: 'approve', billId: haidilao, eventId, billDescription: 'Haidilao SS15', eventTitle: 'Steamboat Night', personKey: memberKey(pid(mei)), name: 'Mei', mealSen: 4000 });
+    expect(ainas[2]).toMatchObject({ kind: 'close', billDescription: 'Karaoke' });
+    expect(ainas[3]).toEqual({ kind: 'vote', eventId, eventTitle: 'Steamboat Night' });
+    expect((await listTodo(t.db, sam, now))[0]).toMatchObject({ kind: 'invitation', event: { id: eventId, title: 'Steamboat Night' } });
+    expect((await listTodo(t.db, fariq, now))[0]).toMatchObject({ kind: 'enter_meal', billId: haidilao });
+  });
+
+  it('shows Got it to the payer only', async () => {
+    const [aina, fariq, mei] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq'), await addUser(t.db, 'Mei')];
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    const billId = await billFor(t.db, mei, eventId, { splitMode: 'equal', total: '30', description: 'Boba' });
+    await closeBill(t.db, aina, billId);
+    await markIPaid(t.db, fariq, billId);
+    expect(await kinds(mei)).toEqual(['confirm']);
+    expect(await listTodo(t.db, aina, now)).toEqual([
+      { kind: 'owe', billId, eventId, billDescription: 'Boba', eventTitle: 'Steamboat Night', payerName: 'Mei', amountSen: 1000 },
+    ]);
+  });
+
+  it('drops a vote once ticked, and an invitation once answered', async () => {
+    const [aina, sam] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Sam')];
+    const { eventId } = await eventWithMembers(t.db, aina, []);
+    await invite(eventId, sam);
+    const option = await addDateOption(t.db, aina, eventId, day('2027-03-06'), now);
+    expect(await kinds(sam)).toEqual(['invitation']);
+    await setAnswer(t.db, sam, eventId, 'going', now);
+    expect(await kinds(sam)).toEqual(['vote']);
+    await setCanMake(t.db, sam, eventId, option.id, true);
+    expect(await kinds(sam)).toEqual([]);
+  });
+});
