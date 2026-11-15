@@ -3,7 +3,7 @@ import { createTestDb, type TestDb } from './helpers/db';
 import { addUser, billFor, eventWithMembers } from './helpers/people';
 import { refusal } from './helpers/rules';
 import { getBillForUser, getBillPayerQr } from '../../src/lib/bills/read';
-import { getPayQr, setPayDetails, setPayQr } from '../../src/lib/profiles';
+import { getPayQr, getPayQrVersion, setPayDetails, setPayQr } from '../../src/lib/profiles';
 import type { SessionUser } from '../../src/lib/session';
 
 let t: TestDb;
@@ -49,11 +49,18 @@ describe('a payment QR code', () => {
   it('is shown on the payer\'s bills to people in the event, and to nobody else', async () => {
     const { eventId } = await eventWithMembers(t.db, aina, [fariq]);
     const billId = await billFor(t.db, aina, eventId, { splitMode: 'equal', total: '30' });
-    expect((await getBillForUser(t.db, fariq, billId)).payer.hasPayQr).toBe(false);
+    expect((await getBillForUser(t.db, fariq, billId)).payer.qrVersion).toBeNull();
     expect(await getBillPayerQr(t.db, fariq, billId)).toBeNull();
 
     await setPayQr(t.db, aina, png);
-    expect((await getBillForUser(t.db, fariq, billId)).payer.hasPayQr).toBe(true);
+    const first = (await getBillForUser(t.db, fariq, billId)).payer.qrVersion;
+    expect(first).toEqual(expect.any(Number));
+    // A replaced picture gets a new version, so pages ask for it afresh (spec §6.2).
+    await new Promise(resolve => setTimeout(resolve, 5));
+    await setPayQr(t.db, aina, png);
+    expect((await getBillForUser(t.db, fariq, billId)).payer.qrVersion).toBeGreaterThan(first!);
+    expect(await getPayQrVersion(t.db, aina.id)).toBe((await getBillForUser(t.db, fariq, billId)).payer.qrVersion);
+    expect(await getPayQrVersion(t.db, sam.id)).toBeNull();
     expect((await getBillPayerQr(t.db, fariq, billId))?.contentType).toBe('image/png');
     expect((await refusal(getBillPayerQr(t.db, sam, billId))).kind).toBe('not_found');
   });

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { expectAccessible, joinedFriend, newEventAsOrganiser, seedMember } from './helpers';
+import { expectAccessible, joinedFriend, newEventAsOrganiser, seedMember, signIn, uniqueEmail } from './helpers';
 
 test('the design example, from receipt to paid', async ({ browser }) => {
   // Aina organises and pays; Fariq joins by link; Jun Hao and Mei are seeded members; Uncle Lim isn't on Kaboom.
@@ -90,6 +90,21 @@ test('the payer can reopen a bill before anyone has paid, and mark a payment by 
   await expect(aina.getByRole('button', { name: 'Reopen bill' })).toHaveCount(0);
   await aina.goto(eventUrl);
   await expect(aina.getByText('Closed · Everyone has paid')).toBeVisible();
+});
+
+test('a replaced payment QR code shows at once', async ({ page }) => {
+  await signIn(page, uniqueEmail('qr'), 'Aina');
+  await page.goto('/account');
+  const payForm = page.locator('form', { has: page.getByLabel('How to pay me') });
+  await page.getByLabel('Payment QR code (optional)').setInputFiles('tests/fixtures/receipt.jpg');
+  await payForm.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Saved.')).toBeVisible();
+  const before = await page.getByRole('img', { name: 'Your payment QR code' }).getAttribute('src');
+  await page.getByLabel('Payment QR code (optional)').setInputFiles('tests/fixtures/qr.png');
+  await page.locator('form', { has: page.getByLabel('How to pay me') }).getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('img', { name: 'Your payment QR code' })).not.toHaveAttribute('src', before!);
+  // The picture on screen is the new one (8 × 8), not the receipt the page showed before.
+  await expect.poll(() => page.getByRole('img', { name: 'Your payment QR code' }).evaluate(img => (img as HTMLImageElement).naturalWidth)).toBe(8);
 });
 
 test('a payment QR code is shown to people who owe, and can be removed', async ({ browser }) => {

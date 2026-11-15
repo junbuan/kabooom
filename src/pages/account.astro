@@ -4,7 +4,7 @@ import AppLayout from '../layouts/AppLayout.astro';
 import Field from '../components/Field.astro';
 import { getDb } from '../lib/db/client';
 import { PHOTO_REFUSED } from '../lib/bills/copy';
-import { getAutoReminders, getPayDetails, hasPayQr } from '../lib/profiles';
+import { getAutoReminders, getPayDetails, getPayQrVersion } from '../lib/profiles';
 
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
 const user = Astro.locals.user;
@@ -29,7 +29,8 @@ if (result?.error) {
 }
 
 let payDetails = await getPayDetails(getDb(), user.id);
-const qrPresent = await hasPayQr(getDb(), user.id);
+const qrVersion = await getPayQrVersion(getDb(), user.id);
+const qrPresent = qrVersion !== null;
 let payError: string | undefined;
 let qrError: string | undefined;
 if (payResult?.error) {
@@ -72,7 +73,7 @@ const saved = !result && !payResult && !remindersResult && Astro.url.searchParam
       />
       <div class="field">
         <label for="field-payQr">Payment QR code (optional)</label>
-        {qrPresent && <img class="pay-qr" src="/account/pay-qr" alt="Your payment QR code" />}
+        {qrPresent && <img class="pay-qr" src={`/account/pay-qr?v=${qrVersion}`} alt="Your payment QR code" />}
         <input
           id="field-payQr"
           class="file-input"

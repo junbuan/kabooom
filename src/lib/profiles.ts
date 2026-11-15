@@ -35,11 +35,14 @@ export async function getPayQr(db: Db, userId: string): Promise<{ contentType: s
   return row?.contentType && row.data ? { contentType: row.contentType, data: row.data } : null;
 }
 
-/** Whether someone has a payment QR code, without loading it. */
-export async function hasPayQr(db: Db, userId: string): Promise<boolean> {
-  const [row] = await db.select({ userId: profiles.userId }).from(profiles)
+/**
+ * When someone's payment QR code last changed, as a number for the picture's address, or null when they have
+ * none. A new picture gets a new address, so a page that already showed the old one fetches it afresh (spec §6.2).
+ */
+export async function getPayQrVersion(db: Db, userId: string): Promise<number | null> {
+  const [row] = await db.select({ updatedAt: profiles.updatedAt }).from(profiles)
     .where(and(eq(profiles.userId, userId), isNotNull(profiles.payQr)));
-  return row !== undefined;
+  return row ? row.updatedAt.getTime() : null;
 }
 
 /**

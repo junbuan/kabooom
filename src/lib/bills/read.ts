@@ -3,7 +3,7 @@ import type { Db } from '../db/client';
 import { billPeople, billPhotos, billShares, bills, events, participants } from '../db/schema';
 import { notFound } from '../errors';
 import { listMembers, listMembersByEvent, requireMember, type EventMember, type MemberContext } from '../events';
-import { getPayDetails, getPayQr, hasPayQr } from '../profiles';
+import { getPayDetails, getPayQr, getPayQrVersion } from '../profiles';
 import type { SessionUser } from '../session';
 import { guestKey, memberKey } from './access';
 
@@ -35,8 +35,11 @@ export interface BillView {
   splitMode: 'by_meal' | 'equal';
   status: 'open' | 'closed';
   hasPhoto: boolean;
-  /** `payDetails` is the payer's "How to pay me", '' when they haven't set one; `hasPayQr` says they added a QR code. */
-  payer: { participantId: string; name: string; isYou: boolean; payDetails: string; hasPayQr: boolean };
+  /**
+   * `payDetails` is the payer's "How to pay me", '' when they haven't set one. `qrVersion` is when their QR code
+   * last changed, for its address, or null when they haven't added one.
+   */
+  payer: { participantId: string; name: string; isYou: boolean; payDetails: string; qrVersion: number | null };
   /**
    * In bill order: the organiser, then members by when they were invited, then people not on Kaboom by
    * when they were added. Open: the people going and anyone with an entry. Closed: exactly the people with
@@ -241,7 +244,7 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
       name: members.find(m => m.participantId === bill.payerParticipantId)?.name ?? '',
       isYou: bill.payerParticipantId === me.participantId,
       payDetails: payerRow?.userId ? await getPayDetails(db, payerRow.userId) : '',
-      hasPayQr: payerRow?.userId ? await hasPayQr(db, payerRow.userId) : false,
+      qrVersion: payerRow?.userId ? await getPayQrVersion(db, payerRow.userId) : null,
     },
     people,
     you: people.find(p => p.isYou) ?? null,

@@ -14,6 +14,13 @@ test.describe('signed in', () => {
   test.use({ storageState: AINA });
   test.beforeEach(async ({ page }) => { await page.goto('/'); });
 
+  test('every signed-in page ends with who made it', async ({ page }) => {
+    for (const path of ['/', '/events', '/account']) {
+      await page.goto(path);
+      await expect(page.getByText('Made with love by Jun', { exact: true })).toBeVisible();
+    }
+  });
+
   test('Home is shown with Home marked current', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Hi, Aina' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');

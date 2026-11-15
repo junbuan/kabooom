@@ -30,4 +30,8 @@ test.describe('landing page', () => {
   });
 
   test('passes the accessibility scan', async ({ page }) => { await expectAccessible(page); });
+
+  test('ends with who made it', async ({ page }) => {
+    await expect(page.getByText('Made with love by Jun', { exact: true })).toBeVisible();
+  });
 });

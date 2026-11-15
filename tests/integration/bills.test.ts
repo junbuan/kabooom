@@ -55,7 +55,7 @@ describe('adding a bill', () => {
   it('the organiser can name the payer; others cannot', async () => {
     const { eventId, pid } = await freshEvent();
     const billId = await billFor(t.db, aina, eventId, { payerParticipantId: pid(fariq) });
-    expect((await view(aina, billId)).payer).toEqual({ participantId: pid(fariq), name: 'Fariq', isYou: false, payDetails: '', hasPayQr: false });
+    expect((await view(aina, billId)).payer).toEqual({ participantId: pid(fariq), name: 'Fariq', isYou: false, payDetails: '', qrVersion: null });
     expect((await refusal(billFor(t.db, fariq, eventId, { payerParticipantId: pid(mei) }))).kind).toBe('forbidden');
     // Naming yourself is what happens anyway.
     const own = await billFor(t.db, mei, eventId, { payerParticipantId: pid(mei) });
@@ -386,7 +386,7 @@ describe('the bill view', () => {
     });
     expect(v.you).toMatchObject({ name: 'Fariq', key: member(pid(fariq)), isYou: true, isPayer: false });
     expect(person(v, 'Aina').isPayer).toBe(true);
-    expect(v.payer).toEqual({ participantId: pid(aina), name: 'Aina', isYou: false, payDetails: '', hasPayQr: false });
+    expect(v.payer).toEqual({ participantId: pid(aina), name: 'Aina', isYou: false, payDetails: '', qrVersion: null });
     expect(v.members).toEqual([
       { participantId: pid(aina), name: 'Aina' }, { participantId: pid(fariq), name: 'Fariq' },
       { participantId: pid(junHao), name: 'Jun Hao' }, { participantId: pid(mei), name: 'Mei' },
