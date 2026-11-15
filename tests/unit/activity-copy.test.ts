@@ -111,6 +111,13 @@ describe('activityText', () => {
     const notYet = row('not_yet', AINA, { amountSen: 5989, ...fariqAsSubject });
     expect(activityText(notYet, FARIQ)).toBe("Aina hasn't received your RM 59.89 for Haidilao SS15 yet.");
     expect(activityText(notYet, AINA)).toBe("You haven't received Fariq's RM 59.89 for Haidilao SS15 yet.");
+    // Pressed by the organiser for money owed to Mei: it doesn't say Aina was the one waiting for it.
+    const notYetForMei = row('not_yet', AINA, { amountSen: 5989, ...fariqAsSubject, payerName: 'Mei', payerUserId: MEI });
+    expect(activityText(notYetForMei, FARIQ)).toBe('Aina marked your RM 59.89 for Haidilao SS15 as not received yet.');
+    expect(activityText(notYetForMei, AINA)).toBe("You marked Fariq's RM 59.89 for Haidilao SS15 as not received yet.");
+    expect(activityText(notYetForMei, MEI)).toBe("Aina marked Fariq's RM 59.89 for Haidilao SS15 as not received yet.");
+    const notYetByPayer = row('not_yet', AINA, { amountSen: 5989, ...fariqAsSubject, payerUserId: AINA });
+    expect(activityText(notYetByPayer, FARIQ)).toBe("Aina hasn't received your RM 59.89 for Haidilao SS15 yet.");
     const undone = row('payment_undone', AINA, { amountSen: 5989, ...fariqAsSubject });
     expect(activityText(undone, FARIQ)).toBe("Aina undid your payment of RM 59.89 for Haidilao SS15. It's owed again.");
     expect(activityText(undone, AINA)).toBe("You undid Fariq's payment of RM 59.89 for Haidilao SS15. It's owed again.");
@@ -120,6 +127,7 @@ describe('activityText', () => {
     const reminded = row('reminded', AINA, { amountSen: 3000, ...fariqAsSubject });
     expect(activityText(reminded, AINA)).toBe('You reminded Fariq about RM 30.00 for Haidilao SS15.');
     expect(activityText(reminded, FARIQ)).toBe('Aina reminded you about RM 30.00 for Haidilao SS15.');
+    expect(activityText(reminded, MEI)).toBe('Aina reminded Fariq about RM 30.00 for Haidilao SS15.');
     expect(activityText(row('auto_reminder', null, { amountSen: 10489 }, { eventId: null, billId: null }), FARIQ))
       .toBe('Kaboom emailed you a reminder: you owe RM 104.89.');
   });

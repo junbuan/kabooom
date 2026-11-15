@@ -38,6 +38,8 @@ export interface ActivityDetails {
   /** The name of the person the action is about, member or not. */
   subjectName?: string;
   payerName?: string;
+  /** On a bill's lines: the payer's account, so a line can tell the payer's own steps from the organiser's. */
+  payerUserId?: string | null;
   amountSen?: number;
   answer?: Answer;
   /** The answer before; 'invited' for a first answer. */

@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
-import { recordActivity } from './activity';
+import { recordActivity, userOfParticipant } from './activity';
 import type { Db } from './db/client';
 import { billPeople, billShares, bills, events, participants, profiles, user } from './db/schema';
 import { parsePersonKey, withBillLock } from './bills/access';
@@ -152,7 +152,11 @@ export async function remindNow(deps: ReminderDeps, actor: SessionUser, billId: 
     if (share.remindedAt && share.remindedAt >= startOfMalaysiaDay(now)) throw limitExceeded('Reminded today. You can remind again tomorrow.');
     await tx.update(billShares).set({ remindedAt: now }).where(eq(billShares.billPersonId, share.billPersonId));
     const owed = (await linesFor(tx, deps.baseUrl, [share.billPersonId])).get(share.billPersonId)!;
-    return { shareId: share.billPersonId, previous: share.remindedAt, email: share.email, owed, eventId: bill.eventId, subject: { userId: share.userId, name: share.name } };
+    const payerUserId = await userOfParticipant(tx, bill.payerParticipantId);
+    return {
+      shareId: share.billPersonId, previous: share.remindedAt, email: share.email, owed, eventId: bill.eventId, payerUserId,
+      subject: { userId: share.userId, name: share.name },
+    };
   });
 
   if (!(await deliver(deps, claimed.email, reminderEmail({ lines: [claimed.owed], remindedBy: actor.name }), actor.id))) {
@@ -166,9 +170,10 @@ export async function remindNow(deps: ReminderDeps, actor: SessionUser, billId: 
     kind: 'reminded', eventId: claimed.eventId, billId, actorUserId: actor.id,
     details: {
       actorName: actor.name, eventTitle: claimed.owed.eventTitle, billDescription: claimed.owed.billDescription,
-      payerName: claimed.owed.payerName, amountSen: claimed.owed.amountSen,
+      payerName: claimed.owed.payerName, payerUserId: claimed.payerUserId, amountSen: claimed.owed.amountSen,
       subjectUserId: claimed.subject.userId, subjectName: claimed.subject.name,
     },
-    to: [actor.id, claimed.subject.userId],
+    // The payer hears about a reminder for money owed to them, even one the organiser sent.
+    to: [actor.id, claimed.subject.userId, claimed.payerUserId],
   }, now);
 }

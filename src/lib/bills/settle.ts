@@ -109,11 +109,13 @@ export async function reopenBill(db: Db, actor: SessionUser, billId: string): Pr
 
 type ShareState = { billPersonId: string; paymentStatus: PaymentStatus; amountSen: number; participantId: string | null; guestName: string | null };
 
-/** Records a payment's Activity line (spec §6.6): to the person whose share it is, and the payer if asked. */
-async function recordPayment(tx: Db, actor: SessionUser, bill: BillContext, share: ShareState, kind: ActivityKind, tellPayer = false): Promise<void> {
+/** Records a payment's Activity line (spec §6.6): to whoever did it, the person whose share it is, and the payer. */
+async function recordPayment(tx: Db, actor: SessionUser, bill: BillContext, share: ShareState, kind: ActivityKind): Promise<void> {
   const subject = await subjectOf(tx, { participantId: share.participantId, name: share.guestName ?? '' });
+  // The payer hears about every step on money owed to them, including the organiser's (spec §3: "for payments,
+  // the payer"); when the payer did it, they get the one line as the actor.
   await recordBillActivity(tx, actor, bill, kind, { amountSen: share.amountSen, ...subject },
-    facts => [subject.subjectUserId, tellPayer ? facts.payerUserId : null]);
+    facts => [subject.subjectUserId, facts.payerUserId]);
 }
 
 /** The share a person key names on this closed bill. Someone without one (marked off, joined later) is not_found. */
@@ -178,7 +180,7 @@ export async function markPaid(db: Db, actor: SessionUser, billId: string, perso
     mustBeClosed(bill);
     const share = await shareOf(tx, bill, personKey);
     await moveShare(tx, share, 'owed', { paymentStatus: 'paid', paidAt: new Date(), paidByParticipantId: bill.actorParticipantId });
-    await recordPayment(tx, actor, bill, share, 'marked_paid', true);
+    await recordPayment(tx, actor, bill, share, 'marked_paid');
   });
 }
 

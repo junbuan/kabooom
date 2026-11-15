@@ -68,7 +68,10 @@ export async function recordBillActivity(
     eventId: bill.eventId,
     billId: bill.billId,
     actorUserId: actor.id,
-    details: { actorName: actor.name, eventTitle: facts.eventTitle, billDescription: facts.billDescription, payerName: facts.payerName, ...details },
+    details: {
+      actorName: actor.name, eventTitle: facts.eventTitle, billDescription: facts.billDescription,
+      payerName: facts.payerName, payerUserId: facts.payerUserId, ...details,
+    },
     to: [actor.id, ...to(facts)],
     perRecipient: opts.perRecipient,
   });

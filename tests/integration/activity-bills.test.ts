@@ -141,4 +141,20 @@ describe('bill activity', () => {
     expect(ainas.filter(kind => kind === 'bill_closed')).toHaveLength(1);
     expect((await billLines(aina)).find(row => row.kind === 'removed_from_bill')!.details).toMatchObject({ subjectUserId: aina.id, actorName: 'Aina' });
   });
+
+  it('tells the payer when the organiser settles or reminds about money owed to them', async () => {
+    const { aina, fariq, mei } = await people();
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    const billId = await billFor(t.db, mei, eventId, { splitMode: 'equal', total: '30', description: 'Bubble tea' });
+    await closeBill(t.db, aina, billId);
+    await markIPaid(t.db, fariq, billId);
+    await notYet(t.db, aina, billId, memberKey(pid(fariq)));
+    await markIPaid(t.db, fariq, billId);
+    await confirmPaid(t.db, aina, billId, memberKey(pid(fariq)));
+    await undoPaid(t.db, aina, billId, memberKey(pid(fariq)));
+    await remindNow(await mailDeps(), aina, billId, memberKey(pid(fariq)), now);
+    expect(await kinds(mei)).toEqual(['reminded', 'payment_undone', 'payment_confirmed', 'said_paid', 'not_yet', 'said_paid', 'bill_closed', 'bill_added']);
+    // Each line knows whose money it is, so it can say who hasn't received it.
+    expect((await billLines(fariq)).find(row => row.kind === 'not_yet')!.details).toMatchObject({ payerUserId: mei.id, payerName: 'Mei' });
+  });
 });

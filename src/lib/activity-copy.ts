@@ -100,6 +100,11 @@ export function activityText(row: ActivityRow, viewerId: string): string {
     case 'marked_paid':
       return `${actor} marked ${whose} ${money(d.amountSen)} for ${bill} as paid.`;
     case 'not_yet':
+      // The organiser can press Not yet for money owed to someone else: then it mustn't say they were waiting for it.
+      // Lines written before the payer was stored were all worded as the payer's.
+      if (d.payerUserId != null && d.payerUserId !== row.actorUserId) {
+        return `${actor} marked ${whose} ${money(d.amountSen)} for ${bill} as not received yet.`;
+      }
       return byYou
         ? `You haven't received ${whose} ${money(d.amountSen)} for ${bill} yet.`
         : `${actor} hasn't received ${whose} ${money(d.amountSen)} for ${bill} yet.`;
