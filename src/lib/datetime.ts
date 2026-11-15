@@ -142,6 +142,11 @@ function timeText(at: Date): string {
   return `${parts.hour}:${parts.minute} ${parts.dayPeriod.toUpperCase()}`;
 }
 
+/** A moment's time of day in Malaysia, as Kaboom writes it: "3:05 PM". */
+export function formatTime(at: Date): string {
+  return timeText(at);
+}
+
 /**
  * How an event's time is written everywhere (spec §6.4), in Malaysian time: "Sat, 5 Dec",
  * "Fri, 4 Dec – Sun, 6 Dec", "Sat, 5 Dec · 7:00 PM", "Sat, 5 Dec · 7:00 PM – 10:00 PM" or

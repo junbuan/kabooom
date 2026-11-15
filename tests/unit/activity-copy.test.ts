@@ -1,0 +1,157 @@
+import { describe, it, expect } from 'vitest';
+import type { ActivityDetails, ActivityKind, ActivityRow } from '../../src/lib/activity';
+import { activityHref, activityText, dayLabel, timeLabel, todoText } from '../../src/lib/activity-copy';
+
+/** How Activity words each line, from the viewer's side (spec §6.5, §6.6). */
+
+const AINA = 'u-aina';
+const FARIQ = 'u-fariq';
+const MEI = 'u-mei';
+const base = { eventTitle: 'Steamboat Night', billDescription: 'Haidilao SS15', payerName: 'Aina' };
+let id = 0;
+const row = (kind: ActivityKind, actor: string | null, details: ActivityDetails, more: Partial<ActivityRow> = {}): ActivityRow => ({
+  id: ++id, kind, eventId: 'e1', billId: 'b1', actorUserId: actor, createdAt: new Date('2026-11-15T07:05:00Z'),
+  details: { ...base, actorName: actor === AINA ? 'Aina' : actor === FARIQ ? 'Fariq' : 'Mei', ...details }, ...more,
+});
+const fariqAsSubject = { subjectUserId: FARIQ, subjectName: 'Fariq' };
+
+describe('activityText', () => {
+  it('words event lines for the organiser', () => {
+    expect(activityText(row('event_created', AINA, {}), AINA)).toBe('You created Steamboat Night.');
+    expect(activityText(row('event_edited', AINA, { changes: [
+      { field: 'when', from: 'Sat, 5 Dec · 7:00 PM', to: 'Sat, 12 Dec · 7:00 PM' },
+      { field: 'place', from: 'Haidilao SS15', to: 'Sunway Pyramid' },
+      { field: 'plan' },
+    ] }), AINA)).toBe('You changed Steamboat Night: date Sat, 5 Dec · 7:00 PM → Sat, 12 Dec · 7:00 PM; place Haidilao SS15 → Sunway Pyramid; plan updated.');
+    expect(activityText(row('event_edited', AINA, { changes: [{ field: 'title', from: 'Steamboat', to: 'Steamboat Night' }] }), AINA))
+      .toBe('You changed Steamboat Night: name Steamboat → Steamboat Night.');
+    expect(activityText(row('link_reset', AINA, {}), AINA)).toBe('You made a new invite link for Steamboat Night.');
+    expect(activityText(row('date_option_added', AINA, { when: 'Sat, 12 Dec' }), AINA)).toBe('You added Sat, 12 Dec to the date vote for Steamboat Night.');
+    expect(activityText(row('date_option_removed', AINA, { when: 'Sat, 12 Dec' }), AINA)).toBe('You removed Sat, 12 Dec from the date vote for Steamboat Night.');
+    expect(activityText(row('date_picked', AINA, { when: 'Sat, 12 Dec' }), AINA)).toBe('You set the date of Steamboat Night to Sat, 12 Dec.');
+  });
+
+  it('words answers for the person and the organiser', () => {
+    const first = row('answered', FARIQ, { answer: 'going', previous: 'invited' });
+    expect(activityText(first, FARIQ)).toBe('You joined Steamboat Night: Going.');
+    expect(activityText(first, AINA)).toBe('Fariq joined Steamboat Night: Going.');
+    const byLink = row('answered', MEI, { answer: 'maybe', previous: 'invited', via: 'link' });
+    expect(activityText(byLink, AINA)).toBe('Mei joined Steamboat Night through the invite link: Maybe.');
+    expect(activityText(byLink, MEI)).toBe('You joined Steamboat Night through the invite link: Maybe.');
+    const changed = row('answered', FARIQ, { answer: 'declined', previous: 'going' });
+    expect(activityText(changed, FARIQ)).toBe("You changed your answer for Steamboat Night to Can't go.");
+    expect(activityText(changed, AINA)).toBe("Fariq changed from Going to Can't go for Steamboat Night.");
+  });
+
+  it('words invitations for the organiser and the person invited', () => {
+    expect(activityText(row('invited', AINA, { count: 3 }), AINA)).toBe('You invited 3 people to Steamboat Night.');
+    expect(activityText(row('invited', AINA, { count: 1 }), AINA)).toBe('You invited 1 person to Steamboat Night.');
+    expect(activityText(row('invited', AINA, { count: 3 }), FARIQ)).toBe('Aina invited you to Steamboat Night.');
+  });
+
+  it('words bill lines', () => {
+    expect(activityText(row('bill_added', FARIQ, { amountSen: 27550 }), AINA)).toBe('Fariq added Haidilao SS15 (RM 275.50) to Steamboat Night.');
+    expect(activityText(row('bill_edited', AINA, { changes: [
+      { field: 'total', from: 'RM 275.50', to: 'RM 257.50' }, { field: 'payer', from: 'Aina', to: 'Fariq' },
+    ] }), AINA)).toBe('You changed Haidilao SS15: total RM 275.50 → RM 257.50; paid by Aina → Fariq.');
+    expect(activityText(row('bill_edited', FARIQ, { changes: [
+      { field: 'description', from: 'Haidilao', to: 'Haidilao SS15' }, { field: 'split', from: 'by what each person ate', to: 'equally' },
+      { field: 'photo', to: 'added' },
+    ] }), AINA)).toBe('Fariq changed Haidilao SS15: name Haidilao → Haidilao SS15; split by what each person ate → equally; receipt photo added.');
+    expect(activityText(row('bill_deleted', AINA, {}), AINA)).toBe('You deleted Haidilao SS15 from Steamboat Night.');
+  });
+
+  it('words meals from both sides', () => {
+    expect(activityText(row('meal_entered', FARIQ, { amountSen: 5000 }), FARIQ)).toBe('You entered RM 50.00 for your meal on Haidilao SS15.');
+    const enteredFor = row('meal_entered_for', AINA, { amountSen: 4000, ...fariqAsSubject });
+    expect(activityText(enteredFor, AINA)).toBe("You entered Fariq's meal on Haidilao SS15: RM 40.00.");
+    expect(activityText(enteredFor, FARIQ)).toBe('Aina entered your meal on Haidilao SS15: RM 40.00.');
+    const approved = row('meal_approved', AINA, { amountSen: 5000, ...fariqAsSubject });
+    expect(activityText(approved, AINA)).toBe("You approved Fariq's meal on Haidilao SS15: RM 50.00.");
+    expect(activityText(approved, FARIQ)).toBe('Aina approved your meal on Haidilao SS15: RM 50.00.');
+    const sentBack = row('meal_sent_back', AINA, { amountSen: 5000, note: 'You had two drinks.', ...fariqAsSubject });
+    expect(activityText(sentBack, FARIQ)).toBe('Aina sent your meal on Haidilao SS15 back: "You had two drinks."');
+    expect(activityText(sentBack, AINA)).toBe('You sent Fariq\'s meal on Haidilao SS15 back: "You had two drinks."');
+    expect(activityText(row('meal_sent_back', AINA, { amountSen: 5000, note: null, ...fariqAsSubject }), FARIQ))
+      .toBe('Aina sent your meal on Haidilao SS15 back.');
+    expect(activityText(row('guest_added', AINA, { amountSen: 3000, subjectName: 'Uncle Lim', subjectUserId: null }), AINA))
+      .toBe('You added Uncle Lim to Haidilao SS15 with RM 30.00.');
+  });
+
+  it('words removing and putting back, including yourself', () => {
+    const removed = row('removed_from_bill', AINA, { subjectUserId: MEI, subjectName: 'Mei' });
+    expect(activityText(removed, AINA)).toBe('You marked Mei as not on Haidilao SS15.');
+    expect(activityText(removed, MEI)).toBe('Aina marked you as not on Haidilao SS15.');
+    expect(activityText(row('removed_from_bill', AINA, { subjectUserId: AINA, subjectName: 'Aina' }), AINA))
+      .toBe('You marked yourself as not on Haidilao SS15.');
+    expect(activityText(row('put_back', AINA, { subjectUserId: MEI, subjectName: 'Mei' }), MEI)).toBe('Aina put you back on Haidilao SS15.');
+    expect(activityText(row('put_back', AINA, { subjectUserId: MEI, subjectName: 'Mei' }), AINA)).toBe('You put Mei back on Haidilao SS15.');
+  });
+
+  it('words closing and reopening', () => {
+    const closed = row('bill_closed', AINA, { owingCount: 4, owingSen: 21561 });
+    expect(activityText({ ...closed, details: { ...closed.details, yourShareSen: 5989 } }, FARIQ)).toBe('Aina closed Haidilao SS15: your share is RM 59.89.');
+    expect(activityText(closed, AINA)).toBe('You closed Haidilao SS15: 4 people owe RM 215.61.');
+    expect(activityText(row('bill_closed', AINA, { owingCount: 1, owingSen: 3000 }), AINA)).toBe('You closed Haidilao SS15: 1 person owes RM 30.00.');
+    expect(activityText(row('bill_closed', AINA, { owingCount: 0, owingSen: 0 }), AINA)).toBe('You closed Haidilao SS15: nobody owes anything.');
+    expect(activityText(row('bill_reopened', AINA, {}), FARIQ)).toBe('Aina reopened Haidilao SS15. The shares will be worked out again when it closes.');
+  });
+
+  it('words payments from each side', () => {
+    const said = row('said_paid', FARIQ, { amountSen: 5989, subjectUserId: FARIQ, subjectName: 'Fariq' });
+    expect(activityText(said, FARIQ)).toBe('You told Aina you paid RM 59.89 for Haidilao SS15.');
+    expect(activityText(said, AINA)).toBe('Fariq marked RM 59.89 for Haidilao SS15 as paid to you.');
+    const confirmed = row('payment_confirmed', AINA, { amountSen: 5989, ...fariqAsSubject });
+    expect(activityText(confirmed, AINA)).toBe("You confirmed Fariq's RM 59.89 for Haidilao SS15.");
+    expect(activityText(confirmed, FARIQ)).toBe('Aina confirmed your RM 59.89 for Haidilao SS15.');
+    const marked = row('marked_paid', AINA, { amountSen: 5989, ...fariqAsSubject, payerName: 'Mei' });
+    expect(activityText(marked, FARIQ)).toBe('Aina marked your RM 59.89 for Haidilao SS15 as paid.');
+    expect(activityText(marked, AINA)).toBe("You marked Fariq's RM 59.89 for Haidilao SS15 as paid.");
+    expect(activityText(marked, MEI)).toBe("Aina marked Fariq's RM 59.89 for Haidilao SS15 as paid.");
+    const notYet = row('not_yet', AINA, { amountSen: 5989, ...fariqAsSubject });
+    expect(activityText(notYet, FARIQ)).toBe("Aina hasn't received your RM 59.89 for Haidilao SS15 yet.");
+    expect(activityText(notYet, AINA)).toBe("You haven't received Fariq's RM 59.89 for Haidilao SS15 yet.");
+    const undone = row('payment_undone', AINA, { amountSen: 5989, ...fariqAsSubject });
+    expect(activityText(undone, FARIQ)).toBe("Aina undid your payment of RM 59.89 for Haidilao SS15. It's owed again.");
+    expect(activityText(undone, AINA)).toBe("You undid Fariq's payment of RM 59.89 for Haidilao SS15. It's owed again.");
+  });
+
+  it('words reminders', () => {
+    const reminded = row('reminded', AINA, { amountSen: 3000, ...fariqAsSubject });
+    expect(activityText(reminded, AINA)).toBe('You reminded Fariq about RM 30.00 for Haidilao SS15.');
+    expect(activityText(reminded, FARIQ)).toBe('Aina reminded you about RM 30.00 for Haidilao SS15.');
+    expect(activityText(row('auto_reminder', null, { amountSen: 10489 }, { eventId: null, billId: null }), FARIQ))
+      .toBe('Kaboom emailed you a reminder: you owe RM 104.89.');
+  });
+});
+
+describe('activityHref', () => {
+  it('links to the bill, or to the event once the bill is gone, or nowhere', () => {
+    expect(activityHref(row('bill_added', AINA, {}))).toBe('/events/e1/bills/b1');
+    expect(activityHref(row('bill_deleted', AINA, {}, { billId: null }))).toBe('/events/e1');
+    expect(activityHref(row('auto_reminder', null, {}, { eventId: null, billId: null }))).toBeNull();
+  });
+});
+
+describe('dayLabel and timeLabel', () => {
+  const now = new Date('2026-11-15T02:00:00Z');
+  it('says Today and Yesterday by the Malaysian day, then the date', () => {
+    expect(dayLabel(new Date('2026-11-14T16:30:00Z'), now)).toBe('Today');
+    expect(dayLabel(new Date('2026-11-14T15:30:00Z'), now)).toBe('Yesterday');
+    expect(dayLabel(new Date('2026-11-13T15:30:00Z'), now)).toBe('Fri, 13 Nov');
+    expect(dayLabel(new Date('2025-11-13T04:00:00Z'), now)).toBe('Thu, 13 Nov 2025');
+  });
+  it('writes the time of day', () => expect(timeLabel(new Date('2026-11-15T07:05:00Z'))).toBe('3:05 PM'));
+});
+
+describe('todoText', () => {
+  const bill = { billId: 'b1', eventId: 'e1', billDescription: 'Haidilao SS15', eventTitle: 'Steamboat Night' };
+  it('words each kind of to-do', () => {
+    expect(todoText({ kind: 'owe', ...bill, payerName: 'Aina', amountSen: 5989 })).toBe('You owe Aina RM 59.89 for Haidilao SS15 (Steamboat Night)');
+    expect(todoText({ kind: 'confirm', ...bill, personKey: 'member:p1', name: 'Fariq', amountSen: 5989 })).toBe('Fariq marked RM 59.89 for Haidilao SS15 as paid to you');
+    expect(todoText({ kind: 'approve', ...bill, personKey: 'member:p1', name: 'Fariq', mealSen: 5000 })).toBe('Fariq entered RM 50.00 on Haidilao SS15');
+    expect(todoText({ kind: 'enter_meal', ...bill })).toBe('Enter your meal on Haidilao SS15');
+    expect(todoText({ kind: 'close', ...bill })).toBe('Haidilao SS15 is ready to close');
+    expect(todoText({ kind: 'vote', eventId: 'e1', eventTitle: 'Steamboat Night' })).toBe('Tick the dates you can make for Steamboat Night');
+  });
+});

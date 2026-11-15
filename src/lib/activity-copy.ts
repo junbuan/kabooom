@@ -1,0 +1,156 @@
+import type { ActivityDetails, ActivityRow } from './activity';
+import { formatEventWhen, formatTime, startOfMalaysiaDay } from './datetime';
+import type { Answer, AnswerState } from './events';
+import { formatAmount } from './money';
+import type { TodoItem } from './todo';
+
+/**
+ * How Activity words each line and to-do (spec §6.5, §6.6), from the viewer's side: "You" for what you did,
+ * "you" or "your" for what's about you, and names otherwise. It never assumes anyone's pronouns.
+ */
+
+const ANSWER: Record<Answer, string> = { going: 'Going', maybe: 'Maybe', declined: "Can't go" };
+const answerText = (answer: AnswerState | undefined) => (answer && answer !== 'invited' ? ANSWER[answer] : '');
+const money = (sen: number | undefined) => formatAmount(sen ?? 0);
+const possessive = (name: string) => `${name}'s`;
+
+/** What a change's field is called in a line. */
+const FIELD: Record<string, string> = { title: 'name', description: 'name', when: 'date', place: 'place', total: 'total', split: 'split', payer: 'paid by' };
+
+function changesText(changes: ActivityDetails['changes']): string {
+  return (changes ?? []).map(change => {
+    if (change.field === 'plan') return 'plan updated';
+    if (change.field === 'photo') return `receipt photo ${change.to}`;
+    return `${FIELD[change.field] ?? change.field} ${change.from} → ${change.to}`;
+  }).join('; ');
+}
+
+/** One line of the viewer's log. */
+export function activityText(row: ActivityRow, viewerId: string): string {
+  const d = row.details;
+  const byYou = row.actorUserId !== null && row.actorUserId === viewerId;
+  const actor = row.actorUserId === null ? 'Kaboom' : byYou ? 'You' : (d.actorName || 'Someone');
+  const aboutYou = d.subjectUserId != null && d.subjectUserId === viewerId;
+  const self = row.actorUserId !== null && d.subjectUserId === row.actorUserId;
+  const subject = d.subjectName ?? '';
+  // "Fariq's meal", "your meal", or the actor's own.
+  const whose = aboutYou ? 'your' : possessive(subject);
+  const event = d.eventTitle ?? '';
+  const bill = d.billDescription ?? '';
+
+  switch (row.kind) {
+    case 'event_created':
+      return `${actor} created ${event}.`;
+    case 'event_edited':
+      return `${actor} changed ${event}: ${changesText(d.changes)}.`;
+    case 'answered': {
+      const link = d.via === 'link' ? ' through the invite link' : '';
+      if (d.previous === 'invited' || d.previous === undefined) return `${actor} joined ${event}${link}: ${answerText(d.answer)}.`;
+      return byYou
+        ? `You changed your answer for ${event} to ${answerText(d.answer)}.`
+        : `${actor} changed from ${answerText(d.previous)} to ${answerText(d.answer)} for ${event}.`;
+    }
+    case 'invited': {
+      if (!byYou) return `${actor} invited you to ${event}.`;
+      const count = d.count ?? 0;
+      return `You invited ${count} ${count === 1 ? 'person' : 'people'} to ${event}.`;
+    }
+    case 'link_reset':
+      return `${actor} made a new invite link for ${event}.`;
+    case 'date_option_added':
+      return `${actor} added ${d.when} to the date vote for ${event}.`;
+    case 'date_option_removed':
+      return `${actor} removed ${d.when} from the date vote for ${event}.`;
+    case 'date_picked':
+      return `${actor} set the date of ${event} to ${d.when}.`;
+    case 'bill_added':
+      return `${actor} added ${bill} (${money(d.amountSen)}) to ${event}.`;
+    case 'bill_edited':
+      return `${actor} changed ${bill}: ${changesText(d.changes)}.`;
+    case 'bill_deleted':
+      return `${actor} deleted ${bill} from ${event}.`;
+    case 'meal_entered':
+      return byYou ? `You entered ${money(d.amountSen)} for your meal on ${bill}.` : `${actor} entered a meal of ${money(d.amountSen)} on ${bill}.`;
+    case 'meal_entered_for':
+      return `${actor} entered ${whose} meal on ${bill}: ${money(d.amountSen)}.`;
+    case 'meal_approved':
+      return `${actor} approved ${whose} meal on ${bill}: ${money(d.amountSen)}.`;
+    case 'meal_sent_back':
+      return `${actor} sent ${whose} meal on ${bill} back${d.note ? `: "${d.note}"` : '.'}`;
+    case 'guest_added':
+      return `${actor} added ${subject} to ${bill} with ${money(d.amountSen)}.`;
+    case 'removed_from_bill':
+      return `${actor} marked ${self && byYou ? 'yourself' : aboutYou ? 'you' : subject} as not on ${bill}.`;
+    case 'put_back':
+      return `${actor} put ${self && byYou ? 'yourself' : aboutYou ? 'you' : subject} back on ${bill}.`;
+    case 'bill_closed': {
+      if (d.yourShareSen !== undefined) return `${actor} closed ${bill}: your share is ${money(d.yourShareSen)}.`;
+      const owing = d.owingCount ?? 0;
+      if (owing === 0) return `${actor} closed ${bill}: nobody owes anything.`;
+      return `${actor} closed ${bill}: ${owing} ${owing === 1 ? 'person owes' : 'people owe'} ${money(d.owingSen)}.`;
+    }
+    case 'bill_reopened':
+      return `${actor} reopened ${bill}. The shares will be worked out again when it closes.`;
+    case 'said_paid':
+      return byYou
+        ? `You told ${d.payerName} you paid ${money(d.amountSen)} for ${bill}.`
+        : `${actor} marked ${money(d.amountSen)} for ${bill} as paid to you.`;
+    case 'payment_confirmed':
+      return `${actor} confirmed ${whose} ${money(d.amountSen)} for ${bill}.`;
+    case 'marked_paid':
+      return `${actor} marked ${whose} ${money(d.amountSen)} for ${bill} as paid.`;
+    case 'not_yet':
+      return byYou
+        ? `You haven't received ${whose} ${money(d.amountSen)} for ${bill} yet.`
+        : `${actor} hasn't received ${whose} ${money(d.amountSen)} for ${bill} yet.`;
+    case 'payment_undone':
+      return `${actor} undid ${whose} payment of ${money(d.amountSen)} for ${bill}. It's owed again.`;
+    case 'reminded':
+      return `${actor} reminded ${aboutYou ? 'you' : subject} about ${money(d.amountSen)} for ${bill}.`;
+    case 'auto_reminder':
+      return `Kaboom emailed you a reminder: you owe ${money(d.amountSen)}.`;
+  }
+}
+
+/** Where a line leads: its bill, its event once the bill is gone, or nowhere. */
+export function activityHref(row: ActivityRow): string | null {
+  if (row.eventId && row.billId) return `/events/${row.eventId}/bills/${row.billId}`;
+  if (row.eventId) return `/events/${row.eventId}`;
+  return null;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The heading a line sits under: "Today", "Yesterday" or the date, by the Malaysian day. */
+export function dayLabel(at: Date, now: Date): string {
+  const day = startOfMalaysiaDay(at).getTime();
+  const today = startOfMalaysiaDay(now).getTime();
+  if (day === today) return 'Today';
+  if (day === today - DAY_MS) return 'Yesterday';
+  return formatEventWhen({ startsAt: at, endsAt: null, allDay: true }, now);
+}
+
+/** A line's time of day: "3:05 PM". */
+export function timeLabel(at: Date): string {
+  return formatTime(at);
+}
+
+/** What a to-do says (spec §6.5). Invitations show the event's own box instead. */
+export function todoText(item: TodoItem): string {
+  switch (item.kind) {
+    case 'invitation':
+      return `You're invited to ${item.event.title}`;
+    case 'owe':
+      return `You owe ${item.payerName} ${money(item.amountSen)} for ${item.billDescription} (${item.eventTitle})`;
+    case 'confirm':
+      return `${item.name} marked ${money(item.amountSen)} for ${item.billDescription} as paid to you`;
+    case 'approve':
+      return `${item.name} entered ${money(item.mealSen)} on ${item.billDescription}`;
+    case 'enter_meal':
+      return `Enter your meal on ${item.billDescription}`;
+    case 'close':
+      return `${item.billDescription} is ready to close`;
+    case 'vote':
+      return `Tick the dates you can make for ${item.eventTitle}`;
+  }
+}
