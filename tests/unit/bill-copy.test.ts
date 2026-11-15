@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { actionErrorMessage, billLine, billStatusLine, totalsLine, closeHint, personStatusLabel, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
+import { actionErrorMessage, billLine, billStatusLine, totalsLine, yourStatusLine, closeHint, personStatusLabel, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
 import type { BillPosition } from '../../src/lib/bills/read';
 
 describe('positionLine', () => {
@@ -103,4 +103,17 @@ describe('totals', () => {
     expect(totalsLine(0, 1200)).toBe('Owed to you RM 12.00');
     expect(totalsLine(5989, 1200)).toBe('You owe RM 59.89 · Owed to you RM 12.00');
   });
+});
+
+describe('your own status on a bill', () => {
+  it.each([
+    [{ status: 'not_entered', note: null }, 'by_meal', 'Not entered'],
+    [{ status: 'waiting', note: null }, 'by_meal', 'Waiting for approval'],
+    [{ status: 'approved', note: null }, 'by_meal', 'Approved'],
+    [{ status: 'sent_back', note: 'the drink' }, 'by_meal', 'Sent back: the drink'],
+    [{ status: 'sent_back', note: null }, 'by_meal', 'Sent back'],
+    [{ status: 'not_on_bill', note: null }, 'by_meal', "You're not on this bill."],
+    [{ status: 'not_on_bill', note: null }, 'equal', "You're not on this bill."],
+    [{ status: 'not_entered', note: null }, 'equal', "You're on this bill"],
+  ])('%j on %s reads %s', (you, split, line) => expect(yourStatusLine(you as never, split as never)).toBe(line));
 });

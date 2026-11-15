@@ -278,7 +278,10 @@ export async function enterMealFor(db: Db, actor: SessionUser, billId: string, p
   });
 }
 
-/** The payer or the organiser adds someone who isn't on Kaboom, with their meal. It is approved at once. */
+/**
+ * The payer or the organiser adds someone who isn't on Kaboom, with their meal. It waits for approval like
+ * anyone else's, so the payer checks it before the bill closes (spec §6.1).
+ */
 export async function addGuest(db: Db, actor: SessionUser, billId: string, name: string, meal: string): Promise<void> {
   await withBillLock(db, actor, billId, async (tx, bill) => {
     mustManage(bill);
@@ -294,7 +297,7 @@ export async function addGuest(db: Db, actor: SessionUser, billId: string, name:
     if (n >= MAX_GUESTS) throw limitExceeded('A bill can have 10 people not on Kaboom at most.');
     const me = bill.actorParticipantId;
     await tx.insert(billPeople).values({
-      id: newId(), billId: bill.billId, guestName, mealSen, status: 'approved', enteredByParticipantId: me, decidedByParticipantId: me,
+      id: newId(), billId: bill.billId, guestName, mealSen, status: 'waiting', enteredByParticipantId: me, decidedByParticipantId: null,
     });
   });
 }
@@ -360,7 +363,7 @@ export async function markNotOnBill(db: Db, actor: SessionUser, billId: string, 
   });
 }
 
-/** Puts someone back on the bill: a member as "Not entered", a guest approved with the meal they had. */
+/** Puts someone back on the bill: a member as "Not entered", a guest waiting for approval with the meal they had. */
 export async function putBack(db: Db, actor: SessionUser, billId: string, personKey: string): Promise<void> {
   await withBillLock(db, actor, billId, async (tx, bill) => {
     mustManage(bill);
@@ -369,7 +372,7 @@ export async function putBack(db: Db, actor: SessionUser, billId: string, person
     if (person.row?.status !== 'not_on_bill') return;
     if (person.kind === 'guest') {
       await tx.update(billPeople)
-        .set({ status: 'approved', decidedByParticipantId: bill.actorParticipantId, updatedAt: new Date() })
+        .set({ status: 'waiting', decidedByParticipantId: null, updatedAt: new Date() })
         .where(eq(billPeople.id, person.row.id));
     } else {
       await tx.delete(billPeople).where(eq(billPeople.id, person.row.id));

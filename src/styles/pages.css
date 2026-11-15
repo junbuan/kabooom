@@ -338,3 +338,14 @@
 .link-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 /* Always rendered, even empty: a live region that only appears with its text is often not read out. */
 .link-status { flex-basis: 100%; min-height: 1.2em; font-size: 0.875rem; color: var(--body-text); }
+
+/* Your own entry on a bill: the meal box with your status beside it (spec §6.1). */
+.your-entry { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; }
+.your-entry .meal-form { flex: 1 1 260px; }
+.your-status { font-weight: 600; color: var(--ink); padding-bottom: 12px; }
+.your-entry form:not(.meal-form) { padding-bottom: 12px; }
+
+/* Payment details: closed until tapped. */
+.pay-details-box { border-radius: 18px; background: var(--tile); padding: 14px 18px; }
+.pay-details-box summary { cursor: pointer; font-weight: 600; color: var(--ink); }
+.pay-details-body { display: grid; gap: 10px; margin-top: 12px; }

@@ -1,7 +1,8 @@
 ---
 import { actions } from 'astro:actions';
 import AppLayout from '../../../../../layouts/AppLayout.astro';
-import { actionErrorMessage, closeHint, personStatusLabel, shareDetail, shareStatusLine } from '../../../../../lib/bills/copy';
+import PaymentDetails from '../../../../../components/PaymentDetails.astro';
+import { actionErrorMessage, closeHint, personStatusLabel, shareDetail, shareStatusLine, yourStatusLine } from '../../../../../lib/bills/copy';
 import { getBillForUser, type BillPersonView, type BillView } from '../../../../../lib/bills/read';
 import { getDb } from '../../../../../lib/db/client';
 import { RuleError } from '../../../../../lib/errors';
@@ -41,7 +42,10 @@ const participantOf = (person: BillPersonView) => person.key.replace(/^member:/,
 // Closed: what the viewer owes, if anything. The payer's own share was paid when they paid the bill.
 const myShare = !open && you?.share && !you.isPayer ? you.share : null;
 const myShareLine = myShare ? shareStatusLine(myShare, bill.payer.name) : null;
-const nameOf = (person: BillPersonView) => (person.isYou ? `You (${person.name})` : person.name);
+// You aren't a row in the list: your own entry and status sit at the top (spec §6.1).
+const others = bill.people.filter(person => !person.isYou);
+// Payment details start open where you still have something to pay.
+const payDetailsOpen = myShare !== null && myShare.paymentStatus !== 'paid';
 ---
 <AppLayout title={bill.description}>
   <div class="bill-page">
@@ -82,7 +86,9 @@ const nameOf = (person: BillPersonView) => (person.isYou ? `You (${person.name})
       </div>
     )}
 
-    {showMealForm && you && (
+    {open && you && (
+      <section class="your-entry" aria-label="You on this bill">
+    {showMealForm && (
       <form class="meal-form" method="POST" action={act}>
         <input type="hidden" name="billId" value={bill.id} />
         <div class="field">
@@ -95,9 +101,21 @@ const nameOf = (person: BillPersonView) => (person.isYou ? `You (${person.name})
         </div>
       </form>
     )}
+        <p class="your-status" data-status={you.status}>{yourStatusLine(you, bill.splitMode)}</p>
+        {manage && (
+          <form method="POST" action={act}>
+            <input type="hidden" name="op" value={you.status === 'not_on_bill' ? 'putBack' : 'notOnBill'} />
+            <input type="hidden" name="billId" value={bill.id} />
+            <input type="hidden" name="personKey" value={you.key} />
+            <button class="link-btn" type="submit">{you.status === 'not_on_bill' ? 'Put me back' : "I'm not on this bill"}</button>
+          </form>
+        )}
+      </section>
+    )}
 
     {open ? (
-      <table class="people">
+      <>
+      {others.length > 0 && <table class="people">
         <caption class="visually-hidden">Who's on this bill</caption>
         <thead>
           <tr>
@@ -107,9 +125,9 @@ const nameOf = (person: BillPersonView) => (person.isYou ? `You (${person.name})
           </tr>
         </thead>
         <tbody>
-          {bill.people.map(person => (
+          {others.map(person => (
             <tr data-status={person.status}>
-              <th scope="row">{nameOf(person)}</th>
+              <th scope="row">{person.name}</th>
               {byMeal && <td class="amount">{person.mealSen === null || person.status === 'not_on_bill' ? '—' : formatAmount(person.mealSen)}</td>}
               <td>
                 <span class="status">{personStatusLabel(person, bill.splitMode)}</span>
@@ -126,14 +144,15 @@ const nameOf = (person: BillPersonView) => (person.isYou ? `You (${person.name})
                         <input type="hidden" name="expected" value={person.mealSen} />
                         <button class="btn small" type="submit">Approve</button>
                       </form>
-                      <form class="send-back" method="POST" action={act}>
+                      {/* Someone not on Kaboom can't change their own meal, so there's nothing to send back to. */}
+                      {!person.isGuest && <form class="send-back" method="POST" action={act}>
                         <input type="hidden" name="op" value="sendBack" />
                         <input type="hidden" name="billId" value={bill.id} />
                         <input type="hidden" name="personKey" value={person.key} />
                         <input type="hidden" name="expected" value={person.mealSen} />
                         <input class="small-input" name="note" maxlength="120" autocomplete="off" placeholder="Note (optional)" aria-label={`Note for ${person.name}`} />
                         <button class="btn secondary small" type="submit">Send back</button>
-                      </form>
+                      </form>}
                     </>
                   )}
                   {byMeal && !person.isGuest && person.status === 'not_entered' && (
@@ -157,25 +176,15 @@ const nameOf = (person: BillPersonView) => (person.isYou ? `You (${person.name})
             </tr>
           ))}
         </tbody>
-      </table>
+      </table>}
+      <PaymentDetails payer={bill.payer} here={here} startOpen={false} />
+      </>
     ) : (
       <>
         {myShare && you && (
           <section class="your-share" aria-label="Your share">
             <p class="your-share-amount">{`Your share ${formatAmount(myShare.amountSen)}`}</p>
             {byMeal && you.mealSen !== null && <p class="share-detail">{shareDetail(you.mealSen, myShare.amountSen)}</p>}
-            {myShare.paymentStatus !== 'paid' && (bill.payer.payDetails || bill.payer.hasPayQr) && (
-              <p class="pay-details">
-                {bill.payer.payDetails ? `How to pay ${bill.payer.name}: ${bill.payer.payDetails}` : `How to pay ${bill.payer.name}: scan this QR code.`}
-              </p>
-            )}
-            {myShare.paymentStatus !== 'paid' && bill.payer.hasPayQr && (
-              <div class="pay-qr-box">
-                <img class="pay-qr" src={`${here}/pay-qr`} alt={`${bill.payer.name}'s payment QR code`} />
-                {/* Banking apps can scan a saved picture, for paying from the same phone. */}
-                <a class="btn secondary small" href={`${here}/pay-qr`} download={`${bill.payer.name} payment QR`} data-astro-reload>Save QR code</a>
-              </div>
-            )}
             {myShare.paymentStatus === 'owed' && (
               <form method="POST" action={act}>
                 <input type="hidden" name="op" value="iPaid" />
@@ -186,6 +195,8 @@ const nameOf = (person: BillPersonView) => (person.isYou ? `You (${person.name})
             {myShareLine && <p class="pay-status" data-paid={myShare.paymentStatus === 'paid' ? '' : undefined}>{myShareLine}</p>}
           </section>
         )}
+
+        <PaymentDetails payer={bill.payer} here={here} startOpen={payDetailsOpen} />
 
         <section class="bill-section" aria-labelledby="everyone-heading">
           <h2 id="everyone-heading">Everyone:</h2>

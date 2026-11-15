@@ -107,3 +107,15 @@ export function totalsLine(youOweSen: number, owedToYouSen: number): string | nu
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(' · ') : null;
 }
+
+/** Your own status, shown beside your meal box (or alone on an equal split) instead of a row in the list (spec §6.1). */
+export function yourStatusLine(you: { status: PersonStatus; note: string | null }, splitMode: BillView['splitMode']): string {
+  if (you.status === 'not_on_bill') return "You're not on this bill.";
+  if (splitMode === 'equal') return "You're on this bill";
+  switch (you.status) {
+    case 'not_entered': return 'Not entered';
+    case 'waiting': return 'Waiting for approval';
+    case 'approved': return 'Approved';
+    case 'sent_back': return you.note ? `Sent back: ${you.note}` : 'Sent back';
+  }
+}

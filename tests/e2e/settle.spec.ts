@@ -27,7 +27,7 @@ test('the design example, from receipt to paid', async ({ browser }) => {
   await fariq.goto(billUrl);
   await fariq.getByLabel('Your meal').fill('50.00');
   await fariq.getByRole('button', { name: 'Save' }).first().click();
-  await expect(fariq.getByRole('row', { name: /Fariq/ })).toContainText('Waiting');
+  await expect(fariq.locator('.your-status')).toHaveText('Waiting for approval');
   await aina.reload();
   await aina.getByRole('row', { name: /Fariq/ }).getByRole('button', { name: 'Approve' }).click();
   // Each button posts and the page is swapped in afresh; typing before it lands would be wiped.
@@ -41,6 +41,8 @@ test('the design example, from receipt to paid', async ({ browser }) => {
   await aina.getByLabel('Name').fill('Uncle Lim');
   await aina.getByLabel('Their meal').fill('30.00');
   await aina.getByRole('button', { name: 'Add', exact: true }).click();
+  await aina.getByRole('row', { name: /Uncle Lim/ }).getByRole('button', { name: 'Approve' }).click();
+  await expect(aina.getByRole('row', { name: /Uncle Lim/ })).toContainText('Approved');
   await expect(aina.getByText('Left in the pool RM 45.50')).toBeVisible();
   await aina.getByRole('button', { name: 'Close bill' }).click();
 
@@ -112,7 +114,6 @@ test('a payment QR code is shown to people who owe, and can be removed', async (
   const billUrl = aina.url();
 
   await fariq.goto(billUrl);
-  await expect(fariq.getByText('How to pay Aina: scan this QR code.')).toBeVisible();
   await expect(fariq.getByRole('img', { name: "Aina's payment QR code" })).toBeVisible();
   const qr = await fariq.request.get(billUrl + '/pay-qr');
   expect(qr.headers()['content-type']).toBe('image/jpeg');

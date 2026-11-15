@@ -1,0 +1,31 @@
+---
+import type { BillView } from '../lib/bills/read';
+
+// How to pay the person who paid this bill, from their profile (spec §6.1). Closed until tapped, except on a
+// closed bill you still owe on.
+interface Props {
+  payer: BillView['payer'];
+  /** The bill's own address; its QR picture is served from `${here}/pay-qr`. */
+  here: string;
+  startOpen: boolean;
+}
+
+const { payer, here, startOpen } = Astro.props;
+const hasDetails = payer.payDetails !== '' || payer.hasPayQr;
+---
+<details class="pay-details-box" open={startOpen ? true : undefined}>
+  <summary>Payment details</summary>
+  <div class="pay-details-body">
+    {payer.payDetails && <p class="pay-details">{`How to pay ${payer.name}: ${payer.payDetails}`}</p>}
+    {payer.hasPayQr && (
+      <div class="pay-qr-box">
+        <img class="pay-qr" src={`${here}/pay-qr`} alt={`${payer.name}'s payment QR code`} />
+        {/* Banking apps can scan a saved picture, for paying from the same phone. */}
+        <a class="btn secondary small" href={`${here}/pay-qr`} download={`${payer.name} payment QR`} data-astro-reload>Save QR code</a>
+      </div>
+    )}
+    {!hasDetails && (payer.isYou
+      ? <p><a href="/account">Add how people can pay you</a></p>
+      : <p class="event-note">{`${payer.name} hasn't added payment details yet.`}</p>)}
+  </div>
+</details>

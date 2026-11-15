@@ -69,7 +69,8 @@ test('meals wait for approval, and changes or a send-back are clear to both side
   await fariq.goto(billUrl);
   await fariq.getByLabel('Your meal').fill('50.00');
   await fariq.getByRole('button', { name: 'Save' }).first().click();
-  await expect(fariq.getByRole('row', { name: /Fariq/ })).toContainText('Waiting');
+  // You aren't a row in the list: your own status sits beside your meal box.
+  await expect(fariq.locator('.your-status')).toHaveText('Waiting for approval');
 
   await aina.reload();
   await aina.getByRole('row', { name: /Fariq/ }).getByRole('button', { name: 'Approve' }).click();
@@ -79,7 +80,8 @@ test('meals wait for approval, and changes or a send-back are clear to both side
   await fariq.reload();
   await fariq.getByLabel('Your meal').fill('55.00');
   await fariq.getByRole('button', { name: 'Save' }).first().click();
-  await expect(fariq.getByRole('row', { name: /Fariq/ })).toContainText('Waiting');
+  // You aren't a row in the list: your own status sits beside your meal box.
+  await expect(fariq.locator('.your-status')).toHaveText('Waiting for approval');
 
   await aina.reload();
   await expect(aina.getByText('Waiting for approval RM 55.00')).toBeVisible();
@@ -87,6 +89,10 @@ test('meals wait for approval, and changes or a send-back are clear to both side
   await row.getByLabel('Note').fill('you also had the drink');
   await row.getByRole('button', { name: 'Send back' }).click();
   await expect(aina.getByRole('row', { name: /Fariq/ })).toContainText('Sent back');
+  // A member sees how to pay the payer, or that there's nothing set yet.
+  await fariq.reload();
+  await fariq.getByText('Payment details', { exact: true }).click();
+  await expect(fariq.getByText("Aina hasn't added payment details yet.")).toBeVisible();
 
   await fariq.goto(eventUrl);
   await expect(fariq.getByText('Sent back: you also had the drink')).toBeVisible();
@@ -102,7 +108,12 @@ test('the payer adds someone not on Kaboom and marks a member off', async ({ bro
   await page.getByLabel('Name', { exact: true }).fill('Uncle Lim');
   await page.getByLabel('Their meal').fill('30.00');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
+  // Someone not on Kaboom waits for approval like everyone else.
+  await expect(page.getByRole('row', { name: /Uncle Lim/ })).toContainText('Waiting · not on Kaboom');
+  await expect(page.getByRole('row', { name: /Uncle Lim/ }).getByRole('button', { name: 'Send back' })).toHaveCount(0);
+  await page.getByRole('row', { name: /Uncle Lim/ }).getByRole('button', { name: 'Approve' }).click();
   await expect(page.getByRole('row', { name: /Uncle Lim/ })).toContainText('Approved · not on Kaboom');
+  await expect(page.getByRole('row', { name: /Aina/ })).toHaveCount(0);
   await page.getByRole('row', { name: /Mei/ }).getByRole('button', { name: 'Not on this bill' }).click();
   await expect(page.getByRole('row', { name: /Mei/ })).toContainText('Not on this bill');
   await expect(page.getByRole('row', { name: /Mei/ }).getByRole('button', { name: 'Put back' })).toBeVisible();
@@ -114,7 +125,7 @@ test("the payer edits a bill, and the total can't drop below a meal", async ({ b
   await addBill(page, eventUrl);
   await page.getByLabel('Your meal').fill('60.00');
   await page.getByRole('button', { name: 'Save' }).first().click();
-  await expect(page.getByRole('row', { name: /Aina/ })).toContainText('Approved');
+  await expect(page.locator('.your-status')).toHaveText('Approved');
   await page.getByRole('link', { name: 'Edit' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Edit bill' })).toBeVisible();
   await expect(page.getByLabel('Total')).toHaveValue('275.50');
@@ -137,7 +148,7 @@ test('close is held back until everyone is accounted for', async ({ browser }) =
   await addBill(page, eventUrl);
   await page.getByLabel('Your meal').fill('60.00');
   await page.getByRole('button', { name: 'Save' }).first().click();
-  await expect(page.getByRole('row', { name: /Aina/ })).toContainText('Approved');
+  await expect(page.locator('.your-status')).toHaveText('Approved');
   await expect(page.getByRole('button', { name: 'Close bill' })).toBeDisabled();
   await expect(page.getByText('1 person still needs approving or marking as not on this bill.')).toBeVisible();
 });

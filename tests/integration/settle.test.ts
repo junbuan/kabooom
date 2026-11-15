@@ -46,6 +46,9 @@ async function designExample(eventId: string, pid: (u: SessionUser) => string, p
   await enterMealFor(t.db, payer, billId, pid(junHao), '50');
   await enterMealFor(t.db, payer, billId, pid(mei), '40');
   await addGuest(t.db, payer, billId, 'Uncle Lim', '30');
+  // People not on Kaboom wait for approval like everyone else (spec §6.1).
+  const guest = (await getBillForUser(t.db, payer, billId)).people.find(p => p.name === 'Uncle Lim')!;
+  await approveMeal(t.db, payer, billId, guest.key, 3000);
   return billId;
 }
 
