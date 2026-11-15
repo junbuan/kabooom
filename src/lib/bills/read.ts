@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { billPeople, billPhotos, billShares, bills, events, participants } from '../db/schema';
 import { notFound } from '../errors';
@@ -111,13 +111,16 @@ const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 function assemblePeople(members: EventMember[], rows: BillPersonRow[], shares: ShareRow[] | null): BillPerson[] {
   const shareOf = new Map((shares ?? []).map(share => [share.billPersonId, share]));
   const byParticipant = new Map(rows.filter(row => row.participantId !== null).map(row => [row.participantId!, row]));
+  // `members` is everyone who answered, in bill order. An open bill lists the Going ones, and anyone who
+  // already has an entry whatever they answer now; a closed bill keeps exactly its shares (spec §6.2.4).
+  const listed = members.filter(member => member.answer === 'going' || byParticipant.has(member.participantId));
   const guests = rows.filter(row => row.guestName !== null);
   const toShare = (rowId: string | null): BillPerson['share'] => {
     const share = rowId ? shareOf.get(rowId) : undefined;
     return share ? { amountSen: share.amountSen, paymentStatus: share.paymentStatus as PaymentStatus } : null;
   };
   const people: BillPerson[] = [
-    ...members.map(m => {
+    ...listed.map(m => {
       const row = byParticipant.get(m.participantId);
       return {
         key: memberKey(m.participantId),
@@ -158,7 +161,7 @@ async function sharesOf(db: Db, billIds: string[]): Promise<ShareRow[]> {
 
 /** Everyone on an open bill, in bill order, as the closing rule sees them (settle.ts). */
 export async function loadOpenPeople(db: Db, eventId: string, billId: string): Promise<BillPerson[]> {
-  return assemblePeople(await listMembers(db, eventId), await rowsOf(db, [billId]), null);
+  return assemblePeople(await listMembers(db, eventId, 'answered'), await rowsOf(db, [billId]), null);
 }
 
 /** What stops a bill from closing (spec §6.6), and how many people are still left on a by-meal bill. */
@@ -201,7 +204,8 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
   const [event] = await db.select({ title: events.title }).from(events).where(eq(events.id, bill.eventId));
   const [photo] = await db.select({ billId: billPhotos.billId }).from(billPhotos).where(eq(billPhotos.billId, bill.id));
   const [payerRow] = await db.select({ userId: participants.userId }).from(participants).where(eq(participants.id, bill.payerParticipantId));
-  const members = await listMembers(db, bill.eventId);
+  // Everyone who answered, so a payer or a person with a share who can't go any more keeps their place and name.
+  const members = await listMembers(db, bill.eventId, 'answered');
   const status = bill.status as BillView['status'];
   const splitMode = bill.splitMode as BillView['splitMode'];
   const records = assemblePeople(members, await rowsOf(db, [bill.id]), status === 'closed' ? await sharesOf(db, [bill.id]) : null);
@@ -247,7 +251,8 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
     canReopen: status === 'closed' && canManage
       && !someonePaid(records.map(p => ({ participantId: p.participantId, paymentStatus: p.share?.paymentStatus ?? 'owed', amountSen: p.share?.amountSen ?? 0 })), bill.payerParticipantId),
     ...blocker,
-    members: members.map(m => ({ participantId: m.participantId, name: m.name })),
+    // Only someone Going can be chosen to pay (spec §6.2.4).
+    members: members.filter(m => m.answer === 'going').map(m => ({ participantId: m.participantId, name: m.name })),
   };
 }
 
@@ -288,11 +293,13 @@ function positionOn(bill: BillRow, people: BillPerson[], me: MemberContext, paye
     const waiting = people.filter(p => p.status === 'waiting').length;
     return { kind: 'payer_open', waiting, ready: closeBlockerOf(bill.splitMode as BillView['splitMode'], people).closeBlocker === null };
   }
-  const status = mine?.status ?? 'not_entered';
+  // A member who isn't Going and has no entry isn't on this open bill (spec §6.2.4).
+  if (!mine) return { kind: 'not_on_bill' };
+  const status = mine.status;
   if (status === 'not_on_bill') return { kind: 'not_on_bill' };
   if (bill.splitMode === 'equal' || status === 'approved') return { kind: 'waiting_for_close', payerName };
   if (status === 'waiting') return { kind: 'waiting' };
-  if (status === 'sent_back') return { kind: 'sent_back', note: mine?.note ?? null };
+  if (status === 'sent_back') return { kind: 'sent_back', note: mine.note };
   return { kind: 'enter_meal' };
 }
 
@@ -352,7 +359,7 @@ async function billSheet(db: Db, memberships: MemberContext[]): Promise<{ bills:
   const rows = await db.select().from(bills).where(inArray(bills.eventId, eventIds)).orderBy(desc(bills.createdAt), desc(bills.id));
   const ids = rows.map(bill => bill.id);
   const [membersByEvent, titles, people, shares] = await Promise.all([
-    listMembersByEvent(db, eventIds),
+    listMembersByEvent(db, eventIds, 'answered'),
     db.select({ id: events.id, title: events.title }).from(events).where(inArray(events.id, eventIds)),
     rowsOf(db, ids),
     sharesOf(db, ids),
@@ -412,7 +419,7 @@ export async function listPendingBills(db: Db, actor: SessionUser): Promise<{ bi
     .select({ eventId: participants.eventId, participantId: participants.id, role: participants.role })
     .from(participants)
     .innerJoin(events, eq(events.id, participants.eventId))
-    .where(and(eq(participants.userId, actor.id), eq(participants.answer, 'going'), isNull(events.cancelledAt)));
+    .where(and(eq(participants.userId, actor.id), ne(participants.answer, 'invited'), isNull(events.cancelledAt)));
   const sheet = await billSheet(db, memberships.map(m => ({ eventId: m.eventId, participantId: m.participantId, isOrganiser: m.role === 'host' })));
   const pending = sheet.bills.filter(bill => isPending(bill.position)).map(bill => ({ ...bill, needsYou: needsYou(bill.position) }));
   return {

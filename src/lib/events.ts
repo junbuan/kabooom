@@ -75,7 +75,11 @@ export interface EventInput {
 }
 export interface EventTile extends EventWhen { id: string; title: string; place: string; memberCount: number; isOrganiser: boolean }
 export interface EventLists { invitations: EventTile[]; upcoming: EventTile[]; past: EventTile[]; olderPastHidden: boolean }
-export interface EventMember { participantId: string; userId: string; name: string; isOrganiser: boolean }
+/** An answer someone gave (spec §6.2); `invited` means they haven't answered yet. */
+export type Answer = 'going' | 'maybe' | 'declined';
+export type AnswerState = Answer | 'invited';
+
+export interface EventMember { participantId: string; userId: string; name: string; isOrganiser: boolean; answer: Answer }
 export interface PendingInvite { participantId: string; email: string; sendStatus: 'pending' | 'sent' | 'failed'; canRetry: boolean }
 export interface EventView extends EventWhen {
   id: string;
@@ -141,23 +145,26 @@ export async function updateEvent(db: Db, actor: SessionUser, eventId: string, i
   if (changed.length === 0) throw notFound();
 }
 
-/** Members of an event (people who have joined), in bill order: the organiser, then by invitation time. */
-export async function listMembers(db: Db, eventId: string): Promise<EventMember[]> {
-  return (await listMembersByEvent(db, [eventId])).get(eventId) ?? [];
+/**
+ * Members of an event in bill order: the organiser, then by invitation time. `going` (the default) is who
+ * new bills list; `answered` is everyone who answered, which bills use to keep people who changed their mind.
+ */
+export async function listMembers(db: Db, eventId: string, include: 'going' | 'answered' = 'going'): Promise<EventMember[]> {
+  return (await listMembersByEvent(db, [eventId], include)).get(eventId) ?? [];
 }
 
 /** Members of several events in one query, each list in bill order (see listMembers). */
-export async function listMembersByEvent(db: Db, eventIds: string[]): Promise<Map<string, EventMember[]>> {
+export async function listMembersByEvent(db: Db, eventIds: string[], include: 'going' | 'answered' = 'going'): Promise<Map<string, EventMember[]>> {
   const byEvent = new Map<string, EventMember[]>(eventIds.map(id => [id, []]));
   if (eventIds.length === 0) return byEvent;
   const rows = await db
-    .select({ eventId: participants.eventId, participantId: participants.id, userId: participants.userId, name: user.name, role: participants.role })
+    .select({ eventId: participants.eventId, participantId: participants.id, userId: participants.userId, name: user.name, role: participants.role, answer: participants.answer })
     .from(participants)
     .innerJoin(user, eq(user.id, participants.userId))
-    .where(and(inArray(participants.eventId, eventIds), eq(participants.answer, 'going')))
+    .where(and(inArray(participants.eventId, eventIds), include === 'going' ? eq(participants.answer, 'going') : ne(participants.answer, 'invited')))
     .orderBy(sql`${participants.role} = 'host' desc`, asc(participants.invitedAt), asc(participants.id));
   for (const r of rows) {
-    byEvent.get(r.eventId)?.push({ participantId: r.participantId, userId: r.userId!, name: r.name, isOrganiser: r.role === 'host' });
+    byEvent.get(r.eventId)?.push({ participantId: r.participantId, userId: r.userId!, name: r.name, isOrganiser: r.role === 'host', answer: r.answer as Answer });
   }
   return byEvent;
 }
@@ -167,10 +174,13 @@ async function myRow(db: Db, actor: SessionUser, eventId: string) {
   return row;
 }
 
-/** Lets in only people who have joined the event; everyone else gets not_found. */
+/**
+ * Lets in members: people who have answered the event, whatever they answered (spec §6.2.1). Everyone else
+ * gets not_found. Someone who can't go still sees the event and settles what they owe.
+ */
 export async function requireMember(db: Db, actor: SessionUser, eventId: string): Promise<MemberContext> {
   const row = await myRow(db, actor, eventId);
-  if (!row || row.answer !== 'going') throw notFound();
+  if (!row || row.answer === 'invited') throw notFound();
   return { eventId, participantId: row.id, isOrganiser: row.role === 'host' };
 }
 

@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { bills, participants, user } from '../db/schema';
 import { notFound } from '../errors';
@@ -58,8 +58,17 @@ export function parsePersonKey(key: string): { kind: 'member' | 'guest'; id: str
   return { kind, id };
 }
 
-/** The name of someone who has joined `eventId`. Anyone else (not invited, invited only, another event) is not_found. */
-export async function joinedMemberName(db: Db, eventId: string, participantId: string): Promise<string> {
+/** The name of a member of `eventId`, whatever they answered. Anyone else (not invited, not answered, another event) is not_found. */
+export async function memberName(db: Db, eventId: string, participantId: string): Promise<string> {
+  const [row] = await db.select({ name: user.name }).from(participants)
+    .innerJoin(user, eq(user.id, participants.userId))
+    .where(and(eq(participants.id, participantId), eq(participants.eventId, eventId), ne(participants.answer, 'invited')));
+  if (!row) throw notFound();
+  return row.name;
+}
+
+/** The name of someone Going to `eventId`: only they can be chosen as a bill's payer (spec §6.2.4). */
+export async function goingMemberName(db: Db, eventId: string, participantId: string): Promise<string> {
   const [row] = await db.select({ name: user.name }).from(participants)
     .innerJoin(user, eq(user.id, participants.userId))
     .where(and(eq(participants.id, participantId), eq(participants.eventId, eventId), eq(participants.answer, 'going')));

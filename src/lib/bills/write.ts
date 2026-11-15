@@ -7,7 +7,7 @@ import { newId } from '../ids';
 import { formatAmount, MAX_TOTAL_SEN, parseAmount } from '../money';
 import { MAX_PHOTO_BYTES, sniffImageType, type PhotoType } from '../receipts/photo';
 import type { SessionUser } from '../session';
-import { joinedMemberName, parsePersonKey, withBillLock, type BillContext } from './access';
+import { goingMemberName, memberName, parsePersonKey, withBillLock, type BillContext } from './access';
 
 /**
  * Bills while they're open: adding and editing them, entering meals, approving, sending back, and who is
@@ -120,7 +120,7 @@ export async function addBill(db: Db, actor: SessionUser, eventId: string, input
     let payer = me.participantId;
     if (input.payerParticipantId && input.payerParticipantId !== me.participantId) {
       if (!me.isOrganiser) throw forbidden();
-      await joinedMemberName(tx, eventId, input.payerParticipantId);
+      await goingMemberName(tx, eventId, input.payerParticipantId);
       payer = input.payerParticipantId;
     }
 
@@ -152,7 +152,7 @@ type Person =
 async function personOf(tx: Db, bill: BillContext, key: string): Promise<Person> {
   const { kind, id } = parsePersonKey(key);
   if (kind === 'member') {
-    const name = await joinedMemberName(tx, bill.eventId, id);
+    const name = await memberName(tx, bill.eventId, id);
     return { kind, participantId: id, name, row: await memberRow(tx, bill, id) };
   }
   const [row] = await tx.select().from(billPeople)
@@ -187,7 +187,7 @@ export async function updateBill(
     settled(fields);
 
     if (changes.payerParticipantId !== undefined && changes.payerParticipantId !== bill.payerParticipantId) {
-      await joinedMemberName(tx, bill.eventId, changes.payerParticipantId);
+      await goingMemberName(tx, bill.eventId, changes.payerParticipantId);
     }
     if (totalSen !== undefined && totalSen !== bill.totalSen) {
       // Waiting and approved meals count; a sent-back one doesn't, which is why sending it back is the way out.
@@ -196,7 +196,7 @@ export async function updateBill(
         .orderBy(desc(billPeople.mealSen), asc(billPeople.createdAt), asc(billPeople.id))
         .limit(1);
       if (largest) {
-        const name = largest.guestName ?? await joinedMemberName(tx, bill.eventId, largest.participantId!);
+        const name = largest.guestName ?? await memberName(tx, bill.eventId, largest.participantId!);
         throw validation({ total: `${name}'s meal (${formatAmount(largest.mealSen!)}) is more than that. Send it back first.` });
       }
     }
@@ -265,7 +265,7 @@ export async function enterMealFor(db: Db, actor: SessionUser, billId: string, p
   await withBillLock(db, actor, billId, async (tx, bill) => {
     mustManage(bill);
     mustBeOpen(bill);
-    const name = await joinedMemberName(tx, bill.eventId, participantId);
+    const name = await memberName(tx, bill.eventId, participantId);
     const fields: Fields = {};
     const mealSen = checkMeal(meal, bill.totalSen, fields);
     settled(fields);
