@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { namesLine, planExcerpt, spentLine, standingLine, type EventRecap } from '../../src/lib/recap';
 
 const recap = (over: Partial<EventRecap> = {}): EventRecap =>
-  ({ names: [], planExcerpt: '', billCount: 2, spentSen: 31240, openCount: 0, youOweSen: 0, owedToYouSen: 0, ...over });
+  ({ names: [], planExcerpt: '', billCount: 2, spentSen: 31240, openCount: 0, confirmingCount: 0, youOweSen: 0, owedToYouSen: 0, ...over });
 
 describe('the History card', () => {
   it('names up to eight people', () => {
@@ -20,11 +20,16 @@ describe('the History card', () => {
     [{ youOweSen: 1200 }, 'You owe RM 12.00'],
     [{ owedToYouSen: 500, openCount: 1 }, "You're owed RM 5.00 · 1 bill still open"],
     [{ youOweSen: 100, owedToYouSen: 200, openCount: 2 }, "You owe RM 1.00 · You're owed RM 2.00 · 2 bills still open"],
+    // Paid, but the payer hasn't confirmed it yet: not settled.
+    [{ confirmingCount: 1 }, '1 payment waiting to be confirmed'],
+    [{ confirmingCount: 2, openCount: 1 }, '2 payments waiting to be confirmed · 1 bill still open'],
   ])('says where you stand: %j', (over, line) => expect(standingLine(recap(over))).toBe(line));
   it('keeps the start of a plan', () => {
     expect(planExcerpt('')).toBe('');
     expect(planExcerpt('One\nTwo')).toBe('One\nTwo');
     expect(planExcerpt('One\nTwo\nThree\nFour')).toBe('One\nTwo\nThree…');
     expect(planExcerpt('x'.repeat(300))).toBe(`${'x'.repeat(240)}…`);
+    // An emoji that crosses the cut is kept whole, never split into a broken character.
+    expect(planExcerpt(`${'x'.repeat(239)}😀${'y'.repeat(10)}`)).toBe(`${'x'.repeat(239)}😀…`);
   });
 });

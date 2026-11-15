@@ -60,8 +60,10 @@ describe('bills to sort out', () => {
   it('sums up one event for its History card', async () => {
     expect(await getEventRecap(t.db, aina, eventA)).toEqual({
       names: ['Aina', 'Fariq', 'Mei'], planExcerpt: '', billCount: 2, spentSen: 27550 + 9000,
-      openCount: 1, youOweSen: 0, owedToYouSen: 6000,
+      openCount: 1, confirmingCount: 0, youOweSen: 0, owedToYouSen: 6000,
     });
+    // Mei said she paid Aina, who hasn't confirmed it yet.
+    expect(await getEventRecap(t.db, mei, eventA)).toMatchObject({ confirmingCount: 1, youOweSen: 0, openCount: 1 });
     expect((await refusal(getEventRecap(t.db, sam, eventA))).kind).toBe('not_found');
   });
 });
