@@ -3,6 +3,7 @@ import { actions, isInputError } from 'astro:actions';
 import AppLayout from '../../../layouts/AppLayout.astro';
 import Icon from '../../../components/Icon.astro';
 import PlanText from '../../../components/PlanText.astro';
+import AnswerButtons from '../../../components/AnswerButtons.astro';
 import BillRow from '../../../components/BillRow.astro';
 import { billLine, billStatusLine, totalsLine } from '../../../lib/bills/copy';
 import { listBillsForEvent } from '../../../lib/bills/read';
@@ -53,7 +54,11 @@ const when = `${formatEventWhen(event)} · ${event.place}`;
 const inviteLink = event.joinToken ? `${requireEnv('BETTER_AUTH_URL').replace(/\/+$/, '')}/join/${event.joinToken}` : null;
 // Bills are for people who have joined (spec §6).
 const billList = event.you.joined ? await listBillsForEvent(getDb(), user, event.id) : null;
-const waiting = event.waitingCount > 0 ? `and ${event.waitingCount} more invited` : '';
+const waiting = event.waitingCount > 0 ? `${event.waitingCount} more invited` : '';
+// Members grouped by answer (spec §6.2.3), showing only groups with people in them.
+const GROUPS = [['going', 'Going'], ['maybe', 'Maybe'], ['declined', "Can't go"]] as const;
+const groups = GROUPS.map(([answer, label]) => ({ label, people: event.members.filter(member => member.answer === answer) }))
+  .filter(group => group.people.length > 0);
 const STATUS = { sent: 'Sent', pending: 'Sending', failed: 'Not sent' } as const;
 const SAY_MESSAGE = new Set(['BAD_REQUEST', 'TOO_MANY_REQUESTS', 'CONFLICT']);
 
@@ -84,13 +89,14 @@ const retryError = retryResult?.error
     </header>
     {event.you.isOrganiser && <div><a class="btn secondary small" href={`/events/${event.id}/edit`} data-lift>Edit event</a></div>}
 
-    {!event.you.joined ? (
-      <form method="POST" action={actions.events.answer}>
-        <input type="hidden" name="eventId" value={event.id} />
-        <input type="hidden" name="answer" value="going" />
-        <button class="btn" type="submit" data-lift>Join</button>
-      </form>
-    ) : (
+    <section class="event-section" aria-labelledby="answer-heading">
+      <h2 id="answer-heading">Your answer</h2>
+      {event.you.isOrganiser
+        ? <p class="event-note">You're organising</p>
+        : <AnswerButtons action={actions.events.answer.queryString} current={event.you.answer} hidden={{ eventId: event.id }} />}
+    </section>
+
+    {event.you.joined && (
       <>
         {event.plan && (
           <section class="event-section" aria-labelledby="plan-heading">
@@ -123,15 +129,20 @@ const retryError = retryResult?.error
         )}
 
         <section class="event-section" aria-labelledby="members-heading">
-          <h2 id="members-heading">Members ({event.members.length})</h2>
-          <ul class="member-list">
-            {event.members.map(member => (
-              <li>
-                <span>{member.name}</span>
-                {member.isOrganiser && <span class="tag">Organiser</span>}
-              </li>
-            ))}
-          </ul>
+          <h2 id="members-heading">Members</h2>
+          {groups.map(group => (
+            <div class="member-group">
+              <h3 class="sub-heading">{`${group.label} (${group.people.length})`}</h3>
+              <ul class="member-list">
+                {group.people.map(member => (
+                  <li>
+                    <span>{member.name}</span>
+                    {member.isOrganiser && <span class="tag">Organiser</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
           {waiting && <p class="event-note">{waiting}</p>}
         </section>
 
@@ -186,7 +197,7 @@ const retryError = retryResult?.error
               <div><button class="btn" type="submit">Send invitations</button></div>
             </form>
             {retryError && <p class="auth-error" role="alert">{retryError}</p>}
-            {event.invites.length > 0 && <h3 class="sub-heading">Waiting to join</h3>}
+            {event.invites.length > 0 && <h3 class="sub-heading">Not answered yet</h3>}
             {event.invites.length > 0 && (
               <ul class="invite-list">
                 {event.invites.map(invite => (

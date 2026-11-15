@@ -3,6 +3,7 @@ import { actions } from 'astro:actions';
 import PlainLayout from '../../layouts/PlainLayout.astro';
 import ErrorPanel from '../../components/ErrorPanel.astro';
 import Logo from '../../components/Logo.astro';
+import AnswerButtons from '../../components/AnswerButtons.astro';
 import { getDb } from '../../lib/db/client';
 import { formatEventWhen } from '../../lib/datetime';
 import { openJoinLink } from '../../lib/join-links';
@@ -35,14 +36,12 @@ const signInHref = `/signin?next=${encodeURIComponent(`/join/${token}`)}`;
       <h1>{`${view.hostName} invited you to ${view.title}`}</h1>
       <p class="auth-lead">{`${formatEventWhen(view.when)} · ${view.place}`}</p>
       {user ? (
-        <form method="POST" action={actions.events.joinByLink}>
-          <input type="hidden" name="token" value={token} />
-          <input type="hidden" name="answer" value="going" />
-          <button class="btn" type="submit" data-lift>Join</button>
+        <>
+          <AnswerButtons action={actions.events.joinByLink.queryString} hidden={{ token }} />
           {joinError && <p class="auth-error" role="alert">{joinError}</p>}
-        </form>
+        </>
       ) : (
-        <div><a class="btn" href={signInHref} data-lift>Sign in to join</a></div>
+        <div><a class="btn" href={signInHref} data-lift>Sign in to answer</a></div>
       )}
     </div>
   </PlainLayout>

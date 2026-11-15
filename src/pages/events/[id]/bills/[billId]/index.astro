@@ -86,6 +86,7 @@ const payDetailsOpen = myShare !== null && myShare.paymentStatus !== 'paid';
       </div>
     )}
 
+    {open && !you && <p class="event-note">You're not on this bill. If you were there, change your answer to Going.</p>}
     {open && you && (
       <section class="your-entry" aria-label="You on this bill">
     {showMealForm && (

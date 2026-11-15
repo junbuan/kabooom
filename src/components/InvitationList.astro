@@ -1,9 +1,10 @@
 ---
 import { actions } from 'astro:actions';
+import AnswerButtons from './AnswerButtons.astro';
 import EventTile from './EventTile.astro';
 import type { EventTile as Tile } from '../lib/events';
 
-// Events you were invited to and haven't joined yet, each with Join (spec §6.2, §6.3).
+// Events you were invited to and haven't answered yet, each with Going, Maybe and Can't go (spec §6.2.2).
 interface Props {
   invitations: Tile[];
 }
@@ -14,12 +15,12 @@ const { invitations } = Astro.props;
   {invitations.map(event => (
     <li class="event-item">
       <EventTile event={event} />
-      {/* Joining lands on the event page, so the form posts there. */}
-      <form method="POST" action={`/events/${event.id}${actions.events.answer.queryString}`}>
-        <input type="hidden" name="eventId" value={event.id} />
-        <input type="hidden" name="answer" value="going" />
-        <button class="btn" type="submit" aria-label={`Join ${event.title}`}>Join</button>
-      </form>
+      {/* Answering lands on the event page, so the form posts there. */}
+      <AnswerButtons
+        action={`/events/${event.id}${actions.events.answer.queryString}`}
+        hidden={{ eventId: event.id }}
+        label={`Your answer to ${event.title}`}
+      />
     </li>
   ))}
 </ul>

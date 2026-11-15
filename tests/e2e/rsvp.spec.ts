@@ -1,0 +1,40 @@
+import { test, expect } from '@playwright/test';
+import { expectAccessible, invitedFriend, newEventAsOrganiser } from './helpers';
+
+test('a friend answers Maybe, then Going, and the organiser sees the groups', async ({ browser }) => {
+  const host = await (await browser.newContext()).newPage();
+  const eventUrl = await newEventAsOrganiser(host);
+  const friend = await invitedFriend(browser, host, eventUrl, 'Fariq');
+  // Before answering, only the basics and the answer buttons show.
+  await expect(friend.getByRole('heading', { level: 2, name: 'Members' })).toHaveCount(0);
+  await expectAccessible(friend);
+  await friend.getByRole('button', { name: 'Maybe' }).click();
+  await expect(friend.getByRole('button', { name: 'Maybe' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(friend.getByRole('heading', { level: 3, name: 'Maybe (1)' })).toBeVisible();
+  await expectAccessible(friend);
+  await friend.getByRole('button', { name: 'Going' }).click();
+  await expect(friend.getByRole('button', { name: 'Going' })).toHaveAttribute('aria-pressed', 'true');
+  await host.goto(eventUrl);
+  await expect(host.getByRole('heading', { level: 3, name: 'Going (2)' })).toBeVisible();
+  await expect(host.getByText("You're organising")).toBeVisible();
+  await host.goto('/');
+  await expect(host.getByRole('region', { name: 'Coming up' })).toContainText('2 going');
+  await expect(host.getByRole('region', { name: 'Coming up' })).toContainText('Organiser');
+});
+
+test("a Maybe member who isn't on a bill is told how to get on it", async ({ browser }) => {
+  const host = await (await browser.newContext()).newPage();
+  const eventUrl = await newEventAsOrganiser(host);
+  const friend = await invitedFriend(browser, host, eventUrl, 'Mei');
+  await friend.getByRole('button', { name: 'Maybe' }).click();
+  await expect(friend.getByRole('button', { name: 'Maybe' })).toHaveAttribute('aria-pressed', 'true');
+  await host.goto(eventUrl);
+  await host.getByRole('link', { name: 'Add a bill' }).click();
+  await host.getByLabel('What it was').fill('Haidilao SS15');
+  await host.getByLabel('Total').fill('275.50');
+  await host.getByRole('button', { name: 'Save bill' }).click();
+  await expect(host.getByRole('heading', { level: 1, name: 'Haidilao SS15' })).toBeVisible();
+  await friend.goto(host.url());
+  await expect(friend.getByText("You're not on this bill. If you were there, change your answer to Going.")).toBeVisible();
+  await expect(friend.getByLabel('Your meal')).toHaveCount(0);
+});

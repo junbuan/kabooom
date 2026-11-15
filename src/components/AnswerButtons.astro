@@ -1,0 +1,24 @@
+---
+import type { AnswerState } from '../lib/events';
+
+// Going, Maybe or Can't go (spec §6.2.2): one form with three buttons, the current answer pressed.
+interface Props {
+  action: string;
+  current?: AnswerState;
+  /** Hidden fields the action needs, such as the event or the invite link. */
+  hidden: Record<string, string>;
+  /** Names the group for screen readers; on Home it says which event. */
+  label?: string;
+}
+
+const { action, current, hidden, label = 'Your answer' } = Astro.props;
+const ANSWERS = [['going', 'Going'], ['maybe', 'Maybe'], ['declined', "Can't go"]] as const;
+---
+<form class="answer-form" method="POST" action={action}>
+  {Object.entries(hidden).map(([name, value]) => <input type="hidden" name={name} value={value} />)}
+  <div class="answer-buttons" role="group" aria-label={label}>
+    {ANSWERS.map(([value, text]) => (
+      <button class="btn secondary small" type="submit" name="answer" value={value} aria-pressed={current === value ? 'true' : 'false'}>{text}</button>
+    ))}
+  </div>
+</form>

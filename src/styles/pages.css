@@ -349,3 +349,13 @@
 .pay-details-box { border-radius: 18px; background: var(--tile); padding: 14px 18px; }
 .pay-details-box summary { cursor: pointer; font-weight: 600; color: var(--ink); }
 .pay-details-body { display: grid; gap: 10px; margin-top: 12px; }
+
+/* Going, Maybe, Can't go: the pressed one is filled (spec §6.2.2). */
+.answer-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.answer-buttons .btn.secondary[aria-pressed='true'] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+/* Stays filled under a hovering pointer, so the light text keeps its contrast. */
+@media (hover: hover) { .answer-buttons .btn.secondary[aria-pressed='true']:not([disabled]):hover { background: var(--ink); } }
+/* On Home, each invitation's three answers sit in one row under its box. */
+.event-item .answer-form .btn { width: auto; }
+.member-group { display: grid; gap: 8px; }
+.tile-tags { display: flex; flex-wrap: wrap; gap: 6px; }

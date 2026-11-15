@@ -15,13 +15,13 @@ test('a friend joins through the shared link after signing in', async ({ browser
   await friend.goto(link);
   await expect(friend.getByRole('heading', { level: 1, name: 'Aina invited you to Steamboat Night' })).toBeVisible();
   await expectAccessible(friend);
-  await friend.getByRole('link', { name: 'Sign in to join' }).click();
+  await friend.getByRole('link', { name: 'Sign in to answer' }).click();
   await friend.waitForURL(/\/signin\?next=%2Fjoin%2F/);
   await signIn(friend, uniqueEmail('friend'), 'Fariq');
   await expect(friend).toHaveURL(new URL(link).pathname);
-  await friend.getByRole('button', { name: 'Join' }).click();
+  await friend.getByRole('button', { name: 'Going' }).click();
   await expect(friend).toHaveURL(eventUrl);
-  await expect(friend.getByRole('heading', { level: 2, name: 'Members (2)' })).toBeVisible();
+  await expect(friend.getByRole('heading', { level: 3, name: 'Going (2)' })).toBeVisible();
 });
 
 test('resetting the link turns the old one off', async ({ browser, page }) => {

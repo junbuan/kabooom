@@ -109,11 +109,14 @@ test('a friend joins through the emailed link', async ({ browser }) => {
   await expect(guest).toHaveURL(/\/signin\?next=%2Finvite%2F/);
   await signIn(guest, friend, 'Fariq');
   await expect(guest).toHaveURL(url);
+  // Opening the invitation doesn't answer it: the friend picks Going, Maybe or Can't go (spec §6.2.2).
+  await guest.getByRole('button', { name: 'Going' }).click();
+  await expect(guest.getByRole('heading', { level: 3, name: 'Going (2)' })).toBeVisible();
   await expect(guest.getByText('Fariq')).toBeVisible();
   await expect(guest.getByLabel('Email addresses')).toHaveCount(0);
 });
 
-test('someone with an account sees the invitation at home and joins with Join', async ({ browser }) => {
+test('someone with an account sees the invitation at home and answers Going there', async ({ browser }) => {
   const friend = uniqueEmail('member');
   const other = await (await browser.newContext()).newPage();
   await signIn(other, friend, 'Mei');
@@ -121,16 +124,17 @@ test('someone with an account sees the invitation at home and joins with Join', 
   await host.getByLabel('Email addresses').fill(friend);
   await host.getByRole('button', { name: 'Send invitations' }).click();
   await expect(host.getByRole('status')).toHaveText('1 invited');
-  // Before joining, the event page shows only the basics and Join.
+  // Before answering, the event page shows only the basics and the three answers.
   await other.goto(url);
-  await expect(other.getByRole('button', { name: 'Join' })).toBeVisible();
+  await expect(other.getByRole('button', { name: 'Going' })).toBeVisible();
   await expect(other.getByRole('heading', { level: 2, name: /Members/ })).toHaveCount(0);
   await expectAccessible(other);
   await other.goto('/');
   await expect(other.getByRole('heading', { level: 2, name: 'Invitations' })).toBeVisible();
   await expectAccessible(other);
-  await other.getByRole('button', { name: 'Join' }).click();
+  await other.getByRole('button', { name: 'Going' }).click();
   await expect(other.getByRole('heading', { level: 2, name: /Members/ })).toBeVisible();
+  await expect(other.getByRole('heading', { level: 3, name: 'Going (2)' })).toBeVisible();
 });
 
 test('a broken link and an outsider both get a clear page', async ({ browser, page }) => {

@@ -149,9 +149,9 @@ export async function newEventAsOrganiser(page: Page, organiserName = 'Aina'): P
 
 /**
  * Invites a new address from the organiser's event page, then opens that invitation in a fresh browser and
- * signs in there as `name`. Returns the friend's page, on the event.
+ * signs in there as `name`. Returns the friend's page, on the event, not yet answered.
  */
-export async function joinedFriend(browser: Browser, organiser: Page, eventUrl: string, name: string): Promise<Page> {
+export async function invitedFriend(browser: Browser, organiser: Page, eventUrl: string, name: string): Promise<Page> {
   const email = uniqueEmail(name.toLowerCase().replace(/[^a-z0-9]+/g, '.'));
   await organiser.goto(eventUrl);
   await organiser.getByLabel('Email addresses').fill(email);
@@ -163,5 +163,13 @@ export async function joinedFriend(browser: Browser, organiser: Page, eventUrl: 
   await page.waitForURL(/\/signin\?next=/);
   await signIn(page, email, name);
   await expect(page).toHaveURL(eventUrl);
+  return page;
+}
+
+/** As invitedFriend, then answers Going. Returns the friend's page, on the event. */
+export async function joinedFriend(browser: Browser, organiser: Page, eventUrl: string, name: string): Promise<Page> {
+  const page = await invitedFriend(browser, organiser, eventUrl, name);
+  await page.getByRole('button', { name: 'Going' }).click();
+  await expect(page.getByRole('heading', { level: 3, name: /^Going \(/ })).toBeVisible();
   return page;
 }

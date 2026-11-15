@@ -11,11 +11,19 @@ interface Props {
 
 const { event, compact = false } = Astro.props;
 const when = `${formatEventWhen(event)} · ${event.place}`;
-const people = event.memberCount === 1 ? '1 person' : `${event.memberCount} people`;
+const people = `${event.memberCount} going`;
+// Your answer on the box (spec §6.1); an invitation not yet answered has none.
+const ANSWER_TAG = { going: 'Going', maybe: 'Maybe', declined: "Can't go" } as const;
+const answerTag = event.isOrganiser ? 'Organiser' : event.answer === 'invited' ? null : ANSWER_TAG[event.answer];
 ---
 <a class:list={['tile', 'event-tile', { compact }]} href={`/events/${event.id}`} data-lift data-morph-key={`event-${event.id}`}>
   <h3 data-morph-title>{event.title}</h3>
   <p class="event-when">{when}</p>
   <p class="event-people">{people}</p>
-  {!compact && isHappeningNow(event, new Date()) && <span class="tag tag-now">Happening now</span>}
+  {!compact && (answerTag || isHappeningNow(event, new Date())) && (
+    <p class="tile-tags">
+      {answerTag && <span class="tag">{answerTag}</span>}
+      {isHappeningNow(event, new Date()) && <span class="tag tag-now">Happening now</span>}
+    </p>
+  )}
 </a>
