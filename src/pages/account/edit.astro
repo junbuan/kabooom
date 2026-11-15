@@ -1,0 +1,86 @@
+---
+import { actions, isInputError } from 'astro:actions';
+import AppLayout from '../../layouts/AppLayout.astro';
+import Field from '../../components/Field.astro';
+import { PHOTO_REFUSED } from '../../lib/bills/copy';
+import { getDb } from '../../lib/db/client';
+import { getProfile } from '../../lib/profiles';
+
+// Edit profile (spec §6.3): every field in one form with one Save. Cancel goes back and changes nothing.
+// The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
+const user = Astro.locals.user;
+if (!user) return Astro.redirect('/signin?next=%2Faccount%2Fedit');
+const result = Astro.getActionResult(actions.account.saveProfile);
+if (result && !result.error) return Astro.redirect('/account?saved=1');
+
+const profile = await getProfile(getDb(), user.id);
+let values = { name: user.name, payDetails: profile.payDetails, autoReminders: profile.autoReminders };
+const errors: { name?: string; payDetails?: string; payQr?: string } = {};
+let formError: string | undefined;
+if (result?.error) {
+  const error = result.error;
+  if (error.code === 'CONTENT_TOO_LARGE') {
+    // The body was too big to read back; only the picture can have made it so.
+    errors.payQr = PHOTO_REFUSED;
+  } else {
+    // Nothing typed is lost: the form comes back holding what was sent (browsers can't refill a chosen file).
+    const sent = await Astro.request.clone().formData();
+    values = { name: String(sent.get('name') ?? ''), payDetails: String(sent.get('payDetails') ?? ''), autoReminders: sent.get('autoReminders') !== null };
+    if (isInputError(error)) {
+      errors.name = error.fields.name?.[0];
+      errors.payDetails = error.fields.payDetails?.[0];
+      errors.payQr = error.fields.payQr?.[0];
+      if (!errors.name && !errors.payDetails && !errors.payQr) formError = 'Something went wrong. Try again.';
+    } else {
+      formError = error.code === 'BAD_REQUEST' ? error.message : 'Something went wrong. Try again.';
+    }
+  }
+}
+---
+<AppLayout title="Edit profile">
+  <div class="narrow account">
+    <a class="back-link" href="/account">‹ Account</a>
+    <h1 class="page-title">Edit profile</h1>
+    <form class="auth-form" method="POST" action={actions.account.saveProfile} enctype="multipart/form-data">
+      <Field label="Display name" name="name" value={values.name} maxlength="50" autocomplete="name" required error={errors.name} />
+      <Field
+        label="How to pay me"
+        name="payDetails"
+        value={values.payDetails}
+        maxlength="200"
+        autocomplete="off"
+        hint="Shown to people who owe you, for example a DuitNow number."
+        error={errors.payDetails}
+      />
+      <div class="field">
+        <label for="field-payQr">Payment QR code (optional)</label>
+        {profile.qrVersion !== null && <img class="pay-qr" src={`/account/pay-qr?v=${profile.qrVersion}`} alt="Your payment QR code" />}
+        <input
+          id="field-payQr"
+          class="file-input"
+          name="payQr"
+          type="file"
+          accept="image/*"
+          data-shrink-photo
+          aria-invalid={errors.payQr ? 'true' : undefined}
+          aria-describedby={errors.payQr ? 'payQr-hint field-payQr-error' : 'payQr-hint'}
+        />
+        <p class="field-hint" id="payQr-hint">A DuitNow or bank QR that people who owe you can scan.</p>
+        <p class="field-error" id="field-payQr-error">{errors.payQr}</p>
+        {profile.qrVersion !== null && <label class="check"><input type="checkbox" name="removePayQr" /> Remove QR code</label>}
+      </div>
+      <div class="field">
+        <label class="check">
+          <input type="checkbox" name="autoReminders" checked={values.autoReminders} aria-describedby="reminders-hint" />
+          Email me automatic reminders about money I owe
+        </label>
+        <p class="field-hint" id="reminders-hint">Every 3 days while you still owe on a closed bill, 5 times at most. The person you owe can still send you one.</p>
+      </div>
+      {formError && <p class="auth-error" role="alert">{formError}</p>}
+      <div class="form-actions">
+        <button class="btn" type="submit">Save</button>
+        <a class="btn secondary" href="/account">Cancel</a>
+      </div>
+    </form>
+  </div>
+</AppLayout>

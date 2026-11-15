@@ -1,106 +1,43 @@
 ---
-import { actions, isInputError } from 'astro:actions';
 import AppLayout from '../layouts/AppLayout.astro';
-import Field from '../components/Field.astro';
 import { getDb } from '../lib/db/client';
-import { PHOTO_REFUSED } from '../lib/bills/copy';
-import { getAutoReminders, getPayDetails, getPayQrVersion } from '../lib/profiles';
+import { getProfile } from '../lib/profiles';
 
+// Account (spec §6.3): what's set, read-only. Edit profile opens the one form that changes it.
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
 const user = Astro.locals.user;
 if (!user) return Astro.redirect('/signin?next=%2Faccount');
-
-const result = Astro.getActionResult(actions.account.updateName);
-if (result && !result.error) return Astro.redirect('/account?saved=1');
-const payResult = Astro.getActionResult(actions.account.setPayDetails);
-if (payResult && !payResult.error) return Astro.redirect('/account?saved=1');
-const remindersResult = Astro.getActionResult(actions.account.setReminders);
-if (remindersResult && !remindersResult.error) return Astro.redirect('/account?saved=1');
-const remindersError = remindersResult?.error ? 'Something went wrong. Try again.' : undefined;
-const autoReminders = await getAutoReminders(getDb(), user.id);
-
-let name = user.name;
-let nameError: string | undefined;
-if (result?.error) {
-  // Nothing typed is lost: the form comes back holding what was sent.
-  const sent = (await Astro.request.clone().formData()).get('name');
-  if (typeof sent === 'string') name = sent;
-  nameError = isInputError(result.error) ? result.error.fields.name?.[0] : 'Something went wrong. Try again.';
-}
-
-let payDetails = await getPayDetails(getDb(), user.id);
-const qrVersion = await getPayQrVersion(getDb(), user.id);
-const qrPresent = qrVersion !== null;
-let payError: string | undefined;
-let qrError: string | undefined;
-if (payResult?.error) {
-  const error = payResult.error;
-  if (error.code === 'CONTENT_TOO_LARGE') {
-    // The body was too big to read back; only the picture can have made it so.
-    qrError = PHOTO_REFUSED;
-  } else {
-    const sent = (await Astro.request.clone().formData()).get('payDetails');
-    if (typeof sent === 'string') payDetails = sent;
-    if (isInputError(error)) {
-      qrError = error.fields.payQr?.[0];
-      if (error.fields.payDetails) payError = 'Keep it to 200 characters or fewer.';
-      if (!qrError && !payError) payError = 'Something went wrong. Try again.';
-    } else {
-      payError = error.code === 'BAD_REQUEST' ? error.message : 'Something went wrong. Try again.';
-    }
-  }
-}
-const saved = !result && !payResult && !remindersResult && Astro.url.searchParams.get('saved') === '1';
+const profile = await getProfile(getDb(), user.id);
+const saved = Astro.url.searchParams.get('saved') === '1';
 ---
 <AppLayout title="Account">
   <div class="narrow account">
     <h1 class="page-title">Account</h1>
     <p class="auth-lead">Signed in as {user.name} · {user.email}</p>
     {saved && <p class="notice" role="status">Saved.</p>}
-    <form class="auth-form" method="POST" action={actions.account.updateName}>
-      <Field label="Display name" name="name" value={name} maxlength="50" autocomplete="name" required error={nameError} />
-      <button class="btn" type="submit">Save</button>
-    </form>
-    <form class="auth-form" method="POST" action={actions.account.setPayDetails} enctype="multipart/form-data">
-      <Field
-        label="How to pay me"
-        name="payDetails"
-        value={payDetails}
-        maxlength="200"
-        autocomplete="off"
-        hint="Shown to people who owe you, for example a DuitNow number."
-        error={payError}
-      />
-      <div class="field">
-        <label for="field-payQr">Payment QR code (optional)</label>
-        {qrPresent && <img class="pay-qr" src={`/account/pay-qr?v=${qrVersion}`} alt="Your payment QR code" />}
-        <input
-          id="field-payQr"
-          class="file-input"
-          name="payQr"
-          type="file"
-          accept="image/*"
-          data-shrink-photo
-          aria-invalid={qrError ? 'true' : undefined}
-          aria-describedby={qrError ? 'payQr-hint field-payQr-error' : 'payQr-hint'}
-        />
-        <p class="field-hint" id="payQr-hint">A DuitNow or bank QR that people who owe you can scan.</p>
-        <p class="field-error" id="field-payQr-error">{qrError}</p>
-        {qrPresent && <label class="check"><input type="checkbox" name="removePayQr" /> Remove QR code</label>}
+    <dl class="profile">
+      <div class="profile-row">
+        <dt>Display name</dt>
+        <dd>{user.name}</dd>
       </div>
-      <button class="btn" type="submit">Save</button>
-    </form>
-    <form class="auth-form" method="POST" action={actions.account.setReminders}>
-      <div class="field">
-        <label class="check">
-          <input type="checkbox" name="autoReminders" checked={autoReminders} aria-describedby="reminders-hint" />
-          Email me automatic reminders about money I owe
-        </label>
-        <p class="field-hint" id="reminders-hint">Every 3 days while you still owe on a closed bill, 5 times at most. The person you owe can still send you one.</p>
+      <div class="profile-row">
+        <dt>How to pay me</dt>
+        <dd>{profile.payDetails || 'Not added yet'}</dd>
       </div>
-      {remindersError && <p class="auth-error" role="alert">{remindersError}</p>}
-      <button class="btn" type="submit">Save</button>
-    </form>
+      <div class="profile-row">
+        <dt>Payment QR code</dt>
+        <dd>
+          {profile.qrVersion !== null
+            ? <img class="pay-qr" src={`/account/pay-qr?v=${profile.qrVersion}`} alt="Your payment QR code" />
+            : 'Not added yet'}
+        </dd>
+      </div>
+      <div class="profile-row">
+        <dt>Automatic reminders</dt>
+        <dd>{profile.autoReminders ? 'On' : 'Off'}</dd>
+      </div>
+    </dl>
+    <div><a class="btn" href="/account/edit" data-lift>Edit profile</a></div>
     <button type="button" class="btn secondary" data-auth="signout">Sign out</button>
   </div>
 </AppLayout>

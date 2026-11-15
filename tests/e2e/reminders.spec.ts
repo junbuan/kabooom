@@ -37,18 +37,20 @@ test.describe('the Account page', () => {
 
   test('turns automatic reminders off and on', async ({ page }) => {
     await page.goto('/account');
+    await expect(page.getByText('On', { exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'Edit profile' }).click();
     const box = page.getByLabel('Email me automatic reminders about money I owe');
     await expect(box).toBeChecked();
     await box.uncheck();
-    await page.locator('form', { has: box }).getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByRole('status')).toHaveText('Saved.');
-    await page.reload();
-    await expect(page.getByLabel('Email me automatic reminders about money I owe')).not.toBeChecked();
+    await expect(page.getByText('Off', { exact: true })).toBeVisible();
     await expectAccessible(page);
+    await page.getByRole('link', { name: 'Edit profile' }).click();
+    await expect(page.getByLabel('Email me automatic reminders about money I owe')).not.toBeChecked();
     await page.getByLabel('Email me automatic reminders about money I owe').check();
-    await page.locator('form', { has: page.getByLabel('Email me automatic reminders about money I owe') }).getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByRole('status')).toHaveText('Saved.');
-    await page.reload();
-    await expect(page.getByLabel('Email me automatic reminders about money I owe')).toBeChecked();
+    await expect(page.getByText('On', { exact: true })).toBeVisible();
   });
 });

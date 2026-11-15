@@ -1,4 +1,4 @@
-import { eq, isNotNull, and } from 'drizzle-orm';
+import { eq, isNotNull, and, sql } from 'drizzle-orm';
 import type { Db } from './db/client';
 import { profiles } from './db/schema';
 import { validation } from './errors';
@@ -71,4 +71,38 @@ export async function getAutoReminders(db: Db, userId: string): Promise<boolean>
 export async function setAutoReminders(db: Db, actor: SessionUser, on: boolean): Promise<void> {
   await db.insert(profiles).values({ userId: actor.id, autoRemindersOff: !on })
     .onConflictDoUpdate({ target: profiles.userId, set: { autoRemindersOff: !on, updatedAt: new Date() } });
+}
+
+/** Someone's profile as the Account page shows it: the note, the QR code's version (null without one) and reminders. */
+export async function getProfile(db: Db, userId: string): Promise<{ payDetails: string; qrVersion: number | null; autoReminders: boolean }> {
+  const [row] = await db.select({
+    payDetails: profiles.payDetails,
+    hasQr: sql<boolean>`${profiles.payQr} is not null`,
+    updatedAt: profiles.updatedAt,
+    off: profiles.autoRemindersOff,
+  }).from(profiles).where(eq(profiles.userId, userId));
+  return { payDetails: row?.payDetails ?? '', qrVersion: row?.hasQr ? row.updatedAt.getTime() : null, autoReminders: !(row?.off ?? false) };
+}
+
+/** What Edit profile saves besides the name (spec §6.3): the note, the QR code (new, kept or removed) and reminders. */
+export interface ProfileChanges { payDetails: string; qr: Uint8Array | 'keep' | 'remove'; autoReminders: boolean }
+
+/**
+ * Saves everything on Edit profile except the name, in one go: every part is checked first, so a refused
+ * note or picture saves nothing. Each save moves the QR code's version, so pages fetch the picture afresh.
+ */
+export async function saveProfile(db: Db, actor: SessionUser, changes: ProfileChanges, now = new Date()): Promise<void> {
+  const payDetails = changes.payDetails.trim();
+  if (payDetails.length > PAY_DETAILS_MAX) throw validation({ payDetails: 'Keep it to 200 characters or fewer.' });
+  let qr: { payQr: Buffer | null; payQrType: string | null } | undefined;
+  if (changes.qr === 'remove') {
+    qr = { payQr: null, payQrType: null };
+  } else if (changes.qr !== 'keep') {
+    const contentType = sniffImageType(changes.qr);
+    if (!contentType || changes.qr.length > MAX_PHOTO_BYTES) throw validation({ payQr: QR_REFUSED });
+    qr = { payQr: Buffer.from(changes.qr), payQrType: contentType };
+  }
+  const values = { payDetails, autoRemindersOff: !changes.autoReminders, updatedAt: now, ...qr };
+  await db.insert(profiles).values({ userId: actor.id, ...values })
+    .onConflictDoUpdate({ target: profiles.userId, set: values });
 }

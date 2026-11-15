@@ -5,9 +5,9 @@ test('the design example, from receipt to paid', async ({ browser }) => {
   // Aina organises and pays; Fariq joins by link; Jun Hao and Mei are seeded members; Uncle Lim isn't on Kaboom.
   const aina = await (await browser.newContext()).newPage();
   const eventUrl = await newEventAsOrganiser(aina, 'Aina');
-  await aina.goto('/account');
+  await aina.goto('/account/edit');
   await aina.getByLabel('How to pay me').fill('DuitNow 012-345 6789');
-  await aina.locator('form', { has: aina.getByLabel('How to pay me') }).getByRole('button', { name: 'Save' }).click();
+  await aina.getByRole('button', { name: 'Save' }).click();
   // Saving posts in the background; let it land before the next step navigates away.
   await expect(aina.getByText('Saved.')).toBeVisible();
   const fariq = await joinedFriend(browser, aina, eventUrl, 'Fariq');
@@ -94,14 +94,15 @@ test('the payer can reopen a bill before anyone has paid, and mark a payment by 
 
 test('a replaced payment QR code shows at once', async ({ page }) => {
   await signIn(page, uniqueEmail('qr'), 'Aina');
-  await page.goto('/account');
-  const payForm = page.locator('form', { has: page.getByLabel('How to pay me') });
+  await page.goto('/account/edit');
   await page.getByLabel('Payment QR code (optional)').setInputFiles('tests/fixtures/receipt.jpg');
-  await payForm.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Saved.')).toBeVisible();
   const before = await page.getByRole('img', { name: 'Your payment QR code' }).getAttribute('src');
+  await page.getByRole('link', { name: 'Edit profile' }).click();
   await page.getByLabel('Payment QR code (optional)').setInputFiles('tests/fixtures/qr.png');
-  await page.locator('form', { has: page.getByLabel('How to pay me') }).getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Saved.')).toBeVisible();
   await expect(page.getByRole('img', { name: 'Your payment QR code' })).not.toHaveAttribute('src', before!);
   // The picture on screen is the new one (8 × 8), not the receipt the page showed before.
   await expect.poll(() => page.getByRole('img', { name: 'Your payment QR code' }).evaluate(img => (img as HTMLImageElement).naturalWidth)).toBe(8);
@@ -110,9 +111,9 @@ test('a replaced payment QR code shows at once', async ({ page }) => {
 test('a payment QR code is shown to people who owe, and can be removed', async ({ browser }) => {
   const aina = await (await browser.newContext()).newPage();
   const eventUrl = await newEventAsOrganiser(aina, 'Aina');
-  await aina.goto('/account');
+  await aina.goto('/account/edit');
   await aina.getByLabel('Payment QR code (optional)').setInputFiles('tests/fixtures/receipt.jpg');
-  await aina.locator('form', { has: aina.getByLabel('How to pay me') }).getByRole('button', { name: 'Save' }).click();
+  await aina.getByRole('button', { name: 'Save' }).click();
   await expect(aina.getByText('Saved.')).toBeVisible();
   await expect(aina.getByRole('img', { name: 'Your payment QR code' })).toBeVisible();
   await expectAccessible(aina);
@@ -136,9 +137,9 @@ test('a payment QR code is shown to people who owe, and can be removed', async (
   await expectAccessible(fariq);
 
   // Removing it takes it off the bill too.
-  await aina.goto('/account');
+  await aina.goto('/account/edit');
   await aina.getByLabel('Remove QR code').check();
-  await aina.locator('form', { has: aina.getByLabel('How to pay me') }).getByRole('button', { name: 'Save' }).click();
+  await aina.getByRole('button', { name: 'Save' }).click();
   await expect(aina.getByText('Saved.')).toBeVisible();
   await expect(aina.getByRole('img', { name: 'Your payment QR code' })).toHaveCount(0);
   await fariq.reload();

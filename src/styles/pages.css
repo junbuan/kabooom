@@ -382,3 +382,12 @@
 /* Events: History and New event side by side in the header (spec §6.4). */
 .head-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .events-coming-up { margin-top: 24px; }
+
+/* Account, read-only (spec §6.3): each setting's name above what it's set to. */
+.profile { display: grid; gap: 14px; margin: 0; padding: 18px 20px; border-radius: 18px; background: var(--tile); }
+.profile-row { display: grid; gap: 2px; }
+.profile dt { font-size: 0.875rem; font-weight: 600; color: var(--body-text); }
+.profile dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.profile .pay-qr { margin-top: 6px; }
+/* Save and Cancel side by side. */
+.form-actions { display: flex; flex-wrap: wrap; gap: 10px; }
