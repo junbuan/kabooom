@@ -4,7 +4,7 @@ import { createTestAuth } from './helpers/auth';
 import { addUser, eventWithMembers, participantOf } from './helpers/people';
 import { createCaptureMailer, readCaptured } from '../../src/lib/mail/capture';
 import { emailLog, events, participants } from '../../src/lib/db/schema';
-import { createEvent } from '../../src/lib/events';
+import { createEvent, setAnswer } from '../../src/lib/events';
 import { hashToken, newId } from '../../src/lib/ids';
 import { inviteByEmail, linkInvitesForUser, openInvite, retryInvite, splitAddresses, type InviteDeps } from '../../src/lib/invites';
 
@@ -115,7 +115,8 @@ describe('opening an invitation link', () => {
     expect(await openInvite(t.db, fariqToken, null)).toMatchObject({ kind: 'summary', title: 'Steamboat Night', place: 'Haidilao SS15', hostName: 'Aina' });
 
     expect(await openInvite(t.db, fariqToken, fariq)).toEqual({ kind: 'ok', eventId });
-    expect(await rowFor(eventId, 'fariq.uni@example.com')).toMatchObject({ userId: fariq.id, answer: 'going' });
+    // Opening attaches the invitation; answering happens on the event page (spec §6.2.2).
+    expect(await rowFor(eventId, 'fariq.uni@example.com')).toMatchObject({ userId: fariq.id, answer: 'invited' });
     expect(await openInvite(t.db, fariqToken, fariq)).toEqual({ kind: 'ok', eventId });
     expect(await openInvite(t.db, fariqToken, sam)).toEqual({ kind: 'used' });
 
@@ -137,12 +138,23 @@ describe('opening an invitation link', () => {
     expect(outcomes.map(o => o.kind).sort()).toEqual(['ok', 'used']);
   });
 
-  it('marks someone who opens their own invitation link as joined', async () => {
+  it('attaches an invitation opened by its own person, who then answers on the event page', async () => {
     const { aina, eventId } = await organiserWithEvent();
     const mei = await addUser(t.db, 'Mei');
     await inviteByEmail(deps, aina, eventId, mei.email);
     await openInvite(t.db, await invitedToken(mei.email), mei);
-    expect((await participantOf(t.db, eventId, mei)).answer).toBe('going');
+    expect((await participantOf(t.db, eventId, mei)).answer).toBe('invited');
+  });
+
+  it("keeps an emailed invitation from changing an answer already given", async () => {
+    const { aina, eventId } = await organiserWithEvent();
+    const mei = await addUser(t.db, 'Mei');
+    await inviteByEmail(deps, aina, eventId, mei.email);
+    const token = await invitedToken(mei.email);
+    await openInvite(t.db, token, mei);
+    await setAnswer(t.db, mei, eventId, 'declined');
+    expect(await openInvite(t.db, token, mei)).toEqual({ kind: 'ok', eventId });
+    expect((await participantOf(t.db, eventId, mei)).answer).toBe('declined');
   });
 });
 

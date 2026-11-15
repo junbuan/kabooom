@@ -3,7 +3,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { createTestDb } from './helpers/db';
 import { addUser, eventWithMembers } from './helpers/people';
 import { events, participants } from '../../src/lib/db/schema';
-import { createEvent, getEventForUser, listEventsForUser, joinEvent, requireMember, type EventInput } from '../../src/lib/events';
+import { createEvent, getEventForUser, listEventsForUser, requireMember, setAnswer, type EventInput } from '../../src/lib/events';
 import { newId } from '../../src/lib/ids';
 import type { SessionUser } from '../../src/lib/session';
 
@@ -103,7 +103,7 @@ describe('Your events', () => {
     const yesterday = await createEvent(t.db, aina, { ...details, title: 'Last night', startDate: '2026-11-12', startTime: '23:30' }, now);
     const lastWeek = await createEvent(t.db, aina, { ...details, title: 'Last week', startDate: '2026-11-06', startTime: '19:00' }, now);
     await invite(later.id, mei);
-    for (const { id } of [earlier, yesterday, lastWeek]) { await invite(id, mei); await joinEvent(t.db, mei, id); }
+    for (const { id } of [earlier, yesterday, lastWeek]) { await invite(id, mei); await setAnswer(t.db, mei, id, 'going'); }
     const lists = await listEventsForUser(t.db, mei, now);
     expect(lists.invitations.map(e => e.title)).toEqual(['Later today']);
     expect(lists.upcoming.map(e => e.title)).toEqual(['Earlier today']);
@@ -172,13 +172,13 @@ describe('joining', () => {
     const [mei, sam] = [await addUser(t.db, 'Mei'), await addUser(t.db, 'Sam')];
     const { id } = await createEvent(t.db, aina, details, now);
     await invite(id, mei);
-    await joinEvent(t.db, mei, id);
+    await setAnswer(t.db, mei, id, 'going');
     const joined = await rowOf(id, mei);
     expect(joined.answer).toBe('going');
     expect(joined.answeredAt).toBeInstanceOf(Date);
-    await joinEvent(t.db, mei, id);
+    await setAnswer(t.db, mei, id, 'going');
     expect((await rowOf(id, mei)).answeredAt).toEqual(joined.answeredAt);
-    await expect(joinEvent(t.db, sam, id)).rejects.toMatchObject({ kind: 'not_found' });
+    await expect(setAnswer(t.db, sam, id, 'going')).rejects.toMatchObject({ kind: 'not_found' });
   });
 
   it('requireMember lets in only people who have joined', async () => {
@@ -187,7 +187,7 @@ describe('joining', () => {
     const { id } = await createEvent(t.db, aina, details, now);
     await invite(id, mei);
     await expect(requireMember(t.db, mei, id)).rejects.toMatchObject({ kind: 'not_found' });
-    await joinEvent(t.db, mei, id);
+    await setAnswer(t.db, mei, id, 'going');
     expect(await requireMember(t.db, mei, id)).toEqual({ eventId: id, participantId: (await rowOf(id, mei)).id, isOrganiser: false });
     expect((await requireMember(t.db, aina, id)).isOrganiser).toBe(true);
   });

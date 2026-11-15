@@ -51,11 +51,11 @@ describe('an event\'s invite link', () => {
     const token = await tokenOf(eventId);
     const emails = async () => (await t.db.select({ n: count() }).from(emailLog))[0].n;
     const before = await emails();
-    await Promise.all([joinByLink(t.db, mei, token), joinByLink(t.db, mei, token)]);
+    await Promise.all([joinByLink(t.db, mei, token, 'going'), joinByLink(t.db, mei, token, 'going')]);
     const mine = (await rowsIn(eventId)).filter(r => r.userId === mei.id);
     expect(mine).toHaveLength(1);
     expect(mine[0]).toMatchObject({ role: 'guest', answer: 'going', email: mei.email.toLowerCase() });
-    expect(await joinByLink(t.db, mei, token)).toEqual({ eventId });
+    expect(await joinByLink(t.db, mei, token, 'going')).toEqual({ eventId });
     expect(await emails()).toBe(before);
     expect((await getEventForUser(t.db, mei, eventId)).joinToken).toBeNull();
     expect((await getEventForUser(t.db, aina, eventId)).joinToken).toBe(token);
@@ -65,10 +65,10 @@ describe('an event\'s invite link', () => {
     const { aina, mei } = await people();
     const { eventId } = await eventWithMembers(t.db, aina, []);
     await t.db.insert(participants).values({ id: newId(), eventId, email: mei.email.toLowerCase(), role: 'guest' });
-    await joinByLink(t.db, mei, await tokenOf(eventId));
+    await joinByLink(t.db, mei, await tokenOf(eventId), 'maybe');
     const rows = await rowsIn(eventId);
     expect(rows).toHaveLength(2);
-    expect(rows.find(r => r.email === mei.email.toLowerCase())).toMatchObject({ userId: mei.id, answer: 'going' });
+    expect(rows.find(r => r.email === mei.email.toLowerCase())).toMatchObject({ userId: mei.id, answer: 'maybe' });
   });
 
   it('stops at 50 people, but lets someone already invited in', async () => {
@@ -78,8 +78,8 @@ describe('an event\'s invite link', () => {
     await fill(eventId, 48);
     const token = await tokenOf(eventId);
     expect(await openJoinLink(t.db, token, mei)).toEqual({ kind: 'full' });
-    expect(await refusal(joinByLink(t.db, mei, token))).toMatchObject({ kind: 'limit', message: 'This event is full.' });
-    await joinByLink(t.db, sam, token);
+    expect(await refusal(joinByLink(t.db, mei, token, 'going'))).toMatchObject({ kind: 'limit', message: 'This event is full.' });
+    await joinByLink(t.db, sam, token, 'going');
     expect((await rowsIn(eventId)).find(r => r.userId === sam.id)?.answer).toBe('going');
   });
 
@@ -88,7 +88,7 @@ describe('an event\'s invite link', () => {
     const { eventId } = await eventWithMembers(t.db, aina, []);
     await fill(eventId, 48);
     const token = await tokenOf(eventId);
-    const results = await Promise.allSettled([joinByLink(t.db, mei, token), joinByLink(t.db, sam, token)]);
+    const results = await Promise.allSettled([joinByLink(t.db, mei, token, 'going'), joinByLink(t.db, sam, token, 'going')]);
     expect(results.map(r => r.status).sort()).toEqual(['fulfilled', 'rejected']);
     expect(await rowsIn(eventId)).toHaveLength(50);
   });
@@ -101,7 +101,7 @@ describe('an event\'s invite link', () => {
       await fill(eventId, 48);
       await Promise.allSettled([
         inviteByEmail(deps, aina, eventId, `friend-${round}-${eventId.toLowerCase()}@example.com`),
-        joinByLink(t.db, mei, await tokenOf(eventId)),
+        joinByLink(t.db, mei, await tokenOf(eventId), 'going'),
       ]);
       expect(await rowsIn(eventId)).toHaveLength(50);
     }
@@ -113,7 +113,7 @@ describe('an event\'s invite link', () => {
     const token = await tokenOf(eventId);
     await t.db.update(events).set({ cancelledAt: new Date() }).where(eq(events.id, eventId));
     expect(await openJoinLink(t.db, token, mei)).toEqual({ kind: 'cancelled' });
-    expect((await refusal(joinByLink(t.db, mei, token))).kind).toBe('not_found');
+    expect((await refusal(joinByLink(t.db, mei, token, 'going'))).kind).toBe('not_found');
   });
 
   it('resets the link: the old one stops working; only the organiser may', async () => {
@@ -125,6 +125,6 @@ describe('an event\'s invite link', () => {
     await resetJoinLink(t.db, aina, eventId);
     expect(await tokenOf(eventId)).not.toBe(old);
     expect(await openJoinLink(t.db, old, null)).toEqual({ kind: 'invalid' });
-    expect((await refusal(joinByLink(t.db, mei, old))).kind).toBe('not_found');
+    expect((await refusal(joinByLink(t.db, mei, old, 'going'))).kind).toBe('not_found');
   });
 });

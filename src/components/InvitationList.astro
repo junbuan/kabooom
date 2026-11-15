@@ -15,8 +15,9 @@ const { invitations } = Astro.props;
     <li class="event-item">
       <EventTile event={event} />
       {/* Joining lands on the event page, so the form posts there. */}
-      <form method="POST" action={`/events/${event.id}${actions.events.join.queryString}`}>
+      <form method="POST" action={`/events/${event.id}${actions.events.answer.queryString}`}>
         <input type="hidden" name="eventId" value={event.id} />
+        <input type="hidden" name="answer" value="going" />
         <button class="btn" type="submit" aria-label={`Join ${event.title}`}>Join</button>
       </form>
     </li>

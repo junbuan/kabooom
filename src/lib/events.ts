@@ -73,7 +73,16 @@ export interface EventInput {
   /** The plan or itinerary; absent reads as none. */
   plan?: string;
 }
-export interface EventTile extends EventWhen { id: string; title: string; place: string; memberCount: number; isOrganiser: boolean }
+export interface EventTile extends EventWhen {
+  id: string;
+  title: string;
+  place: string;
+  /** How many are Going. */
+  memberCount: number;
+  isOrganiser: boolean;
+  /** The actor's answer; `invited` on an invitation not yet answered. */
+  answer: AnswerState;
+}
 export interface EventLists { invitations: EventTile[]; upcoming: EventTile[]; past: EventTile[]; olderPastHidden: boolean }
 /** An answer someone gave (spec §6.2); `invited` means they haven't answered yet. */
 export type Answer = 'going' | 'maybe' | 'declined';
@@ -88,8 +97,9 @@ export interface EventView extends EventWhen {
   organiserName: string;
   /** The plan or itinerary; '' unless you have joined (spec §6.5). */
   plan: string;
-  you: { participantId: string; isOrganiser: boolean; joined: boolean };
-  /** Empty unless you have joined. In bill order. */
+  /** `joined` means the actor has answered, whatever they answered: they're a member (spec §6.2.1). */
+  you: { participantId: string; isOrganiser: boolean; joined: boolean; answer: AnswerState };
+  /** Empty unless you have answered. Going first (the organiser first), then Maybe, then Can't go. */
   members: EventMember[];
   /** Invited people who haven't joined yet; 0 unless you have joined. */
   waitingCount: number;
@@ -196,7 +206,7 @@ export async function getEventForUser(db: Db, actor: SessionUser, eventId: strin
   const [event] = await db.select().from(events).where(eq(events.id, eventId));
   if (!event) throw notFound();
   const [organiser] = await db.select({ name: user.name }).from(user).where(eq(user.id, event.hostId));
-  const joined = me.answer === 'going';
+  const joined = me.answer !== 'invited';
   const isOrganiser = me.role === 'host';
   const view: EventView = {
     id: event.id,
@@ -207,7 +217,7 @@ export async function getEventForUser(db: Db, actor: SessionUser, eventId: strin
     place: event.location,
     organiserName: organiser?.name ?? '',
     plan: '',
-    you: { participantId: me.id, isOrganiser, joined },
+    you: { participantId: me.id, isOrganiser, joined, answer: me.answer as AnswerState },
     members: [],
     waitingCount: 0,
     invites: [],
@@ -216,9 +226,10 @@ export async function getEventForUser(db: Db, actor: SessionUser, eventId: strin
   if (!joined) return view;
 
   view.plan = event.description;
-  view.members = await listMembers(db, eventId);
+  const rank: Record<Answer, number> = { going: 0, maybe: 1, declined: 2 };
+  view.members = (await listMembers(db, eventId, 'answered')).sort((a, b) => rank[a.answer] - rank[b.answer]);
   const waiting = await db.select().from(participants)
-    .where(and(eq(participants.eventId, eventId), eq(participants.role, 'guest'), sql`${participants.answer} <> 'going'`))
+    .where(and(eq(participants.eventId, eventId), eq(participants.role, 'guest'), eq(participants.answer, 'invited')))
     .orderBy(asc(participants.invitedAt), asc(participants.id));
   view.waitingCount = waiting.length;
   if (isOrganiser) {
@@ -250,25 +261,33 @@ export async function listEventsForUser(db: Db, actor: SessionUser, now = new Da
 
   const tile = (r: (typeof rows)[number]): EventTile => ({
     id: r.id, title: r.title, startsAt: r.startsAt, endsAt: r.endsAt, allDay: r.allDay, place: r.place,
-    memberCount: Number(r.memberCount), isOrganiser: r.role === 'host',
+    memberCount: Number(r.memberCount), isOrganiser: r.role === 'host', answer: r.answer as AnswerState,
   });
-  const invitations = rows.filter(r => r.answer !== 'going').map(tile);
+  const invitations = rows.filter(r => r.answer === 'invited').map(tile);
   // An event that started earlier but hasn't ended yet, like a trip, is still upcoming (spec §6.4).
-  const upcoming = rows.filter(r => r.answer === 'going' && !isPastEvent(r, now)).map(tile);
+  // Everything you've answered, Can't go included, so you can change your mind (spec §6.1).
+  const upcoming = rows.filter(r => r.answer !== 'invited' && !isPastEvent(r, now)).map(tile);
   // Most recent first, by when each ended.
   const endOf = (e: EventTile) => (e.endsAt ?? e.startsAt).getTime();
-  const allPast = rows.filter(r => r.answer === 'going' && isPastEvent(r, now)).map(tile)
+  // History keeps the events you went to, or might have: Going and Maybe.
+  const allPast = rows.filter(r => (r.answer === 'going' || r.answer === 'maybe') && isPastEvent(r, now)).map(tile)
     .sort((a, b) => endOf(b) - endOf(a) || b.startsAt.getTime() - a.startsAt.getTime());
   return { invitations, upcoming, past: allPast.slice(0, PAST_SHOWN), olderPastHidden: allPast.length > PAST_SHOWN };
 }
 
-/** Joins an event the actor was invited to. Joining again changes nothing. */
-export async function joinEvent(db: Db, actor: SessionUser, eventId: string): Promise<void> {
+/**
+ * Answers an event Going, Maybe or Can't go (spec §6.2.1). Answers can change at any time, even after the
+ * event; the organiser is always going. Answering the same again changes nothing.
+ */
+export async function setAnswer(db: Db, actor: SessionUser, eventId: string, answer: Answer, now = new Date()): Promise<void> {
   const row = await myRow(db, actor, eventId);
   if (!row) throw notFound();
-  if (row.answer === 'going') return;
-  await db.update(participants).set({ answer: 'going', answeredAt: new Date() })
-    .where(and(eq(participants.id, row.id), sql`${participants.answer} <> 'going'`));
+  const [event] = await db.select({ cancelledAt: events.cancelledAt }).from(events).where(eq(events.id, eventId));
+  if (!event) throw notFound();
+  if (event.cancelledAt) throw conflict('This event was cancelled.');
+  if (row.role === 'host') throw conflict("You're organising, so you're always going.");
+  if (row.answer === answer) return;
+  await db.update(participants).set({ answer, answeredAt: now }).where(eq(participants.id, row.id));
 }
 
 /**

@@ -27,7 +27,7 @@ if (deleteResult && !deleteResult.error) return Astro.redirect('/events?deleted=
 const deleteError = deleteResult?.error
   ? (deleteResult.error.code === 'CONFLICT' ? deleteResult.error.message : 'Something went wrong. Try again.')
   : undefined;
-const joinResult = Astro.getActionResult(actions.events.join);
+const joinResult = Astro.getActionResult(actions.events.answer);
 if (joinResult && !joinResult.error) return Astro.redirect(here);
 const retryResult = Astro.getActionResult(actions.events.retryInvite);
 if (retryResult && !retryResult.error) return Astro.redirect(here);
@@ -85,8 +85,9 @@ const retryError = retryResult?.error
     {event.you.isOrganiser && <div><a class="btn secondary small" href={`/events/${event.id}/edit`} data-lift>Edit event</a></div>}
 
     {!event.you.joined ? (
-      <form method="POST" action={actions.events.join}>
+      <form method="POST" action={actions.events.answer}>
         <input type="hidden" name="eventId" value={event.id} />
+        <input type="hidden" name="answer" value="going" />
         <button class="btn" type="submit" data-lift>Join</button>
       </form>
     ) : (

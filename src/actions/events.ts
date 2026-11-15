@@ -2,7 +2,7 @@ import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
 import { getDb } from '../lib/db/client';
 import { requireEnv } from '../lib/env';
-import { checkEvent, createEvent, deleteEvent, eventFields, eventInputSchema, joinEvent, updateEvent } from '../lib/events';
+import { checkEvent, createEvent, deleteEvent, eventFields, eventInputSchema, setAnswer, updateEvent } from '../lib/events';
 import { inviteByEmail, retryInvite, type InviteDeps } from '../lib/invites';
 import { joinByLink, resetJoinLink } from '../lib/join-links';
 import { getMailer } from '../lib/mail/mailer';
@@ -12,6 +12,8 @@ const inviteDeps = (): InviteDeps => ({ db: getDb(), mailer: getMailer(), baseUr
 
 /** An id from a hidden field. Real ids are 12 characters; anything odd is simply not found. */
 const id = z.string().min(1).max(64);
+/** Going, Maybe or Can't go (spec §6.2). */
+const answerField = z.enum(['going', 'maybe', 'declined']);
 
 export const events = {
   create: defineAction({
@@ -39,17 +41,17 @@ export const events = {
       await runRule(() => retryInvite(inviteDeps(), actorOf(context), eventId, participantId));
     },
   }),
-  join: defineAction({
+  answer: defineAction({
     accept: 'form',
-    input: z.object({ eventId: id }),
-    handler: async ({ eventId }, context) => {
-      await runRule(() => joinEvent(getDb(), actorOf(context), eventId));
+    input: z.object({ eventId: id, answer: answerField }),
+    handler: async ({ eventId, answer }, context) => {
+      await runRule(() => setAnswer(getDb(), actorOf(context), eventId, answer));
     },
   }),
   joinByLink: defineAction({
     accept: 'form',
-    input: z.object({ token: z.string().min(1).max(200) }),
-    handler: ({ token }, context) => runRule(() => joinByLink(getDb(), actorOf(context), token)),
+    input: z.object({ token: z.string().min(1).max(200), answer: answerField }),
+    handler: ({ token, answer }, context) => runRule(() => joinByLink(getDb(), actorOf(context), token, answer)),
   }),
   resetLink: defineAction({
     accept: 'form',

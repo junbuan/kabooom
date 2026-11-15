@@ -183,12 +183,6 @@ export async function retryInvite(deps: InviteDeps, actor: SessionUser, eventId:
   await sendInvitation(deps, actor, event, { participantId: row.id, email: row.email, token });
 }
 
-/** Marks the actor's own row in an event as joined. */
-async function markGoing(db: Db, participantId: string): Promise<void> {
-  await db.update(participants).set({ answer: 'going', answeredAt: new Date() })
-    .where(and(eq(participants.id, participantId), sql`${participants.answer} <> 'going'`));
-}
-
 /**
  * What an invitation link leads to (Phase 1 §7.2). Signed out, it shows a summary. Signed in, it attaches
  * the invitation to the actor if it is still free, and opening it counts as joining (spec §5).
@@ -211,14 +205,13 @@ export async function openInvite(db: Db, token: string, actor: SessionUser | nul
   if (mine) {
     // Already in through this row or another one; a spare, unattached invitation is tidied away.
     if (mine.id !== row.id && row.userId === null) await db.delete(participants).where(and(eq(participants.id, row.id), isNull(participants.userId)));
-    await markGoing(db, mine.id);
     return ok;
   }
   if (row.userId !== null) return { kind: 'used' };
 
   // Only one person can take a free invitation, even if two open the link at the same moment.
   const taken = await db.update(participants)
-    .set({ userId: actor.id, answer: 'going', answeredAt: new Date() })
+    .set({ userId: actor.id })
     .where(and(eq(participants.id, row.id), isNull(participants.userId)))
     .returning({ id: participants.id });
   if (taken.length > 0) return ok;

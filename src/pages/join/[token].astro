@@ -37,6 +37,7 @@ const signInHref = `/signin?next=${encodeURIComponent(`/join/${token}`)}`;
       {user ? (
         <form method="POST" action={actions.events.joinByLink}>
           <input type="hidden" name="token" value={token} />
+          <input type="hidden" name="answer" value="going" />
           <button class="btn" type="submit" data-lift>Join</button>
           {joinError && <p class="auth-error" role="alert">{joinError}</p>}
         </form>
