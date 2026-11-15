@@ -15,6 +15,37 @@ interface Part {
 const EASE = 'cubic-bezier(.45, 0, .25, 1)';
 
 export const ICON_MOTION: Partial<Record<IconName, { duration: number; parts: Part[] }>> = {
+  // The bell rings: it swings from its loop, and the clapper follows a beat behind, a little further.
+  bell: {
+    duration: 800,
+    parts: [
+      {
+        select: 'path:not(:last-child)',
+        origin: '12px 3.8px',
+        keyframes: [
+          { transform: 'none' },
+          { transform: 'rotate(14deg)', offset: 0.15 },
+          { transform: 'rotate(-11deg)', offset: 0.35 },
+          { transform: 'rotate(7deg)', offset: 0.55 },
+          { transform: 'rotate(-3deg)', offset: 0.75 },
+          { transform: 'none' },
+        ],
+      },
+      {
+        select: 'path:last-child',
+        origin: '12px 3.8px',
+        delay: 60,
+        keyframes: [
+          { transform: 'none' },
+          { transform: 'rotate(18deg)', offset: 0.15 },
+          { transform: 'rotate(-14deg)', offset: 0.35 },
+          { transform: 'rotate(9deg)', offset: 0.55 },
+          { transform: 'rotate(-4deg)', offset: 0.75 },
+          { transform: 'none' },
+        ],
+      },
+    ],
+  },
   // The calendar swings from its rings like it's hanging on a wall.
   calendar: {
     duration: 750,

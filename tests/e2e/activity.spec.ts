@@ -1,0 +1,101 @@
+import { test, expect, type Page } from '@playwright/test';
+import { expectAccessible, joinedFriend, newEventAsOrganiser, signIn, uniqueEmail } from './helpers';
+
+/** Activity (spec §6.5): a To do you can act on, and a log of what you and your friends did. */
+
+const todo = (page: Page) => page.getByRole('region', { name: 'To do' });
+const log = (page: Page) => page.getByRole('region', { name: 'Log' });
+
+test('an invitation can be answered from Activity, and both sides see it in the log', async ({ browser }) => {
+  const fariq = await (await browser.newContext()).newPage();
+  const fariqEmail = uniqueEmail('fariq');
+  await signIn(fariq, fariqEmail, 'Fariq');
+  const host = await (await browser.newContext()).newPage();
+  const eventUrl = await newEventAsOrganiser(host);
+  await host.getByLabel('Email addresses').fill(fariqEmail);
+  await host.getByRole('button', { name: 'Send invitations' }).click();
+  await expect(host.getByRole('status')).toHaveText('1 invited');
+
+  await fariq.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Activity' }).click();
+  await expect(fariq.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible();
+  await expect(todo(fariq).getByRole('link', { name: /Steamboat Night/ })).toBeVisible();
+  await expect(log(fariq)).toContainText('invited you to Steamboat Night.');
+  await expectAccessible(fariq);
+  await todo(fariq).getByRole('button', { name: 'Going' }).click();
+  await expect(log(fariq)).toContainText('You joined Steamboat Night: Going.');
+  await expect(fariq).toHaveURL(/\/activity$/);
+  await expect(todo(fariq)).toHaveCount(0);
+
+  await host.goto('/activity');
+  await expect(log(host)).toContainText('Fariq joined Steamboat Night: Going.');
+  await expect(log(host)).toContainText('You created Steamboat Night.');
+  expect(eventUrl).toMatch(/\/events\//);
+});
+
+test('money is settled from Activity, and a stale button is explained', async ({ browser }) => {
+  const host = await (await browser.newContext()).newPage();
+  const eventUrl = await newEventAsOrganiser(host);
+  const fariq = await joinedFriend(browser, host, eventUrl, 'Fariq');
+  await host.goto(eventUrl);
+  await host.getByRole('link', { name: 'Add a bill' }).click();
+  await host.getByLabel('What it was').fill('Boba run');
+  await host.getByLabel('Total').fill('20.00');
+  await host.getByLabel('Equally').check();
+  await host.getByRole('button', { name: 'Save bill' }).click();
+  await host.getByRole('button', { name: 'Close bill' }).click();
+  await expect(host.getByText('Fariq RM 10.00')).toBeVisible();
+
+  await fariq.goto('/activity');
+  await expect(todo(fariq)).toContainText('You owe Aina RM 10.00 for Boba run (Steamboat Night)');
+  await todo(fariq).getByRole('button', { name: "I've paid" }).click();
+  await expect(log(fariq)).toContainText('You told Aina you paid RM 10.00 for Boba run.');
+  await expect(fariq).toHaveURL(/\/activity$/);
+
+  // Two copies of Activity: confirming in one leaves the other's button stale.
+  const second = await host.context().newPage();
+  await host.goto('/activity');
+  await second.goto('/activity');
+  await expect(todo(host)).toContainText('Fariq marked RM 10.00 for Boba run as paid to you');
+  await todo(host).getByRole('button', { name: 'Got it' }).click();
+  await expect(log(host)).toContainText("You confirmed Fariq's RM 10.00 for Boba run.");
+  await expectAccessible(host);
+  await todo(second).getByRole('button', { name: 'Got it' }).click();
+  await expect(second.getByRole('alert')).toHaveText('This payment changed. Check it again.');
+  await expect(second).toHaveURL(/\/activity(\?.*)?$/);
+
+  // A line leads to its bill.
+  await log(host).getByRole('link', { name: "You confirmed Fariq's RM 10.00 for Boba run." }).click();
+  await expect(host).toHaveURL(/\/events\/[A-Za-z0-9]{12}\/bills\/[A-Za-z0-9]{12}$/);
+  await expect(host.getByRole('heading', { level: 1, name: 'Boba run' })).toBeVisible();
+});
+
+test('a meal is approved from Activity', async ({ browser }) => {
+  const host = await (await browser.newContext()).newPage();
+  const eventUrl = await newEventAsOrganiser(host);
+  const fariq = await joinedFriend(browser, host, eventUrl, 'Fariq');
+  await host.goto(eventUrl);
+  await host.getByRole('link', { name: 'Add a bill' }).click();
+  await host.getByLabel('What it was').fill('Haidilao SS15');
+  await host.getByLabel('Total').fill('275.50');
+  await host.getByRole('button', { name: 'Save bill' }).click();
+  await expect(host.getByRole('heading', { level: 1, name: 'Haidilao SS15' })).toBeVisible();
+  await fariq.goto(host.url());
+  await fariq.getByLabel('Your meal').fill('50.00');
+  await fariq.getByRole('button', { name: 'Save' }).first().click();
+  await expect(fariq.locator('.your-status')).toHaveText('Waiting for approval');
+
+  await host.goto('/activity');
+  await expect(todo(host)).toContainText('Fariq entered RM 50.00 on Haidilao SS15');
+  await todo(host).getByRole('button', { name: 'Approve' }).click();
+  await expect(log(host)).toContainText("You approved Fariq's meal on Haidilao SS15: RM 50.00.");
+  await fariq.goto('/activity');
+  await expect(log(fariq)).toContainText('Aina approved your meal on Haidilao SS15: RM 50.00.');
+});
+
+test('someone with nothing yet is told what Activity will show', async ({ page }) => {
+  await signIn(page, uniqueEmail('quiet'), 'Sam');
+  await page.goto('/activity');
+  await expect(page.getByText('Nothing here yet. What you and your friends do in your events will show up here.')).toBeVisible();
+  await expect(todo(page)).toHaveCount(0);
+  await expectAccessible(page);
+});

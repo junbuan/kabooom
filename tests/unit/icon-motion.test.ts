@@ -9,7 +9,7 @@ const hostWith = (name: string) => {
 };
 
 describe('ICON_MOTION', () => {
-  it('covers the calendar, the home, the person and the plus', () => expect(Object.keys(ICON_MOTION).sort()).toEqual(['calendar', 'home', 'person', 'plus']));
+  it('covers the bell, the calendar, the home, the person and the plus', () => expect(Object.keys(ICON_MOTION).sort()).toEqual(['bell', 'calendar', 'home', 'person', 'plus']));
 
   it.each(Object.entries(ICON_MOTION))('%s: every animated part exists in its icon', (name, motion) => {
     const svg = hostWith(name).querySelector('svg')!;

@@ -391,3 +391,31 @@
 .profile .pay-qr { margin-top: 6px; }
 /* Save and Cancel side by side. */
 .form-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* Activity (spec §6.5): what's waiting on you, then the log, in one column. */
+.activity { max-width: 760px; }
+.activity-alert { margin-top: 20px; max-width: 760px; }
+.todo-list { display: grid; gap: 10px; padding: 0; list-style: none; }
+.todo-item { display: grid; gap: 8px; padding: 16px 18px; border-radius: 18px; background: var(--tile); }
+.todo-text { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.todo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+/* On the card's fill, the plain buttons take the page colour so they still read as buttons. */
+.todo-item .btn.secondary { background: var(--bg); }
+.todo-more { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.9375rem; font-weight: 600; color: var(--link); }
+/* A to-do that's done somewhere else is one tap through to it. */
+.todo-link { display: block; font-weight: 600; overflow-wrap: anywhere; }
+@media (hover: hover) { .todo-link:hover { background: var(--tile-hover); } }
+/* An invitation: its event's box, with Going, Maybe and Can't go in a row underneath. */
+.todo-invitation { padding-bottom: 6px; }
+
+.log-days { display: grid; gap: 24px; }
+.log-day { display: grid; gap: 2px; }
+.log-day-label { font-family: var(--font); font-size: 0.875rem; font-weight: 600; color: var(--body-text); }
+.log-list { padding: 0; list-style: none; }
+.log-line { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.log-line:last-child { border-bottom: 0; }
+.log-text { color: var(--ink); overflow-wrap: anywhere; }
+/* Underlined, so a line that leads somewhere looks it. */
+a.log-text { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ink) 28%, transparent); text-underline-offset: 3px; }
+@media (hover: hover) { a.log-text:hover { text-decoration-color: currentColor; } }
+.log-time { flex: none; font-size: 0.875rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
