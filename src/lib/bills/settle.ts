@@ -1,10 +1,12 @@
 import { and, eq, isNotNull } from 'drizzle-orm';
+import type { ActivityDetails, ActivityKind } from '../activity';
 import type { Db } from '../db/client';
 import { billPeople, billShares, bills } from '../db/schema';
 import { conflict, forbidden, notFound, RuleError } from '../errors';
 import { newId } from '../ids';
 import type { SessionUser } from '../session';
 import { memberKey, parsePersonKey, withBillLock, type BillContext } from './access';
+import { accountsOf, recordBillActivity, subjectOf } from './log';
 import { closeBlockerOf, loadOpenPeople, someonePaid, type PaymentStatus } from './read';
 import { splitByMeal, splitEqually } from './split';
 
@@ -71,6 +73,19 @@ export async function closeBill(db: Db, actor: SessionUser, billId: string): Pro
       };
     }));
     await tx.update(bills).set({ status: 'closed', closedAt: now, updatedAt: now }).where(eq(bills.id, bill.billId));
+
+    // Everyone with a share hears that it closed, each told what they owe (spec §6.6).
+    const accounts = await accountsOf(tx, sharing.flatMap(person => (person.participantId ? [person.participantId] : [])));
+    const owing = sharing.filter(person => person.participantId !== bill.payerParticipantId && amounts.get(person.key)! > 0);
+    const perRecipient: Record<string, Partial<ActivityDetails>> = {};
+    for (const person of owing) {
+      const account = person.participantId ? accounts.get(person.participantId) : undefined;
+      if (account) perRecipient[account.userId] = { yourShareSen: amounts.get(person.key)! };
+    }
+    await recordBillActivity(tx, actor, bill, 'bill_closed', {
+      owingCount: owing.length,
+      owingSen: owing.reduce((sum, person) => sum + amounts.get(person.key)!, 0),
+    }, facts => [facts.hostUserId, facts.payerUserId, ...[...accounts.values()].map(account => account.userId)], { perRecipient });
   });
 }
 
@@ -86,10 +101,20 @@ export async function reopenBill(db: Db, actor: SessionUser, billId: string): Pr
     if (someonePaid(shares, bill.payerParticipantId)) throw conflict("Someone has already paid, so this bill can't be reopened.");
     await tx.delete(billShares).where(eq(billShares.billId, bill.billId));
     await tx.update(bills).set({ status: 'open', closedAt: null, updatedAt: new Date() }).where(eq(bills.id, bill.billId));
+    const accounts = await accountsOf(tx, shares.flatMap(share => (share.participantId ? [share.participantId] : [])));
+    await recordBillActivity(tx, actor, bill, 'bill_reopened', {},
+      facts => [facts.hostUserId, facts.payerUserId, ...[...accounts.values()].map(account => account.userId)]);
   });
 }
 
-type ShareState = { billPersonId: string; paymentStatus: PaymentStatus; amountSen: number; participantId: string | null };
+type ShareState = { billPersonId: string; paymentStatus: PaymentStatus; amountSen: number; participantId: string | null; guestName: string | null };
+
+/** Records a payment's Activity line (spec §6.6): to the person whose share it is, and the payer if asked. */
+async function recordPayment(tx: Db, actor: SessionUser, bill: BillContext, share: ShareState, kind: ActivityKind, tellPayer = false): Promise<void> {
+  const subject = await subjectOf(tx, { participantId: share.participantId, name: share.guestName ?? '' });
+  await recordBillActivity(tx, actor, bill, kind, { amountSen: share.amountSen, ...subject },
+    facts => [subject.subjectUserId, tellPayer ? facts.payerUserId : null]);
+}
 
 /** The share a person key names on this closed bill. Someone without one (marked off, joined later) is not_found. */
 async function shareOf(tx: Db, bill: BillContext, key: string): Promise<ShareState> {
@@ -100,6 +125,7 @@ async function shareOf(tx: Db, bill: BillContext, key: string): Promise<ShareSta
     paymentStatus: billShares.paymentStatus,
     amountSen: billShares.amountSen,
     participantId: billPeople.participantId,
+    guestName: billPeople.guestName,
   })
     .from(billPeople)
     .innerJoin(billShares, eq(billShares.billPersonId, billPeople.id))
@@ -129,6 +155,8 @@ export async function markIPaid(db: Db, actor: SessionUser, billId: string): Pro
       throw error;
     });
     await moveShare(tx, share, 'owed', { paymentStatus: 'says_paid', saysPaidAt: new Date() });
+    await recordBillActivity(tx, actor, bill, 'said_paid', { amountSen: share.amountSen, subjectUserId: actor.id, subjectName: actor.name },
+      facts => [facts.payerUserId]);
   });
 }
 
@@ -139,6 +167,7 @@ export async function confirmPaid(db: Db, actor: SessionUser, billId: string, pe
     mustBeClosed(bill);
     const share = await shareOf(tx, bill, personKey);
     await moveShare(tx, share, 'says_paid', { paymentStatus: 'paid', paidAt: new Date(), paidByParticipantId: bill.actorParticipantId });
+    await recordPayment(tx, actor, bill, share, 'payment_confirmed');
   });
 }
 
@@ -149,6 +178,7 @@ export async function markPaid(db: Db, actor: SessionUser, billId: string, perso
     mustBeClosed(bill);
     const share = await shareOf(tx, bill, personKey);
     await moveShare(tx, share, 'owed', { paymentStatus: 'paid', paidAt: new Date(), paidByParticipantId: bill.actorParticipantId });
+    await recordPayment(tx, actor, bill, share, 'marked_paid', true);
   });
 }
 
@@ -159,6 +189,7 @@ export async function notYet(db: Db, actor: SessionUser, billId: string, personK
     mustBeClosed(bill);
     const share = await shareOf(tx, bill, personKey);
     await moveShare(tx, share, 'says_paid', { paymentStatus: 'owed', saysPaidAt: null });
+    await recordPayment(tx, actor, bill, share, 'not_yet');
   });
 }
 
@@ -173,5 +204,6 @@ export async function undoPaid(db: Db, actor: SessionUser, billId: string, perso
     const share = await shareOf(tx, bill, personKey);
     if (share.participantId === bill.payerParticipantId || share.amountSen === 0) throw conflict(PAYMENT_CHANGED);
     await moveShare(tx, share, 'paid', { paymentStatus: 'owed', paidAt: null, paidByParticipantId: null, saysPaidAt: null });
+    await recordPayment(tx, actor, bill, share, 'payment_undone');
   });
 }

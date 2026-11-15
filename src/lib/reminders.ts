@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { recordActivity } from './activity';
 import type { Db } from './db/client';
 import { billPeople, billShares, bills, events, participants, profiles, user } from './db/schema';
 import { parsePersonKey, withBillLock } from './bills/access';
@@ -79,7 +80,7 @@ async function deliver(deps: ReminderDeps, to: string, content: ReturnType<typeo
  */
 export async function sendDueReminders(deps: ReminderDeps, now = new Date()): Promise<{ emails: number; shares: number }> {
   const cutoff = threeDaysBefore(now);
-  const claimed = await deps.db.execute<{ bill_person_id: string; email: string }>(sql`
+  const claimed = await deps.db.execute<{ bill_person_id: string; email: string; user_id: string }>(sql`
     update ${billShares} as s
     set reminded_at = ${now}, auto_reminders = s.auto_reminders + 1
     from ${bills} as b, ${billPeople} as bp, ${participants} as p, ${user} as u
@@ -90,10 +91,11 @@ export async function sendDueReminders(deps: ReminderDeps, now = new Date()): Pr
       and (s.reminded_at is null or s.reminded_at < ${cutoff})
       and s.auto_reminders < ${MAX_AUTO_REMINDERS}
       and not exists (select 1 from ${profiles} as pr where pr.user_id = u.id and pr.auto_reminders_off)
-    returning s.bill_person_id, u.email`);
+    returning s.bill_person_id, u.email, u.id as user_id`);
   if (claimed.rows.length === 0) return { emails: 0, shares: 0 };
 
   const emailOf = new Map(claimed.rows.map(row => [row.bill_person_id, row.email]));
+  const userOf = new Map(claimed.rows.map(row => [row.email, row.user_id]));
   const byPerson = new Map<string, { shareIds: string[]; lines: ReminderLine[] }>();
   for (const [shareId, line] of await linesFor(deps.db, deps.baseUrl, [...emailOf.keys()])) {
     const to = emailOf.get(shareId)!;
@@ -109,6 +111,11 @@ export async function sendDueReminders(deps: ReminderDeps, now = new Date()): Pr
     if (await deliver(deps, to, reminderEmail({ lines: person.lines, accountLink }), null)) {
       emails += 1;
       shares += person.shareIds.length;
+      // Only once the email has gone, so the log never claims a reminder that didn't arrive (spec §6.6).
+      await recordActivity(deps.db, {
+        kind: 'auto_reminder', eventId: null, actorUserId: null,
+        details: { amountSen: person.lines.reduce((sum, line) => sum + line.amountSen, 0) }, to: [userOf.get(to)],
+      }, now);
     } else {
       // Not sent: it doesn't count as one of the five, but it still waits for the next due date (spec §6.4).
       await deps.db.update(billShares).set({ autoReminders: sql`${billShares.autoReminders} - 1` })
@@ -133,7 +140,7 @@ export async function remindNow(deps: ReminderDeps, actor: SessionUser, billId: 
     if (kind !== 'member') throw conflict('Only people on Kaboom can be reminded.');
     const [share] = await tx.select({
       billPersonId: billShares.billPersonId, paymentStatus: billShares.paymentStatus, amountSen: billShares.amountSen,
-      remindedAt: billShares.remindedAt, email: user.email,
+      remindedAt: billShares.remindedAt, email: user.email, userId: user.id, name: user.name,
     })
       .from(billPeople)
       .innerJoin(billShares, eq(billShares.billPersonId, billPeople.id))
@@ -145,7 +152,7 @@ export async function remindNow(deps: ReminderDeps, actor: SessionUser, billId: 
     if (share.remindedAt && share.remindedAt >= startOfMalaysiaDay(now)) throw limitExceeded('Reminded today. You can remind again tomorrow.');
     await tx.update(billShares).set({ remindedAt: now }).where(eq(billShares.billPersonId, share.billPersonId));
     const owed = (await linesFor(tx, deps.baseUrl, [share.billPersonId])).get(share.billPersonId)!;
-    return { shareId: share.billPersonId, previous: share.remindedAt, email: share.email, owed };
+    return { shareId: share.billPersonId, previous: share.remindedAt, email: share.email, owed, eventId: bill.eventId, subject: { userId: share.userId, name: share.name } };
   });
 
   if (!(await deliver(deps, claimed.email, reminderEmail({ lines: [claimed.owed], remindedBy: actor.name }), actor.id))) {
@@ -154,4 +161,14 @@ export async function remindNow(deps: ReminderDeps, actor: SessionUser, billId: 
       .where(and(eq(billShares.billPersonId, claimed.shareId), eq(billShares.remindedAt, now)));
     throw new Error('The reminder could not be sent.');
   }
+  // Only once the email has gone (spec §6.6).
+  await recordActivity(deps.db, {
+    kind: 'reminded', eventId: claimed.eventId, billId, actorUserId: actor.id,
+    details: {
+      actorName: actor.name, eventTitle: claimed.owed.eventTitle, billDescription: claimed.owed.billDescription,
+      payerName: claimed.owed.payerName, amountSen: claimed.owed.amountSen,
+      subjectUserId: claimed.subject.userId, subjectName: claimed.subject.name,
+    },
+    to: [actor.id, claimed.subject.userId],
+  }, now);
 }

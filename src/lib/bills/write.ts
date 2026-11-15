@@ -8,6 +8,7 @@ import { formatAmount, MAX_TOTAL_SEN, parseAmount } from '../money';
 import { MAX_PHOTO_BYTES, sniffImageType, type PhotoType } from '../receipts/photo';
 import type { SessionUser } from '../session';
 import { goingMemberName, memberName, parsePersonKey, withBillLock, type BillContext } from './access';
+import { billFacts, recordBillActivity, subjectOf } from './log';
 
 /**
  * Bills while they're open: adding and editing them, entering meals, approving, sending back, and who is
@@ -134,6 +135,7 @@ export async function addBill(db: Db, actor: SessionUser, eventId: string, input
       id, eventId, payerParticipantId: payer, createdByParticipantId: me.participantId, description, totalSen, splitMode: input.splitMode,
     });
     if (photo) await savePhoto(tx, id, photo);
+    await recordBillActivity(tx, actor, { billId: id, eventId }, 'bill_added', { amountSen: totalSen }, facts => [facts.hostUserId]);
     return { id };
   });
 }
@@ -160,6 +162,13 @@ async function personOf(tx: Db, bill: BillContext, key: string): Promise<Person>
   if (!row) throw notFound();
   return { kind, name: row.guestName!, row };
 }
+
+/** How a split is written in an edit's Activity line. */
+const SPLIT_TEXT = { by_meal: 'by what each person ate', equal: 'equally' } as const;
+
+/** Who an Activity line about this person is about. */
+const subjectOfPerson = (tx: Db, person: Person) =>
+  subjectOf(tx, { participantId: person.kind === 'member' ? person.participantId : null, name: person.name });
 
 /** Whether a member answered Going. */
 async function isGoing(tx: Db, participantId: string): Promise<boolean> {
@@ -192,8 +201,10 @@ export async function updateBill(
     const photo = changes.photo?.length ? checkPhoto(changes.photo, fields) : null;
     settled(fields);
 
+    const before = await billFacts(tx, bill.billId);
+    let newPayerName: string | undefined;
     if (changes.payerParticipantId !== undefined && changes.payerParticipantId !== bill.payerParticipantId) {
-      await goingMemberName(tx, bill.eventId, changes.payerParticipantId);
+      newPayerName = await goingMemberName(tx, bill.eventId, changes.payerParticipantId);
     }
     if (totalSen !== undefined && totalSen !== bill.totalSen) {
       // Waiting and approved meals count; a sent-back one doesn't, which is why sending it back is the way out.
@@ -214,8 +225,20 @@ export async function updateBill(
       ...(changes.payerParticipantId === undefined ? {} : { payerParticipantId: changes.payerParticipantId }),
       updatedAt: new Date(),
     }).where(eq(bills.id, bill.billId));
+    const hadPhoto = (await tx.select({ billId: billPhotos.billId }).from(billPhotos).where(eq(billPhotos.billId, bill.billId))).length > 0;
     if (photo) await savePhoto(tx, bill.billId, photo);
     else if (changes.removePhoto) await tx.delete(billPhotos).where(eq(billPhotos.billId, bill.billId));
+
+    // What changed, for the Activity of the person editing and the organiser (spec §6.6).
+    const edits: { field: string; from?: string; to?: string }[] = [];
+    if (description !== undefined && description !== before.billDescription) edits.push({ field: 'description', from: before.billDescription, to: description });
+    if (totalSen !== undefined && totalSen !== bill.totalSen) edits.push({ field: 'total', from: formatAmount(bill.totalSen), to: formatAmount(totalSen) });
+    const splitMode = changes.splitMode as BillContext['splitMode'] | undefined;
+    if (splitMode !== undefined && splitMode !== bill.splitMode) edits.push({ field: 'split', from: SPLIT_TEXT[bill.splitMode], to: SPLIT_TEXT[splitMode] });
+    if (newPayerName !== undefined) edits.push({ field: 'payer', from: before.payerName, to: newPayerName });
+    if (photo) edits.push({ field: 'photo', to: hadPhoto ? 'replaced' : 'added' });
+    else if (changes.removePhoto && hadPhoto) edits.push({ field: 'photo', to: 'removed' });
+    if (edits.length > 0) await recordBillActivity(tx, actor, bill, 'bill_edited', { changes: edits }, facts => [facts.hostUserId]);
   });
 }
 
@@ -224,6 +247,8 @@ export async function deleteBill(db: Db, actor: SessionUser, billId: string): Pr
   return withBillLock(db, actor, billId, async (tx, bill) => {
     mustManage(bill);
     mustBeOpen(bill);
+    // Written first, so it names the bill; the bill's lines then stay without it (spec §6.6).
+    await recordBillActivity(tx, actor, bill, 'bill_deleted', {}, facts => [facts.hostUserId]);
     await tx.delete(bills).where(eq(bills.id, bill.billId));
     return { eventId: bill.eventId };
   });
@@ -251,6 +276,7 @@ export async function enterMeal(db: Db, actor: SessionUser, billId: string, meal
       enteredByParticipantId: me,
       decidedByParticipantId: bill.canManage ? me : null,
     });
+    await recordBillActivity(tx, actor, bill, 'meal_entered', { amountSen: mealSen }, () => []);
   });
 }
 
@@ -283,6 +309,8 @@ export async function enterMealFor(db: Db, actor: SessionUser, billId: string, p
     await saveMemberEntry(tx, bill, participantId, row, {
       mealSen, status: 'approved', note: null, enteredByParticipantId: me, decidedByParticipantId: me,
     });
+    const subject = await subjectOf(tx, { participantId, name });
+    await recordBillActivity(tx, actor, bill, 'meal_entered_for', { amountSen: mealSen, ...subject }, () => [subject.subjectUserId]);
   });
 }
 
@@ -307,6 +335,7 @@ export async function addGuest(db: Db, actor: SessionUser, billId: string, name:
     await tx.insert(billPeople).values({
       id: newId(), billId: bill.billId, guestName, mealSen, status: 'waiting', enteredByParticipantId: me, decidedByParticipantId: null,
     });
+    await recordBillActivity(tx, actor, bill, 'guest_added', { amountSen: mealSen, subjectName: guestName, subjectUserId: null }, () => []);
   });
 }
 
@@ -314,12 +343,12 @@ export async function addGuest(db: Db, actor: SessionUser, billId: string, name:
  * The entry a decision is about. It must still be waiting, at the amount the approver saw: anything else
  * means it changed underneath them (spec §11).
  */
-async function waitingEntry(tx: Db, bill: BillContext, key: string, expectedMealSen: number): Promise<BillPersonRow> {
+async function waitingEntry(tx: Db, bill: BillContext, key: string, expectedMealSen: number): Promise<{ person: Person; row: BillPersonRow }> {
   const person = await personOf(tx, bill, key);
   if (person.row?.status !== 'waiting' || person.row.mealSen !== expectedMealSen) {
     throw conflict(`${person.name} changed this meal. Check it again.`);
   }
-  return person.row;
+  return { person, row: person.row };
 }
 
 /** Approves a waiting meal, as long as it is still the amount the approver saw. */
@@ -327,10 +356,12 @@ export async function approveMeal(db: Db, actor: SessionUser, billId: string, pe
   await withBillLock(db, actor, billId, async (tx, bill) => {
     mustManage(bill);
     mustBeOpen(bill);
-    const row = await waitingEntry(tx, bill, personKey, expectedMealSen);
+    const { person, row } = await waitingEntry(tx, bill, personKey, expectedMealSen);
     await tx.update(billPeople)
       .set({ status: 'approved', note: null, decidedByParticipantId: bill.actorParticipantId, updatedAt: new Date() })
       .where(eq(billPeople.id, row.id));
+    const subject = await subjectOfPerson(tx, person);
+    await recordBillActivity(tx, actor, bill, 'meal_approved', { amountSen: expectedMealSen, ...subject }, () => [subject.subjectUserId]);
   });
 }
 
@@ -343,10 +374,12 @@ export async function sendBack(
     mustBeOpen(bill);
     const text = note.trim();
     if (text.length > NOTE_MAX) throw validation({ note: 'Keep the note to 120 characters or fewer.' });
-    const row = await waitingEntry(tx, bill, personKey, expectedMealSen);
+    const { person, row } = await waitingEntry(tx, bill, personKey, expectedMealSen);
     await tx.update(billPeople)
       .set({ status: 'sent_back', note: text === '' ? null : text, decidedByParticipantId: bill.actorParticipantId, updatedAt: new Date() })
       .where(eq(billPeople.id, row.id));
+    const subject = await subjectOfPerson(tx, person);
+    await recordBillActivity(tx, actor, bill, 'meal_sent_back', { amountSen: expectedMealSen, note: text === '' ? null : text, ...subject }, () => [subject.subjectUserId]);
   });
 }
 
@@ -368,6 +401,8 @@ export async function markNotOnBill(db: Db, actor: SessionUser, billId: string, 
         mealSen: null, status: 'not_on_bill', note: null, enteredByParticipantId: null, decidedByParticipantId: me,
       });
     }
+    const subject = await subjectOfPerson(tx, person);
+    await recordBillActivity(tx, actor, bill, 'removed_from_bill', subject, () => [subject.subjectUserId]);
   });
 }
 
@@ -385,5 +420,7 @@ export async function putBack(db: Db, actor: SessionUser, billId: string, person
     } else {
       await tx.delete(billPeople).where(eq(billPeople.id, person.row.id));
     }
+    const subject = await subjectOfPerson(tx, person);
+    await recordBillActivity(tx, actor, bill, 'put_back', subject, () => [subject.subjectUserId]);
   });
 }
