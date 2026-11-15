@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { createTestAuth } from './helpers/auth';
 import { addUser, eventWithMembers, participantOf } from './helpers/people';
+import { refusal } from './helpers/rules';
 import { createCaptureMailer, readCaptured } from '../../src/lib/mail/capture';
 import { emailLog, events, participants } from '../../src/lib/db/schema';
 import { createEvent, setAnswer } from '../../src/lib/events';
@@ -101,6 +102,18 @@ describe('inviting by email', () => {
     expect(retried.inviteTokenHash).not.toBe(failed.inviteTokenHash);
     await expect(retryInvite(flakyDeps, aina, eventId, failed.id))
       .rejects.toMatchObject({ kind: 'conflict', message: 'That invitation was sent. Ask them to check their spam folder.' });
+  });
+
+  it("won't send an invitation again to someone who has answered, even Maybe", async () => {
+    const { aina, eventId } = await organiserWithEvent();
+    const mei = await addUser(t.db, 'Mei');
+    const failing = { kind: 'capture' as const, send: vi.fn().mockRejectedValue(new Error('smtp down')) };
+    expect(results(await inviteByEmail({ ...deps, mailer: failing }, aina, eventId, mei.email))).toEqual(['invited']);
+    await setAnswer(t.db, mei, eventId, 'maybe');
+    const row = await rowFor(eventId, mei.email);
+    expect(row).toMatchObject({ answer: 'maybe', sendStatus: 'failed' });
+    expect((await refusal(retryInvite(deps, aina, eventId, row.id))).kind).toBe('not_found');
+    expect(await readCaptured(t.mailDir)).toHaveLength(0);
   });
 });
 

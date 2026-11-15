@@ -74,7 +74,8 @@ async function deliver(deps: ReminderDeps, to: string, content: ReturnType<typeo
 /**
  * The daily job. Every due share is claimed in one statement that also records the reminder, so a job delivered
  * twice, or two runs at once, never remind anyone twice: the second run finds nothing left to claim. Each person
- * then gets one email listing everything they owe. A failed send waits for the next due date.
+ * then gets one email listing everything they owe. A failed send waits for the next due date and isn't counted
+ * toward the five. Returns how many emails went out and how many shares they covered.
  */
 export async function sendDueReminders(deps: ReminderDeps, now = new Date()): Promise<{ emails: number; shares: number }> {
   const cutoff = threeDaysBefore(now);
@@ -93,26 +94,39 @@ export async function sendDueReminders(deps: ReminderDeps, now = new Date()): Pr
   if (claimed.rows.length === 0) return { emails: 0, shares: 0 };
 
   const emailOf = new Map(claimed.rows.map(row => [row.bill_person_id, row.email]));
-  const byPerson = new Map<string, ReminderLine[]>();
+  const byPerson = new Map<string, { shareIds: string[]; lines: ReminderLine[] }>();
   for (const [shareId, line] of await linesFor(deps.db, deps.baseUrl, [...emailOf.keys()])) {
     const to = emailOf.get(shareId)!;
-    byPerson.set(to, [...(byPerson.get(to) ?? []), line]);
+    const person = byPerson.get(to) ?? { shareIds: [], lines: [] };
+    person.shareIds.push(shareId);
+    person.lines.push(line);
+    byPerson.set(to, person);
   }
   const accountLink = `${trimmed(deps.baseUrl)}/account`;
   let emails = 0;
-  for (const [to, owed] of byPerson) {
-    if (await deliver(deps, to, reminderEmail({ lines: owed, accountLink }), null)) emails += 1;
+  let shares = 0;
+  for (const [to, person] of byPerson) {
+    if (await deliver(deps, to, reminderEmail({ lines: person.lines, accountLink }), null)) {
+      emails += 1;
+      shares += person.shareIds.length;
+    } else {
+      // Not sent: it doesn't count as one of the five, but it still waits for the next due date (spec §6.4).
+      await deps.db.update(billShares).set({ autoReminders: sql`${billShares.autoReminders} - 1` })
+        .where(inArray(billShares.billPersonId, person.shareIds));
+    }
   }
-  return { emails, shares: claimed.rows.length };
+  return { emails, shares };
 }
 
 /**
  * Remind: the payer or the organiser reminds someone about their share on a closed bill now. It counts as the
  * last reminder for the share, but not toward the automatic five, and it can be sent once a day. Turning off
- * automatic reminders doesn't stop it. If the email can't be sent, nothing is recorded, so it can be tried again.
+ * automatic reminders doesn't stop it. The reminder is recorded under the bill's lock, then the email goes out
+ * after it's released, so the bill's other buttons never wait for the mail server. If the email can't be sent,
+ * the record is taken back, so it can be tried again.
  */
 export async function remindNow(deps: ReminderDeps, actor: SessionUser, billId: string, personKey: string, now = new Date()): Promise<void> {
-  await withBillLock(deps.db, actor, billId, async (tx, bill) => {
+  const claimed = await withBillLock(deps.db, actor, billId, async (tx, bill) => {
     if (!bill.canManage) throw forbidden();
     if (bill.status !== 'closed') throw conflict('This bill is still open.');
     const { kind, id } = parsePersonKey(personKey);
@@ -129,11 +143,15 @@ export async function remindNow(deps: ReminderDeps, actor: SessionUser, billId: 
     if (!share) throw notFound();
     if (share.paymentStatus !== 'owed' || share.amountSen === 0) throw conflict('This payment changed. Check it again.');
     if (share.remindedAt && share.remindedAt >= startOfMalaysiaDay(now)) throw limitExceeded('Reminded today. You can remind again tomorrow.');
-
-    const owed = (await linesFor(tx, deps.baseUrl, [share.billPersonId])).get(share.billPersonId)!;
-    if (!(await deliver(deps, share.email, reminderEmail({ lines: [owed], remindedBy: actor.name }), actor.id))) {
-      throw new Error('The reminder could not be sent.');
-    }
     await tx.update(billShares).set({ remindedAt: now }).where(eq(billShares.billPersonId, share.billPersonId));
+    const owed = (await linesFor(tx, deps.baseUrl, [share.billPersonId])).get(share.billPersonId)!;
+    return { shareId: share.billPersonId, previous: share.remindedAt, email: share.email, owed };
   });
+
+  if (!(await deliver(deps, claimed.email, reminderEmail({ lines: [claimed.owed], remindedBy: actor.name }), actor.id))) {
+    // Not sent: take this Remind back, unless another reminder has been recorded for the share since.
+    await deps.db.update(billShares).set({ remindedAt: claimed.previous })
+      .where(and(eq(billShares.billPersonId, claimed.shareId), eq(billShares.remindedAt, now)));
+    throw new Error('The reminder could not be sent.');
+  }
 }

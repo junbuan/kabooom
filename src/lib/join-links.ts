@@ -73,7 +73,8 @@ export async function joinByLink(db: Db, actor: SessionUser, token: string, answ
     if (!event || event.cancelledAt) throw notFound();
     const row = await rowFor(tx, event.id, actor);
     if (row) {
-      if (row.userId !== actor.id || row.answer !== answer) {
+      // The organiser is always going (spec §6.2.1): a post through the link changes nothing for them.
+      if (row.role !== 'host' && (row.userId !== actor.id || row.answer !== answer)) {
         await tx.update(participants).set({ userId: actor.id, answer, answeredAt: now }).where(eq(participants.id, row.id));
       }
       return { eventId: event.id };

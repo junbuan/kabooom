@@ -24,6 +24,11 @@ export function createSmtpMailer(config: SmtpConfig, createTransport: typeof nod
     // A few reused connections: enough to send a batch of invitations without tripping Gmail's limits.
     pool: true,
     maxConnections: 3,
+    // A slow or silent mail server gives up in seconds rather than nodemailer's default of minutes, so a send
+    // never holds up a page or the daily job for long.
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 20_000,
   });
   return {
     kind: 'smtp',

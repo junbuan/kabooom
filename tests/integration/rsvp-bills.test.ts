@@ -4,7 +4,7 @@ import { createTestDb, type TestDb } from './helpers/db';
 import { addUser, billFor, eventWithMembers } from './helpers/people';
 import { refusal } from './helpers/rules';
 import { participants } from '../../src/lib/db/schema';
-import { addBill, enterMeal, updateBill } from '../../src/lib/bills/write';
+import { addBill, enterMeal, enterMealFor, updateBill } from '../../src/lib/bills/write';
 import { closeBill, markIPaid } from '../../src/lib/bills/settle';
 import { getBillForUser, listBillsForEvent, listPendingBills } from '../../src/lib/bills/read';
 import type { SessionUser } from '../../src/lib/session';
@@ -89,6 +89,21 @@ describe('bills and answers', () => {
     expect([after.payer.name, after.totalSen, after.canManage]).toEqual(['Fariq', 25750, true]);
     // Someone else who isn't going still can't be made the payer.
     expect((await refusal(updateBill(t.db, fariq, billId, { payerParticipantId: pid(mei) }))).kind).toBe('not_found');
+  });
+
+  it('lets the payer enter a meal only for people on the bill', async () => {
+    const { aina, fariq, mei } = await people();
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    const billId = await billFor(t.db, aina, eventId);
+    await enterMeal(t.db, fariq, billId, '40');
+    await answer(eventId, fariq, 'maybe');
+    await answer(eventId, mei, 'maybe');
+    // Fariq entered a meal, so stays on the bill and can still be entered for.
+    await enterMealFor(t.db, aina, billId, pid(fariq), '45');
+    // Mei isn't going and has no entry: a stale page can't put Mei on the bill.
+    expect(await refusal(enterMealFor(t.db, aina, billId, pid(mei), '30')))
+      .toMatchObject({ kind: 'conflict', message: "Mei isn't going, so isn't on this bill." });
+    expect((await getBillForUser(t.db, aina, billId)).people.map(p => [p.name, p.mealSen])).toEqual([['Aina', null], ['Fariq', 4500]]);
   });
 
   it("gives a member who isn't on an open bill no row of their own", async () => {

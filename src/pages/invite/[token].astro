@@ -6,7 +6,8 @@ import { getDb } from '../../lib/db/client';
 import { eventWhenText } from '../../lib/datetime';
 import { openInvite } from '../../lib/invites';
 
-// Where an invitation email leads. Signed out: what the invitation is for. Signed in: opening it joins (spec §5).
+// Where an invitation email leads. Signed out: what the invitation is for. Signed in: the event, where they answer
+// Going, Maybe or Can't go; opening the link doesn't answer it (spec §6.2.2).
 const token = Astro.params.token ?? '';
 const result = await openInvite(getDb(), token, Astro.locals.user);
 if (result.kind === 'ok') return Astro.redirect(`/events/${result.eventId}`);

@@ -93,7 +93,8 @@ export const events = pgTable('events', {
 
 /**
  * One row per person per event (Phase 1 §6.3): an invitation until an account is attached, and a
- * membership once they have joined (`answer` 'going'). `role` is 'host' or 'guest'.
+ * membership once they have answered (`answer` 'going', 'maybe' or 'declined'; 'invited' until then).
+ * `role` is 'host' or 'guest'.
  */
 export const participants = pgTable('participants', {
   id: text('id').primaryKey(),

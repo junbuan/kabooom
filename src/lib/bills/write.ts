@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, gt, inArray, isNotNull } from 'drizzle-orm';
 import type { Db } from '../db/client';
-import { billPeople, billPhotos, bills, events } from '../db/schema';
+import { billPeople, billPhotos, bills, events, participants } from '../db/schema';
 import { conflict, forbidden, limitExceeded, notFound, validation } from '../errors';
 import { requireMember } from '../events';
 import { newId } from '../ids';
@@ -161,6 +161,12 @@ async function personOf(tx: Db, bill: BillContext, key: string): Promise<Person>
   return { kind, name: row.guestName!, row };
 }
 
+/** Whether a member answered Going. */
+async function isGoing(tx: Db, participantId: string): Promise<boolean> {
+  const [row] = await tx.select({ answer: participants.answer }).from(participants).where(eq(participants.id, participantId));
+  return row?.answer === 'going';
+}
+
 type MemberEntry = Pick<BillPersonRow, 'mealSen' | 'status' | 'note' | 'enteredByParticipantId' | 'decidedByParticipantId'>;
 
 /** Writes a member's entry, creating their row on the first one. The bill is locked, so nobody else is writing it. */
@@ -271,6 +277,8 @@ export async function enterMealFor(db: Db, actor: SessionUser, billId: string, p
     settled(fields);
     const row = await memberRow(tx, bill, participantId);
     if (row?.status === 'not_on_bill') throw conflict(`${name} is marked as not on this bill. Put them back first.`);
+    // Only someone the bill lists: Going, or already on it. A stale page can't put a Maybe member on (spec §6.2.4).
+    if (!row && !(await isGoing(tx, participantId))) throw conflict(`${name} isn't going, so isn't on this bill.`);
     const me = bill.actorParticipantId;
     await saveMemberEntry(tx, bill, participantId, row, {
       mealSen, status: 'approved', note: null, enteredByParticipantId: me, decidedByParticipantId: me,

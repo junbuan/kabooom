@@ -31,6 +31,10 @@ const deleteError = deleteResult?.error
   : undefined;
 const joinResult = Astro.getActionResult(actions.events.answer);
 if (joinResult && !joinResult.error) return Astro.redirect(here);
+// An answer that wasn't taken says why, rather than leaving the old answer showing with no explanation.
+const answerError = joinResult?.error
+  ? (joinResult.error.code === 'CONFLICT' ? joinResult.error.message : 'Something went wrong. Try again.')
+  : undefined;
 const retryResult = Astro.getActionResult(actions.events.retryInvite);
 if (retryResult && !retryResult.error) return Astro.redirect(here);
 // A new invite link lands on a fresh copy of the page, which says so.
@@ -139,6 +143,7 @@ const retryError = retryResult?.error
 
     <section class="event-section" aria-labelledby="answer-heading">
       <h2 id="answer-heading">Your answer</h2>
+      {answerError && <p class="notice notice-error" role="alert">{answerError}</p>}
       {event.you.isOrganiser
         ? <p class="event-note">You're organising</p>
         : <AnswerButtons action={actions.events.answer.queryString} current={event.you.answer} hidden={{ eventId: event.id }} />}
@@ -259,7 +264,8 @@ const retryError = retryResult?.error
               </ul>
             </div>
           ))}
-          {waiting && <p class="event-note">{waiting}</p>}
+          {/* The organiser sees who hasn't answered under Invite by email; everyone else gets the count (spec §6.2.3). */}
+          {waiting && !event.you.isOrganiser && <p class="event-note">{waiting}</p>}
         </section>
 
         {inviteLink && (

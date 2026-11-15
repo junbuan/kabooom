@@ -47,7 +47,11 @@ describe('SMTP mailer', () => {
 
   it('opens a small pooled, secure connection on port 465', () => {
     createSmtpMailer(config, createTransport);
-    expect(createTransport).toHaveBeenLastCalledWith({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: 'u', pass: 'p' }, pool: true, maxConnections: 3 });
+    expect(createTransport).toHaveBeenLastCalledWith({
+      host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: 'u', pass: 'p' }, pool: true, maxConnections: 3,
+      // A slow or silent mail server gives up in seconds, not nodemailer's default of minutes.
+      connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000,
+    });
   });
   it('is not implicitly secure on other ports', () => {
     createSmtpMailer({ ...config, port: 587 }, createTransport);
@@ -94,7 +98,8 @@ describe('inviteEmail', () => {
   it('never treats a title as markup', () => {
     expect(email.html).toContain('Steamboat &lt;Night&gt;');
     expect(email.html).not.toContain('<Night>');
-  });  it('says the date is still to be decided while it is being voted on', () => {
+  });
+  it('says the date is still to be decided while it is being voted on', () => {
     const voting = inviteEmail({ hostName: 'Aina', title: 'Steamboat Night', when: { startsAt: new Date('2026-10-31T11:00:00Z'), endsAt: null, allDay: false }, place: 'Haidilao SS15', link: 'http://localhost:4329/invite/abc', dateVoteOpen: true });
     expect(voting.text).toContain('Date to be decided · Haidilao SS15');
     expect(voting.html).toContain('Date to be decided · Haidilao SS15');

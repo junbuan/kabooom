@@ -39,7 +39,8 @@ export interface BillView {
   payer: { participantId: string; name: string; isYou: boolean; payDetails: string; hasPayQr: boolean };
   /**
    * In bill order: the organiser, then members by when they were invited, then people not on Kaboom by
-   * when they were added. Open: everyone in the event. Closed: exactly the people with shares, frozen.
+   * when they were added. Open: the people going and anyone with an entry. Closed: exactly the people with
+   * shares, frozen.
    */
   people: BillPersonView[];
   you: BillPersonView | null;
@@ -104,9 +105,9 @@ type ShareRow = typeof billShares.$inferSelect;
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
 /**
- * The people on a bill in bill order. Open: every member of the event (someone with no entry yet is
- * "Not entered", including people who joined after the bill was added), then the people not on Kaboom.
- * Closed: exactly the people with shares, so later joiners never appear.
+ * The people on a bill in bill order. Open: the members going (someone with no entry yet is "Not entered",
+ * including people who joined after the bill was added) and any member with an entry whatever they answer,
+ * then the people not on Kaboom. Closed: exactly the people with shares, so later joiners never appear.
  */
 function assemblePeople(members: EventMember[], rows: BillPersonRow[], shares: ShareRow[] | null): BillPerson[] {
   const shareOf = new Map((shares ?? []).map(share => [share.billPersonId, share]));

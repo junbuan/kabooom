@@ -104,6 +104,21 @@ describe('the daily reminders', () => {
     expect(mail.text).not.toContain('How to pay Mei');
   });
 
+  it("doesn't count a reminder that couldn't be sent, and tries again at the next due date", async () => {
+    const aina = await addUser(t.db, 'Aina');
+    const fariq = await addUser(t.db, 'Fariq');
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq]);
+    await closedBill(aina, eventId, 4);
+    const failing = { kind: 'capture' as const, send: async () => { throw new Error('smtp down'); } };
+    expect(await sendDueReminders({ ...deps, mailer: failing }, now)).toEqual({ emails: 0, shares: 0 });
+    // Like any reminder, it waits three days...
+    expect(await sendDueReminders(deps, now)).toEqual({ emails: 0, shares: 0 });
+    // ...and the failed one doesn't use up any of the five.
+    for (let i = 1; i <= 5; i++) expect((await sendDueReminders(deps, plusDays(now, 3 * i))).shares).toBe(1);
+    expect((await sendDueReminders(deps, plusDays(now, 18))).shares).toBe(0);
+    expect(await sent()).toHaveLength(5);
+  });
+
   it('never reminds twice when the job runs twice at once', async () => {
     const aina = await addUser(t.db, 'Aina');
     const fariq = await addUser(t.db, 'Fariq');
@@ -112,6 +127,34 @@ describe('the daily reminders', () => {
     const [a, b] = await Promise.all([sendDueReminders(deps, now), sendDueReminders(deps, now)]);
     expect(a.shares + b.shares).toBe(1);
     expect(await sent()).toHaveLength(1);
+  });
+
+  it('never reminds twice when two runs are made to wait on the same share', async () => {
+    const aina = await addUser(t.db, 'Aina');
+    const fariq = await addUser(t.db, 'Fariq');
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq]);
+    await closedBill(aina, eventId, 4);
+    const [{ id: shareId }] = await t.db.select({ id: billShares.billPersonId }).from(billShares).where(eq(billShares.paymentStatus, 'owed'));
+    // A third transaction holds the share's row, so both runs queue up behind it before either can claim it.
+    const holder = await t.pool.connect();
+    try {
+      await holder.query('begin');
+      await holder.query('select 1 from bill_shares where bill_person_id = $1 for update', [shareId]);
+      const runs = Promise.all([sendDueReminders(deps, now), sendDueReminders(deps, now)]);
+      let waiting = 0;
+      for (let i = 0; i < 100 && waiting < 2; i++) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+        const { rows } = await t.pool.query(`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`);
+        waiting = rows[0].n;
+      }
+      expect(waiting).toBe(2);
+      await holder.query('commit');
+      const [a, b] = await runs;
+      expect(a.shares + b.shares).toBe(1);
+      expect(await sent()).toHaveLength(1);
+    } finally {
+      holder.release();
+    }
   });
 });
 
@@ -143,6 +186,37 @@ describe('Remind', () => {
     await setAutoReminders(t.db, fariq, true);
     expect(await sendDueReminders(deps, plusDays(now, 3))).toEqual({ emails: 1, shares: 1 });
     expect((await sent()).at(-1)!.to).toBe(mei.email);
+  });
+
+  it("doesn't keep the bill waiting while the reminder email is on its way", async () => {
+    const aina = await addUser(t.db, 'Aina');
+    const fariq = await addUser(t.db, 'Fariq');
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq]);
+    const billId = await closedBill(aina, eventId, 1);
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const slow = { kind: 'capture' as const, send: async () => { await gate; } };
+    const reminding = remindNow({ ...deps, mailer: slow }, aina, billId, memberKey(pid(fariq)), now);
+    // While the email is still being sent, Fariq says they've paid: that mustn't wait for the email.
+    const paid = markIPaid(t.db, fariq, billId).then(() => 'paid');
+    const first = await Promise.race([paid, new Promise(resolve => setTimeout(() => resolve('still waiting'), 1500))]);
+    release();
+    await reminding;
+    await paid;
+    expect(first).toBe('paid');
+  });
+
+  it("gives the day's Remind back when the email couldn't be sent", async () => {
+    const aina = await addUser(t.db, 'Aina');
+    const fariq = await addUser(t.db, 'Fariq');
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq]);
+    const billId = await closedBill(aina, eventId, 1);
+    const failing = { kind: 'capture' as const, send: async () => { throw new Error('smtp down'); } };
+    await expect(remindNow({ ...deps, mailer: failing }, aina, billId, memberKey(pid(fariq)), now)).rejects.toThrow();
+    await remindNow(deps, aina, billId, memberKey(pid(fariq)), plusHours(now, 1));
+    expect(await sent()).toHaveLength(1);
+    const log = await t.db.select().from(emailLog).where(eq(emailLog.kind, 'reminder'));
+    expect(log.map(row => row.status)).toEqual(['failed', 'sent']);
   });
 
   it('only reminds people on Kaboom, on a closed bill', async () => {

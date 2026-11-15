@@ -8,9 +8,9 @@ import { newId } from './ids';
 import type { SessionUser } from './session';
 
 /**
- * Events: creating, seeing, listing and joining (spec §5; Phase 1 §7.1).
- * A member is someone who has joined: their participant row has an account and `answer` 'going'.
- * The organiser is a member from the start.
+ * Events: creating, seeing, listing and answering (spec §5, §6.2; Phase 1 §7.1).
+ * A member is someone who has answered Going, Maybe or Can't go: their participant row has an account and an
+ * `answer` other than 'invited'. The organiser is a member from the start, and always going.
  */
 
 const RETRY_AFTER_MS = 2 * 60 * 1000;

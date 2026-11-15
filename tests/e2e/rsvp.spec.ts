@@ -49,3 +49,33 @@ test('Add a bill offers only the people going as the payer', async ({ browser })
   await host.goto(`${eventUrl}/bills/new`);
   await expect(host.getByLabel('Paid by').locator('option')).toHaveText(['Aina', 'Fariq']);
 });
+
+test('the organiser gets the list of who hasn\'t answered, and everyone else the count', async ({ browser }) => {
+  const host = await (await browser.newContext()).newPage();
+  const eventUrl = await newEventAsOrganiser(host);
+  const friend = await joinedFriend(browser, host, eventUrl, 'Fariq');
+  await host.goto(eventUrl);
+  await host.getByLabel('Email addresses').fill('not-yet@example.com');
+  await host.getByRole('button', { name: 'Send invitations' }).click();
+  await expect(host.getByRole('status')).toHaveText('1 invited');
+  await expect(host.getByRole('heading', { level: 3, name: 'Not answered yet' })).toBeVisible();
+  await expect(host.getByText('1 more invited')).toHaveCount(0);
+  await friend.goto(eventUrl);
+  await expect(friend.getByText('1 more invited')).toBeVisible();
+});
+
+test('a refused answer is explained instead of silently ignored', async ({ page }) => {
+  const eventUrl = await newEventAsOrganiser(page);
+  // The organiser has no answer buttons; a hand-made post is refused, and the page says why.
+  await page.evaluate(() => {
+    const form = Object.assign(document.createElement('form'), { method: 'POST', action: `${location.pathname}?_action=events.answer` });
+    const eventId = location.pathname.split('/')[2];
+    for (const [name, value] of [['eventId', eventId], ['answer', 'declined']]) {
+      form.append(Object.assign(document.createElement('input'), { type: 'hidden', name, value }));
+    }
+    document.body.append(form);
+    form.submit();
+  });
+  await expect(page.getByRole('alert')).toHaveText("You're organising, so you're always going.");
+  await expect(page).toHaveURL(new RegExp(`^${eventUrl}`));
+});

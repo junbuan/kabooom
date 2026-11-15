@@ -175,7 +175,8 @@ export async function retryInvite(deps: InviteDeps, actor: SessionUser, eventId:
   const event = await organiserOf(deps.db, actor, eventId);
   const [row] = await deps.db.select().from(participants)
     .where(and(eq(participants.id, participantId), eq(participants.eventId, eventId), eq(participants.role, 'guest')));
-  if (!row || row.answer === 'going') throw notFound();
+  // Only an invitation nobody has answered yet can be sent again; once answered, it isn't in the list any more.
+  if (!row || row.answer !== 'invited') throw notFound();
   const lastTry = (row.lastSentAt ?? row.invitedAt).getTime();
   const retryable = row.sendStatus === 'failed' || (row.sendStatus === 'pending' && now.getTime() - lastTry > RETRY_AFTER_MS);
   if (!retryable) throw conflict('That invitation was sent. Ask them to check their spam folder.');
@@ -189,7 +190,8 @@ export async function retryInvite(deps: InviteDeps, actor: SessionUser, eventId:
 
 /**
  * What an invitation link leads to (Phase 1 §7.2). Signed out, it shows a summary. Signed in, it attaches
- * the invitation to the actor if it is still free, and opening it counts as joining (spec §5).
+ * the invitation to the actor if it is still free. Opening it doesn't answer it: an answer someone already
+ * gave stays, and otherwise they pick Going, Maybe or Can't go on the event page (spec §6.2.2).
  */
 export async function openInvite(db: Db, token: string, actor: SessionUser | null): Promise<OpenInviteResult> {
   const [row] = await db.select().from(participants).where(eq(participants.inviteTokenHash, hashToken(token)));

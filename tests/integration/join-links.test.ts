@@ -71,6 +71,13 @@ describe('an event\'s invite link', () => {
     expect(rows.find(r => r.email === mei.email.toLowerCase())).toMatchObject({ userId: mei.id, answer: 'maybe' });
   });
 
+  it("leaves the organiser going, whatever a post through the link says", async () => {
+    const { aina } = await people();
+    const { eventId } = await eventWithMembers(t.db, aina, []);
+    expect(await joinByLink(t.db, aina, await tokenOf(eventId), 'declined')).toEqual({ eventId });
+    expect((await rowsIn(eventId))[0]).toMatchObject({ userId: aina.id, role: 'host', answer: 'going' });
+  });
+
   it('stops at 50 people, but lets someone already invited in', async () => {
     const { aina, mei, sam } = await people();
     const { eventId } = await eventWithMembers(t.db, aina, []);
