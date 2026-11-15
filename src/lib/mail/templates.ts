@@ -1,4 +1,5 @@
 import { eventWhenText, type EventWhen } from '../datetime';
+import { formatAmount } from '../money';
 
 /**
  * Every email Kaboom sends. Each has a plain-text part and an HTML part that say the same thing.
@@ -50,6 +51,38 @@ export function inviteEmail(input: { hostName: string; title: string; when: Even
       `<p style="margin:0 0 20px;font-size:15px;color:#4A4936;">${escapeHtml(when)}</p>` +
       `<p style="margin:0 0 20px;"><a href="${escapeHtml(input.link)}" style="display:inline-block;padding:12px 20px;border-radius:12px;background:#364224;color:#FDF7EA;font-size:15px;font-weight:600;text-decoration:none;">View invitation</a></p>` +
       `<p style="margin:0;font-size:14px;color:#68665A;">If you weren't expecting this, you can ignore this email.</p>`,
+    ),
+  };
+}
+
+/** One share in a reminder: what's owed, to whom, for which bill, and how to pay them ('' when not set). */
+export interface ReminderLine { amountSen: number; payerName: string; billDescription: string; eventTitle: string; link: string; payDetails: string }
+
+/**
+ * A reminder about money someone owes (spec §6.4): one line per share, each with its bill's link and the payer's
+ * "How to pay me". The daily email ends with how to turn these reminders off. One a friend sent with Remind
+ * says who sent it instead: turning reminders off doesn't stop those.
+ */
+export function reminderEmail(input: { lines: ReminderLine[]; accountLink?: string; remindedBy?: string }): EmailContent {
+  const total = input.lines.reduce((sum, line) => sum + line.amountSen, 0);
+  const intro = input.remindedBy ? `${input.remindedBy} sent you a reminder.` : "Here's what you still owe on Kaboom.";
+  const owed = (line: ReminderLine) => `${formatAmount(line.amountSen)} to ${line.payerName} for ${line.billDescription} (${line.eventTitle})`;
+  const howToPay = (line: ReminderLine) => (line.payDetails ? `How to pay ${line.payerName}: ${line.payDetails}` : '');
+  const ending = input.accountLink ? `Turn these reminders off on your Account page: ${input.accountLink}` : '';
+  const blocks = input.lines.map(line => [owed(line), line.link, howToPay(line)].filter(Boolean).join('\n'));
+  return {
+    subject: `Reminder: you owe ${formatAmount(total)} on Kaboom`,
+    text: `${[intro, ...blocks, ending].filter(Boolean).join('\n\n')}\n`,
+    html: wrap(
+      `<p style="margin:0 0 18px;font-size:16px;">${escapeHtml(intro)}</p>` +
+      input.lines.map(line =>
+        `<p style="margin:0 0 16px;font-size:15px;"><strong>${escapeHtml(owed(line))}</strong><br>` +
+        `<a href="${escapeHtml(line.link)}" style="color:#90623C;">View bill</a>` +
+        (line.payDetails ? `<br>${escapeHtml(howToPay(line))}` : '') +
+        `</p>`).join('') +
+      (input.accountLink
+        ? `<p style="margin:0;font-size:14px;color:#68665A;">Turn these reminders off on your <a href="${escapeHtml(input.accountLink)}" style="color:#68665A;">Account page</a>.</p>`
+        : ''),
     ),
   };
 }

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { selectMailer } from '../../src/lib/mail/mailer';
 import { createCaptureMailer, readCaptured } from '../../src/lib/mail/capture';
 import { createSmtpMailer } from '../../src/lib/mail/smtp';
-import { inviteEmail, signInCodeEmail } from '../../src/lib/mail/templates';
+import { inviteEmail, signInCodeEmail, reminderEmail } from '../../src/lib/mail/templates';
 
 const smtp = { SMTP_HOST: 'smtp.gmail.com', SMTP_PORT: '465', SMTP_USER: 'u', SMTP_PASS: 'p', MAIL_FROM: 'Kaboom <k@example.com>' };
 const message = { to: 'a@example.com', subject: 'Hi', html: '<p>Hi</p>', text: 'Hi' };
@@ -98,5 +98,30 @@ describe('inviteEmail', () => {
     const voting = inviteEmail({ hostName: 'Aina', title: 'Steamboat Night', when: { startsAt: new Date('2026-10-31T11:00:00Z'), endsAt: null, allDay: false }, place: 'Haidilao SS15', link: 'http://localhost:4329/invite/abc', dateVoteOpen: true });
     expect(voting.text).toContain('Date to be decided · Haidilao SS15');
     expect(voting.html).toContain('Date to be decided · Haidilao SS15');
+  });
+});
+
+describe('reminderEmail', () => {
+  const steamboat = { amountSen: 5989, payerName: 'Aina', billDescription: 'Haidilao <SS15>', eventTitle: 'Steamboat Night', link: 'http://localhost:4329/events/e1/bills/b1', payDetails: 'Maybank 1234' };
+  const karaoke = { amountSen: 4500, payerName: 'Mei', billDescription: 'Bubble tea', eventTitle: 'Karaoke', link: 'http://localhost:4329/events/e2/bills/b2', payDetails: '' };
+  const email = reminderEmail({ lines: [steamboat, karaoke], accountLink: 'http://localhost:4329/account' });
+  it('adds up what is owed in the subject', () => expect(email.subject).toBe('Reminder: you owe RM 104.89 on Kaboom'));
+  it('lists each share with its link and, when set, how to pay', () => {
+    expect(email.text).toContain('RM 59.89 to Aina for Haidilao <SS15> (Steamboat Night)\nhttp://localhost:4329/events/e1/bills/b1\nHow to pay Aina: Maybank 1234');
+    expect(email.text).toContain('RM 45.00 to Mei for Bubble tea (Karaoke)\nhttp://localhost:4329/events/e2/bills/b2');
+    expect(email.text).not.toContain('How to pay Mei');
+    expect(email.text).toContain('Turn these reminders off on your Account page: http://localhost:4329/account');
+    expect(email.html).toMatch(/href="http:\/\/localhost:4329\/events\/e1\/bills\/b1"/);
+    expect(email.html).toContain('How to pay Aina: Maybank 1234');
+  });
+  it('never treats what it is given as markup', () => {
+    expect(email.html).toContain('Haidilao &lt;SS15&gt;');
+    expect(email.html).not.toContain('<SS15>');
+  });
+  it('says who sent a reminder by hand, with no way to turn it off', () => {
+    const byHand = reminderEmail({ lines: [steamboat], remindedBy: 'Aina' });
+    expect(byHand.subject).toBe('Reminder: you owe RM 59.89 on Kaboom');
+    expect(byHand.text).toContain('Aina sent you a reminder.');
+    expect(byHand.text).not.toContain('Turn these reminders off');
   });
 });

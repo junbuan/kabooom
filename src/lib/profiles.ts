@@ -57,3 +57,15 @@ export async function setPayQr(db: Db, actor: SessionUser, bytes: Uint8Array | n
   await db.insert(profiles).values({ userId: actor.id, ...qr })
     .onConflictDoUpdate({ target: profiles.userId, set: { ...qr, updatedAt: new Date() } });
 }
+
+/** Whether someone gets the daily emails about money they owe (spec §6.4). On unless they turned them off. */
+export async function getAutoReminders(db: Db, userId: string): Promise<boolean> {
+  const [row] = await db.select({ off: profiles.autoRemindersOff }).from(profiles).where(eq(profiles.userId, userId));
+  return !(row?.off ?? false);
+}
+
+/** Turns the actor's automatic reminders on or off. A friend's Remind still reaches them either way. */
+export async function setAutoReminders(db: Db, actor: SessionUser, on: boolean): Promise<void> {
+  await db.insert(profiles).values({ userId: actor.id, autoRemindersOff: !on })
+    .onConflictDoUpdate({ target: profiles.userId, set: { autoRemindersOff: !on, updatedAt: new Date() } });
+}

@@ -1,0 +1,139 @@
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import type { Db } from './db/client';
+import { billPeople, billShares, bills, events, participants, profiles, user } from './db/schema';
+import { parsePersonKey, withBillLock } from './bills/access';
+import { startOfMalaysiaDay } from './datetime';
+import { conflict, forbidden, limitExceeded, notFound } from './errors';
+import { recordEmail } from './mail/log';
+import type { Mailer } from './mail/mailer';
+import { reminderEmail, type ReminderLine } from './mail/templates';
+import { getPayDetails } from './profiles';
+import type { SessionUser } from './session';
+
+/**
+ * Payment reminders (spec §6.4): a daily job emails people who still owe on closed bills, and the payer or
+ * organiser can send one now with Remind.
+ */
+
+export const REMIND_EVERY_DAYS = 3;
+export const MAX_AUTO_REMINDERS = 5;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export interface ReminderDeps { db: Db; mailer: Mailer; baseUrl: string }
+
+/**
+ * Anything before this moment was at least three days ago. Days are whole days in Malaysia: the job runs once a
+ * day at about 9 AM, so a reminder sent at 9:00:05 on Monday is due again at 9:00:01 on Thursday, not Friday.
+ */
+function threeDaysBefore(now: Date): Date {
+  return new Date(startOfMalaysiaDay(now).getTime() - (REMIND_EVERY_DAYS - 1) * DAY_MS);
+}
+
+const trimmed = (baseUrl: string) => baseUrl.replace(/\/+$/, '');
+
+/** What a reminder says about each of some shares, oldest bill first, with each payer's "How to pay me" looked up once. */
+async function linesFor(db: Db, baseUrl: string, shareIds: string[]): Promise<Map<string, ReminderLine>> {
+  const payer = participants;
+  const rows = await db.select({
+    billPersonId: billShares.billPersonId, amountSen: billShares.amountSen, billId: bills.id, eventId: bills.eventId,
+    description: bills.description, eventTitle: events.title, payerUserId: payer.userId, payerName: user.name,
+  })
+    .from(billShares)
+    .innerJoin(bills, eq(bills.id, billShares.billId))
+    .innerJoin(events, eq(events.id, bills.eventId))
+    .innerJoin(payer, eq(payer.id, bills.payerParticipantId))
+    .innerJoin(user, eq(user.id, payer.userId))
+    .where(inArray(billShares.billPersonId, shareIds))
+    .orderBy(asc(bills.closedAt), asc(bills.id));
+  const payDetails = new Map<string, string>();
+  for (const row of rows) {
+    if (row.payerUserId && !payDetails.has(row.payerUserId)) payDetails.set(row.payerUserId, await getPayDetails(db, row.payerUserId));
+  }
+  return new Map(rows.map(row => [row.billPersonId, {
+    amountSen: row.amountSen,
+    payerName: row.payerName,
+    billDescription: row.description,
+    eventTitle: row.eventTitle,
+    link: `${trimmed(baseUrl)}/events/${row.eventId}/bills/${row.billId}`,
+    payDetails: payDetails.get(row.payerUserId ?? '') ?? '',
+  }]));
+}
+
+/** Sends one email and logs it. A failed send is logged and reported, never thrown. */
+async function deliver(deps: ReminderDeps, to: string, content: ReturnType<typeof reminderEmail>, sentBy: string | null): Promise<boolean> {
+  try {
+    await deps.mailer.send({ to, ...content });
+    await recordEmail(deps.db, { kind: 'reminder', toEmail: to, sentBy, status: 'sent' });
+    return true;
+  } catch (error) {
+    await recordEmail(deps.db, { kind: 'reminder', toEmail: to, sentBy, status: 'failed', error: error instanceof Error ? error.message : String(error) });
+    return false;
+  }
+}
+
+/**
+ * The daily job. Every due share is claimed in one statement that also records the reminder, so a job delivered
+ * twice, or two runs at once, never remind anyone twice: the second run finds nothing left to claim. Each person
+ * then gets one email listing everything they owe. A failed send waits for the next due date.
+ */
+export async function sendDueReminders(deps: ReminderDeps, now = new Date()): Promise<{ emails: number; shares: number }> {
+  const cutoff = threeDaysBefore(now);
+  const claimed = await deps.db.execute<{ bill_person_id: string; email: string }>(sql`
+    update ${billShares} as s
+    set reminded_at = ${now}, auto_reminders = s.auto_reminders + 1
+    from ${bills} as b, ${billPeople} as bp, ${participants} as p, ${user} as u
+    where b.id = s.bill_id and bp.id = s.bill_person_id and p.id = bp.participant_id and u.id = p.user_id
+      and b.status = 'closed' and b.closed_at < ${cutoff}
+      and s.payment_status = 'owed' and s.amount_sen > 0
+      and bp.participant_id <> b.payer_participant_id
+      and (s.reminded_at is null or s.reminded_at < ${cutoff})
+      and s.auto_reminders < ${MAX_AUTO_REMINDERS}
+      and not exists (select 1 from ${profiles} as pr where pr.user_id = u.id and pr.auto_reminders_off)
+    returning s.bill_person_id, u.email`);
+  if (claimed.rows.length === 0) return { emails: 0, shares: 0 };
+
+  const emailOf = new Map(claimed.rows.map(row => [row.bill_person_id, row.email]));
+  const byPerson = new Map<string, ReminderLine[]>();
+  for (const [shareId, line] of await linesFor(deps.db, deps.baseUrl, [...emailOf.keys()])) {
+    const to = emailOf.get(shareId)!;
+    byPerson.set(to, [...(byPerson.get(to) ?? []), line]);
+  }
+  const accountLink = `${trimmed(deps.baseUrl)}/account`;
+  let emails = 0;
+  for (const [to, owed] of byPerson) {
+    if (await deliver(deps, to, reminderEmail({ lines: owed, accountLink }), null)) emails += 1;
+  }
+  return { emails, shares: claimed.rows.length };
+}
+
+/**
+ * Remind: the payer or the organiser reminds someone about their share on a closed bill now. It counts as the
+ * last reminder for the share, but not toward the automatic five, and it can be sent once a day. Turning off
+ * automatic reminders doesn't stop it. If the email can't be sent, nothing is recorded, so it can be tried again.
+ */
+export async function remindNow(deps: ReminderDeps, actor: SessionUser, billId: string, personKey: string, now = new Date()): Promise<void> {
+  await withBillLock(deps.db, actor, billId, async (tx, bill) => {
+    if (!bill.canManage) throw forbidden();
+    if (bill.status !== 'closed') throw conflict('This bill is still open.');
+    const { kind, id } = parsePersonKey(personKey);
+    if (kind !== 'member') throw conflict('Only people on Kaboom can be reminded.');
+    const [share] = await tx.select({
+      billPersonId: billShares.billPersonId, paymentStatus: billShares.paymentStatus, amountSen: billShares.amountSen,
+      remindedAt: billShares.remindedAt, email: user.email,
+    })
+      .from(billPeople)
+      .innerJoin(billShares, eq(billShares.billPersonId, billPeople.id))
+      .innerJoin(participants, eq(participants.id, billPeople.participantId))
+      .innerJoin(user, eq(user.id, participants.userId))
+      .where(and(eq(billPeople.billId, bill.billId), eq(billPeople.participantId, id)));
+    if (!share) throw notFound();
+    if (share.paymentStatus !== 'owed' || share.amountSen === 0) throw conflict('This payment changed. Check it again.');
+    if (share.remindedAt && share.remindedAt >= startOfMalaysiaDay(now)) throw limitExceeded('Reminded today. You can remind again tomorrow.');
+
+    const owed = (await linesFor(tx, deps.baseUrl, [share.billPersonId])).get(share.billPersonId)!;
+    if (!(await deliver(deps, share.email, reminderEmail({ lines: [owed], remindedBy: actor.name }), actor.id))) {
+      throw new Error('The reminder could not be sent.');
+    }
+    await tx.update(billShares).set({ remindedAt: now }).where(eq(billShares.billPersonId, share.billPersonId));
+  });
+}

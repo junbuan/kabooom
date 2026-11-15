@@ -203,6 +203,10 @@ export const billShares = pgTable('bill_shares', {
   saysPaidAt: at('says_paid_at'),
   paidAt: at('paid_at'),
   paidByParticipantId: text('paid_by_participant_id'),
+  /** When the person was last reminded about this share, automatically or by a Remind (spec §6.4). */
+  remindedAt: at('reminded_at'),
+  /** How many automatic reminders went out for this share; they stop at 5. */
+  autoReminders: integer('auto_reminders').notNull().default(0),
 }, t => [index('bill_shares_bill_id_idx').on(t.billId)]);
 
 /** "How to pay me", kept apart from the sign-in library's user table. */
@@ -212,5 +216,7 @@ export const profiles = pgTable('profiles', {
   /** A DuitNow or bank QR code, stored as the image type its bytes showed. Both columns are set, or neither. */
   payQrType: text('pay_qr_type'),
   payQr: bytea('pay_qr'),
+  /** True when the person turned off automatic reminders about money they owe (spec §6.4). */
+  autoRemindersOff: boolean('auto_reminders_off').notNull().default(false),
   updatedAt: at('updated_at').notNull().defaultNow(),
 });

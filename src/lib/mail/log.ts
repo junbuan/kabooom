@@ -2,7 +2,7 @@ import { and, count, eq, gte } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { emailLog } from '../db/schema';
 
-export type EmailKind = 'signin_code' | 'invite';
+export type EmailKind = 'signin_code' | 'invite' | 'reminder';
 
 /** Notes one attempt to send an email, whether it worked or not. */
 export async function recordEmail(

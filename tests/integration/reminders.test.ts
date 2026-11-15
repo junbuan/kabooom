@@ -1,0 +1,162 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { eq } from 'drizzle-orm';
+import { createTestDb, type TestDb } from './helpers/db';
+import { addUser, billFor, eventWithMembers } from './helpers/people';
+import { refusal } from './helpers/rules';
+import { billPeople, billShares, bills, emailLog } from '../../src/lib/db/schema';
+import { memberKey } from '../../src/lib/bills/access';
+import { getBillForUser } from '../../src/lib/bills/read';
+import { closeBill, markIPaid } from '../../src/lib/bills/settle';
+import { addGuest, approveMeal } from '../../src/lib/bills/write';
+import { createCaptureMailer, readCaptured } from '../../src/lib/mail/capture';
+import { getAutoReminders, setAutoReminders, setPayDetails } from '../../src/lib/profiles';
+import { remindNow, sendDueReminders, type ReminderDeps } from '../../src/lib/reminders';
+import type { SessionUser } from '../../src/lib/session';
+
+/** Payment reminders (spec §6.4). Every test has a database of its own: the daily job looks at every bill. */
+
+let t: TestDb;
+let dir: string;
+let deps: ReminderDeps;
+beforeEach(async () => {
+  t = await createTestDb();
+  dir = await mkdtemp(join(tmpdir(), 'kaboom-reminders-'));
+  deps = { db: t.db, mailer: createCaptureMailer(dir), baseUrl: 'http://localhost:4329' };
+});
+afterEach(async () => { await t.drop(); });
+
+// 9 AM in Malaysia on Friday 20 November 2026, when the daily job runs.
+const now = new Date('2026-11-20T01:00:00Z');
+const plusDays = (at: Date, days: number) => new Date(at.getTime() + days * 24 * 60 * 60 * 1000);
+const plusHours = (at: Date, hours: number) => new Date(at.getTime() + hours * 60 * 60 * 1000);
+
+/** A bill split equally and closed `daysAgo` days before `now`: RM 60.00 between two people is RM 30.00 each. */
+async function closedBill(payer: SessionUser, eventId: string, daysAgo: number, overrides: { total?: string; description?: string } = {}) {
+  const billId = await billFor(t.db, payer, eventId, { total: '60.00', splitMode: 'equal', ...overrides });
+  await closeBill(t.db, payer, billId);
+  await t.db.update(bills).set({ closedAt: plusDays(now, -daysAgo) }).where(eq(bills.id, billId));
+  return billId;
+}
+const sent = async () => readCaptured(dir);
+
+describe('the daily reminders', () => {
+  it('reminds people who still owe, three days after closing, then every three days, five times at most', async () => {
+    const aina = await addUser(t.db, 'Aina');
+    const fariq = await addUser(t.db, 'Fariq');
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq]);
+    const billId = await closedBill(aina, eventId, 4);
+    expect(await sendDueReminders(deps, now)).toEqual({ emails: 1, shares: 1 });
+    expect(await sendDueReminders(deps, now)).toEqual({ emails: 0, shares: 0 });
+    expect(await sendDueReminders(deps, plusDays(now, 2))).toEqual({ emails: 0, shares: 0 });
+    for (let i = 1; i <= 4; i++) expect((await sendDueReminders(deps, plusDays(now, 3 * i))).shares).toBe(1);
+    expect((await sendDueReminders(deps, plusDays(now, 15))).shares).toBe(0);
+
+    const mail = (await sent()).at(-1)!;
+    expect(mail.to).toBe(fariq.email);
+    expect(mail.subject).toBe('Reminder: you owe RM 30.00 on Kaboom');
+    expect(mail.text).toContain('RM 30.00 to Aina for Haidilao SS15 (Steamboat Night)');
+    expect(mail.text).toContain(`http://localhost:4329/events/${eventId}/bills/${billId}`);
+    expect(mail.text).toContain('Turn these reminders off on your Account page: http://localhost:4329/account');
+    const log = await t.db.select().from(emailLog).where(eq(emailLog.kind, 'reminder'));
+    expect(log.map(row => [row.toEmail, row.status])).toEqual(Array(5).fill([fariq.email, 'sent']));
+  });
+
+  it("skips shares said to be paid, the payer's own share, people not on Kaboom, bills closed under 3 days ago, and anyone who turned reminders off", async () => {
+    const [aina, fariq, mei, sam] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq'), await addUser(t.db, 'Mei'), await addUser(t.db, 'Sam')];
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq, mei, sam]);
+    const billId = await billFor(t.db, aina, eventId, { total: '100.00', splitMode: 'equal' });
+    await addGuest(t.db, aina, billId, 'Uncle Lim', '10');
+    const guest = (await getBillForUser(t.db, aina, billId)).people.find(p => p.name === 'Uncle Lim')!;
+    await approveMeal(t.db, aina, billId, guest.key, 1000);
+    await closeBill(t.db, aina, billId);
+    await t.db.update(bills).set({ closedAt: plusDays(now, -4) }).where(eq(bills.id, billId));
+    await markIPaid(t.db, fariq, billId);
+    await setAutoReminders(t.db, mei, false);
+    expect(await getAutoReminders(t.db, mei.id)).toBe(false);
+    expect(await getAutoReminders(t.db, sam.id)).toBe(true);
+    // Sam also owes on a bill closed two days ago: not yet.
+    await closedBill(aina, eventId, 2, { description: 'Bubble tea' });
+
+    expect(await sendDueReminders(deps, now)).toEqual({ emails: 1, shares: 1 });
+    const [mail] = await sent();
+    expect(mail.to).toBe(sam.email);
+    expect(mail.subject).toBe('Reminder: you owe RM 20.00 on Kaboom');
+    expect(mail.text).not.toContain('Bubble tea');
+  });
+
+  it('sends one email per person for everything they owe, with how to pay', async () => {
+    const [aina, fariq, mei] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq'), await addUser(t.db, 'Mei')];
+    await setPayDetails(t.db, aina, 'Maybank 1234');
+    const steamboat = await eventWithMembers(t.db, aina, [fariq]);
+    const karaoke = await eventWithMembers(t.db, mei, [fariq], 'Karaoke');
+    await closedBill(aina, steamboat.eventId, 4);
+    await closedBill(mei, karaoke.eventId, 5, { total: '20.00', description: 'Bubble tea' });
+
+    expect(await sendDueReminders(deps, now)).toEqual({ emails: 1, shares: 2 });
+    const [mail] = await sent();
+    expect(mail.subject).toBe('Reminder: you owe RM 40.00 on Kaboom');
+    expect(mail.text).toContain('RM 30.00 to Aina for Haidilao SS15 (Steamboat Night)');
+    expect(mail.text).toContain('How to pay Aina: Maybank 1234');
+    expect(mail.text).toContain('RM 10.00 to Mei for Bubble tea (Karaoke)');
+    expect(mail.text).not.toContain('How to pay Mei');
+  });
+
+  it('never reminds twice when the job runs twice at once', async () => {
+    const aina = await addUser(t.db, 'Aina');
+    const fariq = await addUser(t.db, 'Fariq');
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq]);
+    await closedBill(aina, eventId, 4);
+    const [a, b] = await Promise.all([sendDueReminders(deps, now), sendDueReminders(deps, now)]);
+    expect(a.shares + b.shares).toBe(1);
+    expect(await sent()).toHaveLength(1);
+  });
+});
+
+describe('Remind', () => {
+  it('lets the payer remind someone now, once a day, without using up the automatic ones', async () => {
+    const [aina, fariq, mei] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq'), await addUser(t.db, 'Mei')];
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    const billId = await closedBill(aina, eventId, 1, { total: '90.00' });
+    // Turning automatic reminders off doesn't stop a friend's Remind.
+    await setAutoReminders(t.db, fariq, false);
+    await remindNow(deps, aina, billId, memberKey(pid(fariq)), now);
+    const [mail] = await sent();
+    expect(mail.to).toBe(fariq.email);
+    expect(mail.subject).toBe('Reminder: you owe RM 30.00 on Kaboom');
+    expect(mail.text).toContain('Aina sent you a reminder.');
+    expect(mail.text).toContain('RM 30.00 to Aina for Haidilao SS15 (Steamboat Night)');
+    expect(mail.text).not.toContain('Turn these reminders off');
+
+    expect((await refusal(remindNow(deps, aina, billId, memberKey(pid(fariq)), plusHours(now, 5)))).message)
+      .toBe('Reminded today. You can remind again tomorrow.');
+    expect((await refusal(remindNow(deps, fariq, billId, memberKey(pid(mei)), now))).kind).toBe('forbidden');
+    expect((await refusal(remindNow(deps, aina, billId, memberKey(pid(aina)), now))).kind).toBe('conflict');
+    await remindNow(deps, aina, billId, memberKey(pid(fariq)), plusHours(now, 24));
+    expect(await sent()).toHaveLength(2);
+    const [share] = await t.db.select({ autoReminders: billShares.autoReminders }).from(billShares)
+      .innerJoin(billPeople, eq(billPeople.id, billShares.billPersonId)).where(eq(billPeople.participantId, pid(fariq)));
+    expect(share.autoReminders).toBe(0);
+    // A Remind counts as the last reminder: Mei, never reminded, is due; Fariq waits.
+    await setAutoReminders(t.db, fariq, true);
+    expect(await sendDueReminders(deps, plusDays(now, 3))).toEqual({ emails: 1, shares: 1 });
+    expect((await sent()).at(-1)!.to).toBe(mei.email);
+  });
+
+  it('only reminds people on Kaboom, on a closed bill', async () => {
+    const aina = await addUser(t.db, 'Aina');
+    const fariq = await addUser(t.db, 'Fariq');
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq]);
+    const open = await billFor(t.db, aina, eventId, { total: '60.00', splitMode: 'equal' });
+    expect((await refusal(remindNow(deps, aina, open, memberKey(pid(fariq)), now))).message).toBe('This bill is still open.');
+    await addGuest(t.db, aina, open, 'Uncle Lim', '10');
+    const guest = (await getBillForUser(t.db, aina, open)).people.find(p => p.name === 'Uncle Lim')!;
+    await approveMeal(t.db, aina, open, guest.key, 1000);
+    await closeBill(t.db, aina, open);
+    expect((await refusal(remindNow(deps, aina, open, guest.key, now))).message)
+      .toBe('Only people on Kaboom can be reminded.');
+    expect(await sent()).toHaveLength(0);
+  });
+});
