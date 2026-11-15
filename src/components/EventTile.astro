@@ -1,5 +1,5 @@
 ---
-import { formatEventWhen } from '../lib/datetime';
+import { formatEventWhen, isHappeningNow } from '../lib/datetime';
 import type { EventTile } from '../lib/events';
 
 // One event in a list. It grows into the event page's header when opened (see scripts/morph.ts).
@@ -17,4 +17,5 @@ const people = event.memberCount === 1 ? '1 person' : `${event.memberCount} peop
   <h3 data-morph-title>{event.title}</h3>
   <p class="event-when">{when}</p>
   <p class="event-people">{people}</p>
+  {!compact && isHappeningNow(event, new Date()) && <span class="tag tag-now">Happening now</span>}
 </a>

@@ -26,6 +26,8 @@ test('Home shows what is coming up and the bills to sort out', async ({ page }) 
   await expect(bills.getByRole('link', { name: /Haidilao SS15 · RM 275.50 · paid by Aina/ })).toBeVisible();
   await expect(bills).toContainText('Steamboat Night');
   await expect(bills).toContainText('Open · Waiting for meals');
-  await expect(bills).toContainText('You owe RM 0.00 · Owed to you RM 0.00');
+  // The bill is open, so nobody owes anything yet: no totals line.
+  await expect(bills).not.toContainText('You owe');
+  await expect(bills).not.toContainText('Owed to you');
   await expectAccessible(page);
 });

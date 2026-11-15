@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { actionErrorMessage, billLine, billStatusLine, closeHint, personStatusLabel, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
+import { actionErrorMessage, billLine, billStatusLine, totalsLine, closeHint, personStatusLabel, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
 import type { BillPosition } from '../../src/lib/bills/read';
 
 describe('positionLine', () => {
@@ -94,4 +94,13 @@ describe('shareStatusLine', () => {
     [{ amountSen: 5989, paymentStatus: 'paid' }, 'Paid'],
     [{ amountSen: 0, paymentStatus: 'paid' }, 'Nothing to pay'],
   ] as const)('%j', (share, line) => expect(shareStatusLine(share, 'Aina')).toBe(line));
+});
+
+describe('totals', () => {
+  it('totals only what is owed', () => {
+    expect(totalsLine(0, 0)).toBeNull();
+    expect(totalsLine(5989, 0)).toBe('You owe RM 59.89');
+    expect(totalsLine(0, 1200)).toBe('Owed to you RM 12.00');
+    expect(totalsLine(5989, 1200)).toBe('You owe RM 59.89 · Owed to you RM 12.00');
+  });
 });

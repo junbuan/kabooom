@@ -160,3 +160,8 @@ export function formatEventWhen(when: EventWhen, now = new Date()): string {
 export function isPastEvent(when: Pick<EventWhen, 'startsAt' | 'endsAt'>, now: Date): boolean {
   return (when.endsAt ?? when.startsAt).getTime() < startOfMalaysiaDay(now).getTime();
 }
+
+/** Whether an event has started and isn't over yet (spec §6.1): a trip in its second day, or tonight's dinner once it begins. */
+export function isHappeningNow(when: Pick<EventWhen, 'startsAt' | 'endsAt'>, now: Date): boolean {
+  return when.startsAt.getTime() <= now.getTime() && !isPastEvent(when, now);
+}

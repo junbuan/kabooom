@@ -4,7 +4,7 @@ import AppLayout from '../../../layouts/AppLayout.astro';
 import Icon from '../../../components/Icon.astro';
 import PlanText from '../../../components/PlanText.astro';
 import BillRow from '../../../components/BillRow.astro';
-import { billLine, billStatusLine } from '../../../lib/bills/copy';
+import { billLine, billStatusLine, totalsLine } from '../../../lib/bills/copy';
 import { listBillsForEvent } from '../../../lib/bills/read';
 import { getDb } from '../../../lib/db/client';
 import { formatEventWhen } from '../../../lib/datetime';
@@ -115,7 +115,7 @@ const retryError = retryResult?.error
                     </li>
                   ))}
                 </ul>
-                <p class="bill-totals">{`You owe ${formatAmount(billList.youOweSen)} · Owed to you ${formatAmount(billList.owedToYouSen)}`}</p>
+                {totalsLine(billList.youOweSen, billList.owedToYouSen) && <p class="bill-totals">{totalsLine(billList.youOweSen, billList.owedToYouSen)}</p>}
               </>
             )}
           </section>

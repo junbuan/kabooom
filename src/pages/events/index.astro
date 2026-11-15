@@ -2,22 +2,19 @@
 import AppLayout from '../../layouts/AppLayout.astro';
 import EventTile from '../../components/EventTile.astro';
 import Icon from '../../components/Icon.astro';
-import InvitationList from '../../components/InvitationList.astro';
 import RecapCard from '../../components/RecapCard.astro';
 import { getDb } from '../../lib/db/client';
 import { listEventsForUser } from '../../lib/events';
 import { getEventRecap } from '../../lib/recap';
 
-// Events (spec §6.3): Upcoming and History, as two tabs that are plain links, so they work without scripts
-// and keep their address. The middleware only lets signed-in people reach this page; this check is a second lock.
+// Events (spec §6.1): New event, then History. What's coming up lives on Home.
+// The middleware only lets signed-in people reach this page; this check is a second lock.
 const user = Astro.locals.user;
 if (!user) return Astro.redirect(`/signin?next=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`);
-const tab = Astro.url.searchParams.get('tab') === 'history' ? 'history' : 'upcoming';
 const deleted = Astro.url.searchParams.get('deleted') === '1';
 const lists = await listEventsForUser(getDb(), user);
 const [latest, ...earlier] = lists.past;
-const recap = tab === 'history' && latest ? await getEventRecap(getDb(), user, latest.id) : null;
-const nothingAhead = lists.invitations.length + lists.upcoming.length === 0;
+const recap = latest ? await getEventRecap(getDb(), user, latest.id) : null;
 ---
 <AppLayout title="Events">
   <div class="section-head">
@@ -25,33 +22,8 @@ const nothingAhead = lists.invitations.length + lists.upcoming.length === 0;
     <a class="btn" href="/events/new" data-lift><Icon name="plus" /> New event</a>
   </div>
   {deleted && <p class="notice event-deleted" role="status">Event deleted.</p>}
-  <nav class="tabs" aria-label="Events">
-    <a href="/events" aria-current={tab === 'upcoming' ? 'page' : undefined}>Upcoming</a>
-    <a href="/events?tab=history" aria-current={tab === 'history' ? 'page' : undefined}>History</a>
-  </nav>
 
-  {tab === 'upcoming' ? (
-    nothingAhead ? (
-      <p class="empty">No upcoming events.</p>
-    ) : (
-      <div class="event-groups">
-        {lists.invitations.length > 0 && (
-          <section class="event-group" aria-labelledby="group-invitations">
-            <h2 id="group-invitations">Invitations</h2>
-            <InvitationList invitations={lists.invitations} />
-          </section>
-        )}
-        {lists.upcoming.length > 0 && (
-          <section class="event-group" aria-labelledby="group-upcoming">
-            <h2 id="group-upcoming">Upcoming</h2>
-            <ul class="event-list">
-              {lists.upcoming.map(event => <li class="event-item"><EventTile event={event} /></li>)}
-            </ul>
-          </section>
-        )}
-      </div>
-    )
-  ) : !latest || !recap ? (
+  {!latest || !recap ? (
     <p class="empty">No past events yet.</p>
   ) : (
     <div class="event-groups">

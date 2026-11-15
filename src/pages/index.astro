@@ -5,16 +5,15 @@ import Logo from '../components/Logo.astro';
 import BillRow from '../components/BillRow.astro';
 import EventTile from '../components/EventTile.astro';
 import InvitationList from '../components/InvitationList.astro';
-import { billLine, billStatusLine } from '../lib/bills/copy';
+import { billLine, billStatusLine, totalsLine } from '../lib/bills/copy';
 import { listPendingBills } from '../lib/bills/read';
 import { getDb } from '../lib/db/client';
 import { listEventsForUser } from '../lib/events';
-import { formatAmount } from '../lib/money';
 
 // One address, two pages: the landing page for visitors, Home for someone signed in (spec §6.2).
 const user = Astro.locals.user;
 const [lists, pending] = user ? await Promise.all([listEventsForUser(getDb(), user), listPendingBills(getDb(), user)]) : [null, null];
-const comingUp = lists?.upcoming.slice(0, 3) ?? [];
+const comingUp = lists?.upcoming ?? [];
 const invitations = lists?.invitations ?? [];
 const bills = pending?.bills ?? [];
 const nothing = comingUp.length + invitations.length + bills.length === 0;
@@ -63,7 +62,7 @@ const features = [
                 </li>
               ))}
             </ul>
-            <p class="bill-totals">{`You owe ${formatAmount(pending.youOweSen)} · Owed to you ${formatAmount(pending.owedToYouSen)}`}</p>
+            {totalsLine(pending.youOweSen, pending.owedToYouSen) && <p class="bill-totals">{totalsLine(pending.youOweSen, pending.owedToYouSen)}</p>}
           </section>
         )}
         {invitations.length > 0 && (

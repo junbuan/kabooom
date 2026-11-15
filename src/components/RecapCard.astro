@@ -12,11 +12,11 @@ interface Props {
 
 const { event, recap } = Astro.props;
 ---
-<article class="tile recap-card">
-  <h3><a href={`/events/${event.id}`}>{event.title}</a></h3>
+<a class="tile recap-card" href={`/events/${event.id}`} data-lift>
+  <h3>{event.title}</h3>
   <p class="event-when">{`${formatEventWhen(event)} · ${event.place}`}</p>
   {recap.names.length > 0 && <p>{`With ${namesLine(recap.names)}`}</p>}
   {recap.planExcerpt && <p class="plan-text">{recap.planExcerpt}</p>}
   {recap.billCount > 0 && <p>{spentLine(recap)}</p>}
   <p class="recap-standing">{standingLine(recap)}</p>
-</article>
+</a>

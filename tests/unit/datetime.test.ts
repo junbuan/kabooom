@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   parseMalaysiaDateTime, startOfMalaysiaDay, isWithinFiveYears,
-  parseEventWhen, whenFields, formatEventWhen, isPastEvent, type WhenFields,
+  parseEventWhen, whenFields, formatEventWhen, isPastEvent, isHappeningNow, type WhenFields,
 } from '../../src/lib/datetime';
 
 describe('Malaysia time', () => {
@@ -103,4 +103,14 @@ describe('past or upcoming', () => {
     ['a range that ended yesterday', { startsAt: at('2026-11-11T16:00:00Z'), endsAt: at('2026-11-12T16:00:00Z') }, true],
     ['a trip still going', { startsAt: at('2026-11-13T11:00:00Z'), endsAt: at('2026-11-15T03:00:00Z') }, false],
   ])('%s is past: %s', (_, when, past) => expect(isPastEvent(when, now)).toBe(past));
+});
+
+describe('happening now', () => {
+  it.each([
+    ['an all-day event today', { startsAt: at('2026-11-13T16:00:00Z'), endsAt: null }, true],
+    ['an evening that started an hour ago', { startsAt: at('2026-11-14T03:00:00Z'), endsAt: null }, true],
+    ['a trip in its second day', { startsAt: at('2026-11-12T16:00:00Z'), endsAt: at('2026-11-15T16:00:00Z') }, true],
+    ['tonight', { startsAt: at('2026-11-14T11:00:00Z'), endsAt: null }, false],
+    ['yesterday', { startsAt: at('2026-11-13T11:00:00Z'), endsAt: null }, false],
+  ])('%s: %s', (_, when, happening) => expect(isHappeningNow(when, now)).toBe(happening));
 });

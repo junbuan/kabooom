@@ -98,3 +98,12 @@ export function shareStatusLine(share: { amountSen: number; paymentStatus: Payme
   if (share.paymentStatus === 'paid') return 'Paid';
   return null;
 }
+
+/** The totals under a list of bills, showing only what isn't zero (spec §6.1); null when nothing is owed either way. */
+export function totalsLine(youOweSen: number, owedToYouSen: number): string | null {
+  const parts = [
+    youOweSen > 0 ? `You owe ${formatAmount(youOweSen)}` : null,
+    owedToYouSen > 0 ? `Owed to you ${formatAmount(owedToYouSen)}` : null,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
