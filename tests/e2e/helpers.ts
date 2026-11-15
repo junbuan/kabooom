@@ -1,8 +1,27 @@
 import { expect, type Browser, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import pg from 'pg';
+import { formatEventWhen, parseEventWhen, type WhenFields } from '../../src/lib/datetime';
 import { readCaptured } from '../../src/lib/mail/capture';
 import { BASE_URL, E2E_DATABASE_URL, MAIL_DIR } from './e2e-env.mjs';
+
+/**
+ * A date `days` from today in Malaysia, as a date field takes it (YYYY-MM-DD). Events the tests expect to be
+ * upcoming use it, so the tests keep passing whatever day they run on.
+ */
+export function daysAhead(days: number, from = new Date()): string {
+  return new Date(from.getTime() + (8 + days * 24) * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+/** The day of Steamboat Night, the event the helpers create: 60 days from today. */
+export const EVENT_DATE = daysAhead(60);
+
+/** How Kaboom writes an event's time for these When fields, so a test can expect it on any day. */
+export function writtenWhen(fields: Partial<WhenFields>): string {
+  const read = parseEventWhen({ startDate: '', startTime: '', endDate: '', endTime: '', ...fields }, new Date());
+  if (!read.ok) throw new Error(`Not a valid When: ${JSON.stringify(read.errors)}`);
+  return formatEventWhen(read.when);
+}
 
 /** A saved signed-in session for Aina, made once per run by auth.setup.ts. Use: `test.use({ storageState: AINA })`. */
 export const AINA = 'tests/e2e/.auth/aina.json';
@@ -113,14 +132,14 @@ export async function seedMember(eventId: string, name: string): Promise<{ userI
 }
 
 /**
- * Signs in a new address as `organiserName` and creates "Steamboat Night" on 30 January 2027 at 7 PM at
+ * Signs in a new address as `organiserName` and creates "Steamboat Night" on EVENT_DATE (60 days ahead) at 7 PM at
  * Haidilao SS15 through the New event page. Returns the event's address.
  */
 export async function newEventAsOrganiser(page: Page, organiserName = 'Aina'): Promise<string> {
   await signIn(page, uniqueEmail('organiser'), organiserName);
   await page.goto('/events/new');
   await page.getByLabel('Title').fill('Steamboat Night');
-  await page.getByLabel('Start date').fill('2027-01-30');
+  await page.getByLabel('Start date').fill(EVENT_DATE);
   await page.getByLabel('Start time').fill('19:00');
   await page.getByLabel('Place').fill('Haidilao SS15');
   await page.getByRole('button', { name: 'Create event' }).click();

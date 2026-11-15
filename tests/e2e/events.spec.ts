@@ -1,5 +1,5 @@
 import { test, expect, type Browser } from '@playwright/test';
-import { signIn, uniqueEmail, inviteLinkFor, expectAccessible } from './helpers';
+import { signIn, uniqueEmail, inviteLinkFor, expectAccessible, daysAhead, EVENT_DATE, writtenWhen } from './helpers';
 
 async function organiserWithEvent(browser: Browser, title = 'Steamboat Night') {
   const context = await browser.newContext();
@@ -8,7 +8,7 @@ async function organiserWithEvent(browser: Browser, title = 'Steamboat Night') {
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Events' }).click();
   await page.getByRole('link', { name: 'New event' }).click();
   await page.getByLabel('Title').fill(title);
-  await page.getByLabel('Start date').fill('2027-01-30');
+  await page.getByLabel('Start date').fill(EVENT_DATE);
   await page.getByLabel('Start time').fill('19:00');
   await page.getByLabel('Place').fill('Haidilao SS15');
   await page.getByRole('button', { name: 'Create event' }).click();
@@ -18,8 +18,8 @@ async function organiserWithEvent(browser: Browser, title = 'Steamboat Night') {
 
 test('an organiser creates an event and finds it under Upcoming', async ({ browser }) => {
   const { page } = await organiserWithEvent(browser);
-  // The year shows while it isn't 2027 yet.
-  await expect(page.getByText(/^Sat, 30 Jan( 2027)? · 7:00 PM · Haidilao SS15$/)).toBeVisible();
+  const when = writtenWhen({ startDate: EVENT_DATE, startTime: '19:00' });
+  await expect(page.getByText(`${when} · Haidilao SS15`, { exact: true })).toBeVisible();
   await expectAccessible(page);
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Events' }).click();
   await expect(page.getByRole('link', { name: 'Upcoming' })).toHaveAttribute('aria-current', 'page');
@@ -33,7 +33,7 @@ test('the new event form keeps what was typed and explains a mistake beside the 
   await page.goto('/events/new');
   await expectAccessible(page);
   await page.getByLabel('Title').fill('   ');
-  await page.getByLabel('Start date').fill('2027-01-30');
+  await page.getByLabel('Start date').fill(EVENT_DATE);
   await page.getByLabel('Start time').fill('19:00');
   await page.getByLabel('Place').fill('Haidilao SS15');
   await page.getByRole('button', { name: 'Create event' }).click();
@@ -63,7 +63,7 @@ test('the plan keeps its lines, shows HTML as text and opens links in a new tab'
   await signIn(page, uniqueEmail('host'), 'Aina');
   await page.goto('/events/new');
   await page.getByLabel('Title').fill('Steamboat Night');
-  await page.getByLabel('Start date').fill('2027-01-30');
+  await page.getByLabel('Start date').fill(EVENT_DATE);
   await page.getByLabel('Place').fill('Haidilao SS15');
   await page.getByLabel('Plan').fill('Meet at the LRT at 6\nPhotos: https://drive.google.com/drive/folders/abc\n<b>not bold</b>');
   await page.getByRole('button', { name: 'Create event' }).click();
@@ -79,15 +79,17 @@ test('the plan keeps its lines, shows HTML as text and opens links in a new tab'
 test('the organiser edits an event, and nobody else can', async ({ browser, page }) => {
   const { page: host, url } = await organiserWithEvent(browser);
   await host.getByRole('link', { name: 'Edit event' }).click();
-  await expect(host.getByLabel('Start date')).toHaveValue('2027-01-30');
+  await expect(host.getByLabel('Start date')).toHaveValue(EVENT_DATE);
   await expect(host.getByLabel('Start time')).toHaveValue('19:00');
   await expectAccessible(host);
   await host.getByLabel('Start time').fill('');
-  await host.getByLabel('End date').fill('2027-01-31');
+  const nextDay = daysAhead(61);
+  await host.getByLabel('End date').fill(nextDay);
   await host.getByLabel('Plan').fill('Bring snacks');
   await host.getByRole('button', { name: 'Save changes' }).click();
   await expect(host).toHaveURL(url);
-  await expect(host.getByText(/^Sat, 30 Jan( 2027)? – Sun, 31 Jan( 2027)? · Haidilao SS15$/)).toBeVisible();
+  const when = writtenWhen({ startDate: EVENT_DATE, endDate: nextDay });
+  await expect(host.getByText(`${when} · Haidilao SS15`, { exact: true })).toBeVisible();
   await expect(host.getByRole('region', { name: 'Plan' })).toContainText('Bring snacks');
   await signIn(page, uniqueEmail('outsider'), 'Sam');
   expect((await page.goto(`${url}/edit`))?.status()).toBe(404);
