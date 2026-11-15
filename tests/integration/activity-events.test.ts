@@ -95,4 +95,20 @@ describe('event activity', () => {
     ]);
     expect(await lines(fariq)).toEqual([]);
   });
+
+  it('writes one line for an answer sent twice at once, and a racing second answer as a change', async () => {
+    const [aina, fariq, mei] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq'), await addUser(t.db, 'Mei')];
+    const { eventId } = await eventWithMembers(t.db, aina, []);
+    await invite(eventId, fariq);
+    await invite(eventId, mei);
+    // Warm the pool, so the two calls below really run side by side on connections of their own.
+    await Promise.all([listActivity(t.db, aina), listActivity(t.db, fariq), listActivity(t.db, mei)]);
+    await Promise.all([setAnswer(t.db, fariq, eventId, 'going', now), setAnswer(t.db, fariq, eventId, 'going', now)]);
+    expect(await lines(fariq, 'answered')).toHaveLength(1);
+    expect((await lines(aina, 'answered')).filter(([, d]) => (d as { actorName: string }).actorName === 'Fariq')).toHaveLength(1);
+    await Promise.all([setAnswer(t.db, mei, eventId, 'going', now), setAnswer(t.db, mei, eventId, 'maybe', now)]);
+    const [second, first] = (await lines(mei, 'answered')).map(([, d]) => d as { answer: string; previous: string });
+    expect(first.previous).toBe('invited');
+    expect(second.previous).toBe(first.answer);
+  });
 });

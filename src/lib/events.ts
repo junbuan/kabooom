@@ -328,10 +328,15 @@ export async function setAnswer(db: Db, actor: SessionUser, eventId: string, ans
   if (row.role === 'host') throw conflict("You're organising, so you're always going.");
   if (row.answer === answer) return;
   await db.transaction(async tx => {
+    // Read the answer again under a lock: a double tap sends the same answer twice at once, and only the first may
+    // change anything or write a line. The second sees what the first saved, so it does nothing, or is a change.
+    const [current] = await tx.select({ answer: participants.answer }).from(participants).where(eq(participants.id, row.id)).for('update');
+    if (!current) throw notFound();
+    if (current.answer === answer) return;
     await tx.update(participants).set({ answer, answeredAt: now }).where(eq(participants.id, row.id));
     await recordActivity(tx, {
       kind: 'answered', eventId, actorUserId: actor.id,
-      details: { actorName: actor.name, eventTitle: event.title, answer, previous: row.answer as AnswerState },
+      details: { actorName: actor.name, eventTitle: event.title, answer, previous: current.answer as AnswerState },
       to: [actor.id, event.hostId],
     }, now);
   });
