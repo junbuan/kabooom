@@ -20,6 +20,7 @@ export const REMIND_EVERY_DAYS = 3;
 export const MAX_AUTO_REMINDERS = 5;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** `baseUrl` is the site's address without a trailing slash (siteUrl in env.ts). */
 export interface ReminderDeps { db: Db; mailer: Mailer; baseUrl: string }
 
 /**
@@ -29,8 +30,6 @@ export interface ReminderDeps { db: Db; mailer: Mailer; baseUrl: string }
 function threeDaysBefore(now: Date): Date {
   return new Date(startOfMalaysiaDay(now).getTime() - (REMIND_EVERY_DAYS - 1) * DAY_MS);
 }
-
-const trimmed = (baseUrl: string) => baseUrl.replace(/\/+$/, '');
 
 /** What a reminder says about each of some shares, oldest bill first, with each payer's "How to pay me" looked up once. */
 async function linesFor(db: Db, baseUrl: string, shareIds: string[]): Promise<Map<string, ReminderLine>> {
@@ -55,7 +54,7 @@ async function linesFor(db: Db, baseUrl: string, shareIds: string[]): Promise<Ma
     payerName: row.payerName,
     billDescription: row.description,
     eventTitle: row.eventTitle,
-    link: `${trimmed(baseUrl)}/events/${row.eventId}/bills/${row.billId}`,
+    link: `${baseUrl}/events/${row.eventId}/bills/${row.billId}`,
     payDetails: payDetails.get(row.payerUserId ?? '') ?? '',
   }]));
 }
@@ -113,7 +112,7 @@ export async function sendDueReminders(deps: ReminderDeps, now = new Date()): Pr
     byPerson.set(userId, person);
   }
 
-  const accountLink = `${trimmed(deps.baseUrl)}/account`;
+  const accountLink = `${deps.baseUrl}/account`;
   let emails = 0;
   let shares = 0;
   for (const [userId, person] of byPerson) {

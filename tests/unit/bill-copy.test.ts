@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { actionErrorMessage, billLine, billStatusLine, totalsLine, yourStatusLine, closeHint, personStatusLabel, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
+import { actionErrorMessage } from '../../src/lib/messages';
+import { billLine, billStatusLine, totalsLine, yourStatusLine, closeHint, personStatusLabel, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
 import type { BillPosition } from '../../src/lib/bills/read';
 
 describe('positionLine', () => {

@@ -42,6 +42,11 @@ export interface EventWhen {
   allDay: boolean;
 }
 
+/** Whether two whens are the same moment, the same end and both all day or both timed. */
+export function sameWhen(a: EventWhen, b: EventWhen): boolean {
+  return a.startsAt.getTime() === b.startsAt.getTime() && (a.endsAt?.getTime() ?? null) === (b.endsAt?.getTime() ?? null) && a.allDay === b.allDay;
+}
+
 /** The event form's four When fields as typed; an empty field is ''. */
 export interface WhenFields { startDate: string; startTime: string; endDate: string; endTime: string }
 export type WhenErrors = Partial<Record<keyof WhenFields, string>>;

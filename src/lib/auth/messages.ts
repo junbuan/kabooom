@@ -8,6 +8,8 @@ export function normalizeCode(input: string): string {
   return input.replace(/\D/g, '').slice(0, 6);
 }
 
+import { SOMETHING_WRONG } from '../messages';
+
 const SEND_FAILED = "We couldn't send the code. Try again in a moment.";
 
 const BY_CODE: Record<string, string> = {
@@ -31,5 +33,5 @@ export function authErrorMessage(
   if (error?.code === 'CODE_THROTTLED') return error.message || 'Please wait a minute before asking for another code.';
   if (error?.code && BY_CODE[error.code]) return BY_CODE[error.code];
   if (error?.status === 429) return 'Too many requests. Try again in a few minutes.';
-  return context === 'send' ? SEND_FAILED : 'Something went wrong. Try again.';
+  return context === 'send' ? SEND_FAILED : SOMETHING_WRONG;
 }

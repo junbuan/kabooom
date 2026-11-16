@@ -3,6 +3,7 @@ import { actions, isInputError } from 'astro:actions';
 import PlainLayout from '../layouts/PlainLayout.astro';
 import Logo from '../components/Logo.astro';
 import Field from '../components/Field.astro';
+import { SOMETHING_WRONG } from '../lib/messages';
 import { safeNext } from '../lib/session';
 
 // Shown once, to someone who signed in by email code and has no name yet (see decide in lib/session.ts).
@@ -12,7 +13,7 @@ if (result && !result.error) return Astro.redirect(next);
 
 const nameError = isInputError(result?.error)
   ? result.error.fields.name?.[0]
-  : result?.error ? 'Something went wrong. Try again.' : undefined;
+  : result?.error ? SOMETHING_WRONG : undefined;
 
 // An action's address is only a query string, and a query-only address replaces the page's whole query
 // when the form posts. So `next` is carried in the action address, or it would be lost on submit.

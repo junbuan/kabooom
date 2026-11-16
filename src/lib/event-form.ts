@@ -1,4 +1,5 @@
 import { whenFields, type EventWhen } from './datetime';
+import { SOMETHING_WRONG } from './messages';
 
 /**
  * The event form's fields, shared by New event and Edit event (spec §6.4, §6.6). Nothing here imports
@@ -28,8 +29,6 @@ export async function sentEventForm(request: Request): Promise<EventFormValues> 
   }
   return values;
 }
-
-const SOMETHING_WRONG = 'Something went wrong. Try again.';
 
 /**
  * What a failed event action says: a message beside each field that has one, or one message for the

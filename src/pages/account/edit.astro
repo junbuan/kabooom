@@ -2,7 +2,7 @@
 import { actions, isInputError } from 'astro:actions';
 import AppLayout from '../../layouts/AppLayout.astro';
 import Field from '../../components/Field.astro';
-import { PHOTO_REFUSED } from '../../lib/bills/copy';
+import { actionErrorMessage, PHOTO_REFUSED, SOMETHING_WRONG } from '../../lib/messages';
 import { getDb } from '../../lib/db/client';
 import { getProfile, PAY_DETAILS_MAX } from '../../lib/profiles';
 
@@ -33,9 +33,9 @@ if (result?.error) {
       errors.name = error.fields.name?.[0];
       errors.payDetails = error.fields.payDetails?.[0];
       errors.payQr = error.fields.payQr?.[0];
-      if (!errors.name && !errors.payDetails && !errors.payQr) formError = 'Something went wrong. Try again.';
+      if (!errors.name && !errors.payDetails && !errors.payQr) formError = SOMETHING_WRONG;
     } else {
-      formError = error.code === 'BAD_REQUEST' ? error.message : 'Something went wrong. Try again.';
+      formError = actionErrorMessage(error);
     }
   }
 }

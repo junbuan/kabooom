@@ -2,17 +2,15 @@ import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
 import { addDateOption, pickDate, removeDateOption, setCanMake } from '../lib/date-vote';
 import { getDb } from '../lib/db/client';
-import { requireEnv } from '../lib/env';
+import { siteUrl } from '../lib/env';
 import { checkEvent, createEvent, deleteEvent, eventFields, eventInputSchema, setAnswer, updateEvent } from '../lib/events';
 import { inviteByEmail, retryInvite, type InviteDeps } from '../lib/invites';
 import { joinByLink, resetJoinLink } from '../lib/join-links';
 import { getMailer } from '../lib/mail/mailer';
 import { actorOf, runRule } from './errors';
+import { id } from './fields';
 
-const inviteDeps = (): InviteDeps => ({ db: getDb(), mailer: getMailer(), baseUrl: requireEnv('BETTER_AUTH_URL') });
-
-/** An id from a hidden field. Real ids are 12 characters; anything odd is simply not found. */
-const id = z.string().min(1).max(64);
+const inviteDeps = (): InviteDeps => ({ db: getDb(), mailer: getMailer(), baseUrl: siteUrl() });
 /** Going, Maybe or Can't go (spec §6.2). */
 const answerField = z.enum(['going', 'maybe', 'declined']);
 /** A date option's When fields, checked like the event's own (spec §6.3). An empty field arrives as undefined. */

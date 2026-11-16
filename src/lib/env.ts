@@ -8,6 +8,11 @@ export function env(name: string): string | undefined {
   return value === undefined || value === '' ? undefined : value;
 }
 
+/** The site's public address (BETTER_AUTH_URL) without a trailing slash, for building links on it. */
+export function siteUrl(): string {
+  return requireEnv('BETTER_AUTH_URL').replace(/\/+$/, '');
+}
+
 /** Like `env`, but a missing setting is an error that names it. */
 export function requireEnv(name: string): string {
   const value = env(name);

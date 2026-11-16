@@ -7,6 +7,7 @@ import AnswerButtons from '../../components/AnswerButtons.astro';
 import { getDb } from '../../lib/db/client';
 import { eventWhenText } from '../../lib/datetime';
 import { openJoinLink } from '../../lib/join-links';
+import { SOMETHING_WRONG } from '../../lib/messages';
 
 // Where a shared invite link leads (spec §6.7). It shows only the basics, and joining always takes a tap on Going,
 // Maybe or Can't go: opening the link alone never joins, so another website can't load it in the background and
@@ -19,7 +20,7 @@ if (result && !result.error) return Astro.redirect(`/events/${result.data.eventI
 const view = await openJoinLink(getDb(), token, user);
 if (view.kind === 'member') return Astro.redirect(`/events/${view.eventId}`);
 // A refusal this page doesn't already explain (the event filling up or the link being reset are shown below).
-const joinError = result?.error && view.kind === 'summary' ? 'Something went wrong. Try again.' : undefined;
+const joinError = result?.error && view.kind === 'summary' ? SOMETHING_WRONG : undefined;
 
 const PANELS = {
   invalid: { heading: "This invite link doesn't work", text: 'Ask the organiser for a new link.' },

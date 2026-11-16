@@ -5,7 +5,7 @@ import AnswerButtons from '../components/AnswerButtons.astro';
 import EventTile from '../components/EventTile.astro';
 import { listActivity, type ActivityRow } from '../lib/activity';
 import { activityHref, activityText, dayLabel, timeLabel, todoText } from '../lib/activity-copy';
-import { actionErrorMessage } from '../lib/bills/copy';
+import { actionErrorMessage } from '../lib/messages';
 import { getDb } from '../lib/db/client';
 import { listTodo } from '../lib/todo';
 
@@ -19,9 +19,8 @@ if (!user) return Astro.redirect(`/signin?next=${encodeURIComponent(Astro.url.pa
 const answered = Astro.getActionResult(actions.events.answer);
 const acted = Astro.getActionResult(actions.bills.act);
 if ((answered && !answered.error) || (acted && !acted.error)) return Astro.redirect('/activity');
-const error = answered?.error
-  ? (answered.error.code === 'CONFLICT' ? answered.error.message : 'Something went wrong. Try again.')
-  : acted?.error ? actionErrorMessage(acted.error) : undefined;
+const failed = answered?.error ?? acted?.error;
+const error = failed ? actionErrorMessage(failed) : undefined;
 
 // `?before=<id>` shows the lines older than that one. Anything else in it shows the newest.
 const beforeParam = Astro.url.searchParams.get('before') ?? '';

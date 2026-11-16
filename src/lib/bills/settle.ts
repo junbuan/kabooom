@@ -5,7 +5,8 @@ import { billPeople, billShares, bills } from '../db/schema';
 import { conflict, forbidden, notFound, RuleError } from '../errors';
 import { newId } from '../ids';
 import type { SessionUser } from '../session';
-import { memberKey, parsePersonKey, withBillLock, type BillContext } from './access';
+import { memberKey, mustManage, parsePersonKey, withBillLock, type BillContext } from './access';
+import { closeBlockerText } from './copy';
 import { accountsOf, recordBillActivity, subjectOf } from './log';
 import { closeBlockerOf, loadOpenPeople, someonePaid, type PaymentStatus } from './read';
 import { splitByMeal, splitEqually } from './split';
@@ -13,10 +14,6 @@ import { splitByMeal, splitEqually } from './split';
 /** Closing a bill, reopening it, and settling up (spec §6.6, §6.7, §7). */
 
 const PAYMENT_CHANGED = 'This payment changed. Check it again.';
-
-function mustManage(bill: BillContext): void {
-  if (!bill.canManage) throw forbidden();
-}
 
 function mustBeClosed(bill: BillContext): void {
   if (bill.status !== 'closed') throw conflict('This bill is still open.');
@@ -32,13 +29,8 @@ export async function closeBill(db: Db, actor: SessionUser, billId: string): Pro
     if (bill.status !== 'open') throw conflict('This bill is closed.');
     const people = await loadOpenPeople(tx, bill.eventId, bill.billId);
     const { closeBlocker, peopleLeft } = closeBlockerOf(bill.splitMode, people);
-    if (closeBlocker === 'people_left') {
-      throw conflict(peopleLeft === 1
-        ? '1 person still needs approving or marking as not on this bill.'
-        : `${peopleLeft} people still need approving or marking as not on this bill.`);
-    }
-    if (closeBlocker === 'nothing_entered') throw conflict('Nobody has entered a meal yet. Switch to split equally?');
-    if (closeBlocker === 'nobody_on_bill') throw conflict('Nobody is on this bill.');
+    const blocked = closeBlockerText(closeBlocker, peopleLeft);
+    if (blocked) throw conflict(blocked);
 
     // By meal, everyone left is approved; equally, everyone not marked off shares.
     const sharing = people.filter(person => person.status !== 'not_on_bill');

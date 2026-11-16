@@ -2,12 +2,13 @@ import { and, asc, count, desc, eq, gt, inArray, isNotNull } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { billPeople, billPhotos, bills, events, participants } from '../db/schema';
 import { conflict, forbidden, limitExceeded, notFound, validation } from '../errors';
+import { PHOTO_REFUSED } from '../messages';
 import { requireMember } from '../events';
 import { newId } from '../ids';
 import { formatAmount, MAX_TOTAL_SEN, parseAmount } from '../money';
 import { MAX_PHOTO_BYTES, sniffImageType, type PhotoType } from '../receipts/photo';
 import type { SessionUser } from '../session';
-import { goingMemberName, memberName, parsePersonKey, withBillLock, type BillContext } from './access';
+import { memberName, mustManage, parsePersonKey, withBillLock, type BillContext } from './access';
 import { billFacts, recordBillActivity, subjectOf } from './log';
 
 /**
@@ -35,7 +36,6 @@ export interface BillInput {
 type Fields = Record<string, string>;
 type BillPersonRow = typeof billPeople.$inferSelect;
 
-const PHOTO_REFUSED = "That photo can't be used. Try another.";
 const NOT_ON_BILL = "You're marked as not on this bill.";
 
 function checkDescription(text: string, fields: Fields): string {
@@ -90,10 +90,6 @@ function settled(fields: Fields): void {
   if (Object.keys(fields).length > 0) throw validation(fields);
 }
 
-function mustManage(bill: BillContext): void {
-  if (!bill.canManage) throw forbidden();
-}
-
 function mustBeOpen(bill: BillContext): void {
   if (bill.status !== 'open') throw conflict('This bill is closed.');
 }
@@ -121,7 +117,7 @@ export async function addBill(db: Db, actor: SessionUser, eventId: string, input
     let payer = me.participantId;
     if (input.payerParticipantId && input.payerParticipantId !== me.participantId) {
       if (!me.isOrganiser) throw forbidden();
-      await goingMemberName(tx, eventId, input.payerParticipantId);
+      await memberName(tx, eventId, input.payerParticipantId, 'going');
       payer = input.payerParticipantId;
     }
 
@@ -204,7 +200,7 @@ export async function updateBill(
     const before = await billFacts(tx, bill.billId);
     let newPayerName: string | undefined;
     if (changes.payerParticipantId !== undefined && changes.payerParticipantId !== bill.payerParticipantId) {
-      newPayerName = await goingMemberName(tx, bill.eventId, changes.payerParticipantId);
+      newPayerName = await memberName(tx, bill.eventId, changes.payerParticipantId, 'going');
     }
     if (totalSen !== undefined && totalSen !== bill.totalSen) {
       // Waiting and approved meals count; a sent-back one doesn't, which is why sending it back is the way out.

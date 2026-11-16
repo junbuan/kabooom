@@ -4,7 +4,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { recordActivity } from './activity';
 import type { Db } from './db/client';
 import { bills, billShares, eventDateOptions, events, participants, user } from './db/schema';
-import { formatEventWhen, isPastEvent, parseEventWhen, startOfMalaysiaDay, type EventWhen, type WhenFields } from './datetime';
+import { formatEventWhen, isPastEvent, parseEventWhen, sameWhen, startOfMalaysiaDay, type EventWhen, type WhenFields } from './datetime';
 import { conflict, forbidden, notFound, validation } from './errors';
 import { newId } from './ids';
 import type { SessionUser } from './session';
@@ -160,9 +160,7 @@ function eventChanges(
 ): { field: string; from?: string; to?: string }[] {
   const changes: { field: string; from?: string; to?: string }[] = [];
   if (before.title !== after.title) changes.push({ field: 'title', from: before.title, to: after.title });
-  const sameWhen = before.startsAt.getTime() === after.when.startsAt.getTime()
-    && (before.endsAt?.getTime() ?? null) === (after.when.endsAt?.getTime() ?? null) && before.allDay === after.when.allDay;
-  if (!sameWhen) changes.push({ field: 'when', from: formatEventWhen(before, now), to: formatEventWhen(after.when, now) });
+  if (!sameWhen(before, after.when)) changes.push({ field: 'when', from: formatEventWhen(before, now), to: formatEventWhen(after.when, now) });
   if (before.location !== after.place) changes.push({ field: 'place', from: before.location, to: after.place });
   if (before.description !== after.plan) changes.push({ field: 'plan' });
   return changes;

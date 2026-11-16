@@ -1,5 +1,5 @@
 import { eq, isNotNull, and, sql } from 'drizzle-orm';
-import { PHOTO_REFUSED } from './bills/copy';
+import { PHOTO_REFUSED } from './messages';
 import type { Db } from './db/client';
 import { participants, profiles } from './db/schema';
 import { validation } from './errors';

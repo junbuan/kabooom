@@ -11,10 +11,11 @@ import { listBillsForEvent } from '../../../lib/bills/read';
 import { getDateVote, MAX_DATE_OPTIONS } from '../../../lib/date-vote';
 import { getDb } from '../../../lib/db/client';
 import { eventWhenText, formatEventWhen, type WhenErrors, type WhenFields as WhenValues } from '../../../lib/datetime';
-import { requireEnv } from '../../../lib/env';
+import { siteUrl } from '../../../lib/env';
 import { RuleError } from '../../../lib/errors';
 import { getEventForUser, type EventView } from '../../../lib/events';
 import { summariseInvites } from '../../../lib/invites';
+import { actionErrorMessage, SOMETHING_WRONG } from '../../../lib/messages';
 
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
 const user = Astro.locals.user;
@@ -26,22 +27,18 @@ const here = `/events/${eventId}`;
 // A deleted event lands on Events, which says so.
 const deleteResult = Astro.getActionResult(actions.events.delete);
 if (deleteResult && !deleteResult.error) return Astro.redirect('/events?deleted=1');
-const deleteError = deleteResult?.error
-  ? (deleteResult.error.code === 'CONFLICT' ? deleteResult.error.message : 'Something went wrong. Try again.')
-  : undefined;
+const deleteError = deleteResult?.error ? actionErrorMessage(deleteResult.error) : undefined;
 const joinResult = Astro.getActionResult(actions.events.answer);
 if (joinResult && !joinResult.error) return Astro.redirect(here);
 // An answer that wasn't taken says why, rather than leaving the old answer showing with no explanation.
-const answerError = joinResult?.error
-  ? (joinResult.error.code === 'CONFLICT' ? joinResult.error.message : 'Something went wrong. Try again.')
-  : undefined;
+const answerError = joinResult?.error ? actionErrorMessage(joinResult.error) : undefined;
 const retryResult = Astro.getActionResult(actions.events.retryInvite);
 if (retryResult && !retryResult.error) return Astro.redirect(here);
 // A new invite link lands on a fresh copy of the page, which says so.
 const resetResult = Astro.getActionResult(actions.events.resetLink);
 if (resetResult && !resetResult.error) return Astro.redirect(`${here}?newlink=1`);
 // A reset that didn't happen must say so: the organiser may be shutting off a link that spread too far.
-const resetError = resetResult?.error ? 'Something went wrong. Try again.' : undefined;
+const resetError = resetResult?.error ? actionErrorMessage(resetResult.error) : undefined;
 const newLink = Astro.url.searchParams.get('newlink') === '1';
 const inviteResult = Astro.getActionResult(actions.events.invite);
 
@@ -57,7 +54,7 @@ if (pickResult && !pickResult.error) return Astro.redirect(`${here}?picked=1`);
 const picked = Astro.url.searchParams.get('picked') === '1';
 // A tick, removal or pick that didn't happen says why: someone may have just picked or removed that date.
 const voteFailure = canMakeResult?.error ?? removeDateResult?.error ?? pickResult?.error;
-const voteError = voteFailure ? (voteFailure.code === 'CONFLICT' ? voteFailure.message : 'Something went wrong. Try again.') : undefined;
+const voteError = voteFailure ? actionErrorMessage(voteFailure) : undefined;
 
 let event: EventView;
 try {
@@ -78,14 +75,13 @@ const optionsNote = optionCount > 0 ? `${optionCount} ${optionCount === 1 ? 'opt
 const when = [eventWhenText(event), optionsNote, event.place].filter(Boolean).join(' · ');
 const canMakeLine = (names: string[]) => `${names.length} can make it${names.length > 0 ? `: ${names.join(', ')}` : ''}`;
 // The organiser's shareable link (spec §6.7), on the site's own address.
-const inviteLink = event.joinToken ? `${requireEnv('BETTER_AUTH_URL').replace(/\/+$/, '')}/join/${event.joinToken}` : null;
+const inviteLink = event.joinToken ? `${siteUrl()}/join/${event.joinToken}` : null;
 const waiting = event.waitingCount > 0 ? `${event.waitingCount} more invited` : '';
 // Members grouped by answer (spec §6.2.3), showing only groups with people in them.
 const GROUPS = [['going', 'Going'], ['maybe', 'Maybe'], ['declined', "Can't go"]] as const;
 const groups = GROUPS.map(([answer, label]) => ({ label, people: event.members.filter(member => member.answer === answer) }))
   .filter(group => group.people.length > 0);
 const STATUS = { sent: 'Sent', pending: 'Sending', failed: 'Not sent' } as const;
-const SAY_MESSAGE = new Set(['BAD_REQUEST', 'TOO_MANY_REQUESTS', 'CONFLICT']);
 
 let addresses = '';
 let inviteError: string | undefined;
@@ -95,8 +91,8 @@ if (inviteResult?.error) {
   const sent = (await Astro.request.clone().formData()).get('addresses');
   if (typeof sent === 'string') addresses = sent;
   inviteError = isInputError(inviteResult.error)
-    ? inviteResult.error.fields.addresses?.[0] ?? 'Something went wrong. Try again.'
-    : SAY_MESSAGE.has(inviteResult.error.code) ? inviteResult.error.message : 'Something went wrong. Try again.';
+    ? inviteResult.error.fields.addresses?.[0] ?? SOMETHING_WRONG
+    : actionErrorMessage(inviteResult.error);
 } else if (inviteResult) {
   inviteSummary = summariseInvites(inviteResult.data.map(outcome => outcome.result));
   // Addresses that weren't valid come back in the box, ready to fix and send again.
@@ -119,18 +115,16 @@ if (addDateResult?.error) {
       const message = failure.fields[name]?.[0];
       if (message) dateErrors[name] = message;
     }
-    if (Object.keys(dateErrors).length === 0) dateFormError = 'Something went wrong. Try again.';
+    if (Object.keys(dateErrors).length === 0) dateFormError = SOMETHING_WRONG;
   } else if (failure.code === 'BAD_REQUEST') {
     // The rule's own refusal: that date is already an option.
     dateErrors.startDate = failure.message;
   } else {
-    dateFormError = failure.code === 'TOO_MANY_REQUESTS' ? failure.message : 'Something went wrong. Try again.';
+    dateFormError = actionErrorMessage(failure);
   }
 }
 const addDateFailed = Boolean(addDateResult?.error);
-const retryError = retryResult?.error
-  ? (SAY_MESSAGE.has(retryResult.error.code) ? retryResult.error.message : 'Something went wrong. Try again.')
-  : undefined;
+const retryError = retryResult?.error ? actionErrorMessage(retryResult.error) : undefined;
 ---
 <AppLayout title={event.title}>
   <div class="event-page">

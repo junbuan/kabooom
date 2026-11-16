@@ -1,4 +1,4 @@
-import { actionErrorMessage, PHOTO_REFUSED } from './copy';
+import { actionErrorMessage, PHOTO_REFUSED, SOMETHING_WRONG } from '../messages';
 
 /** Turning a failed add or edit back into the form: what was typed, and where each message goes. */
 
@@ -46,7 +46,7 @@ export function placeErrors(error: FailedAction): { errors: Partial<Record<Field
     const errors: Partial<Record<FieldName, string>> = {};
     for (const name of ['description', 'total', 'photo', 'splitMode'] as const) errors[name] = error.fields?.[name]?.[0];
     const placed = Object.values(errors).some(Boolean);
-    return placed ? { errors } : { errors, formError: 'Something went wrong. Try again.' };
+    return placed ? { errors } : { errors, formError: SOMETHING_WRONG };
   }
   return { errors: {}, formError: actionErrorMessage(error) };
 }

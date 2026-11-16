@@ -1,3 +1,4 @@
+import { PHOTO_REFUSED } from '../lib/messages';
 import { formatAmount, parseAmount } from '../lib/money';
 
 /**
@@ -7,7 +8,6 @@ import { formatAmount, parseAmount } from '../lib/money';
 
 const MAX_SIDE = 1600;
 const MAX_BYTES = 1024 * 1024;
-const NOT_A_PHOTO = "That photo can't be used. Try another.";
 const UNREADABLE = "Couldn't read this receipt — type the total.";
 
 /** A JPEG of the photo whose longest side is at most 1,600 px and that is under 1 MiB. Throws if it can't be opened. */
@@ -78,7 +78,7 @@ export function initReceiptForm(root: ParentNode = document): void {
       } catch {
         if (run !== latest) return;
         input.value = '';
-        status.textContent = NOT_A_PHOTO;
+        status.textContent = PHOTO_REFUSED;
         return;
       }
       if (run !== latest) return;
@@ -136,7 +136,7 @@ export function initPhotoShrink(root: ParentNode = document): void {
       } catch {
         if (run !== latest) return;
         input.value = '';
-        if (error) error.textContent = NOT_A_PHOTO;
+        if (error) error.textContent = PHOTO_REFUSED;
       }
     });
   });

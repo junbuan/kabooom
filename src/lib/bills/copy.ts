@@ -1,5 +1,5 @@
 import { formatAmount } from '../money';
-import type { BillPosition, BillSummary, BillView, PaymentStatus, PersonStatus } from './read';
+import type { BillPosition, BillSummary, BillView, CloseBlocker, PaymentStatus, PersonStatus } from './read';
 
 /** The words the bill screens use, kept in one place so the pages and the tests agree. */
 
@@ -52,35 +52,29 @@ export function personStatusLabel(person: { status: PersonStatus; isGuest: boole
   return person.isGuest ? `${label} · not on Kaboom` : label;
 }
 
+/** Why a bill can't close yet, as the bill page shows it and closing refuses with it; null when it can. */
+export function closeBlockerText(closeBlocker: CloseBlocker, peopleLeft: number): string | null {
+  switch (closeBlocker) {
+    case 'people_left':
+      return peopleLeft === 1
+        ? '1 person still needs approving or marking as not on this bill.'
+        : `${peopleLeft} people still need approving or marking as not on this bill.`;
+    case 'nothing_entered': return 'Nobody has entered a meal yet. Switch to split equally?';
+    case 'nobody_on_bill': return 'Nobody is on this bill.';
+    case null: return null;
+  }
+}
+
 /** Why the bill can't close yet, or a warning before closing it; null when there's nothing to say. */
 export function closeHint(
   view: Pick<BillView, 'closeBlocker' | 'peopleLeft' | 'poolLeftSen'>,
   splitMode: BillView['splitMode'],
 ): string | null {
-  switch (view.closeBlocker) {
-    case 'people_left':
-      return view.peopleLeft === 1
-        ? '1 person still needs approving or marking as not on this bill.'
-        : `${view.peopleLeft} people still need approving or marking as not on this bill.`;
-    case 'nothing_entered': return 'Nobody has entered a meal yet. Switch to split equally?';
-    case 'nobody_on_bill': return 'Nobody is on this bill.';
-  }
+  const blocked = closeBlockerText(view.closeBlocker, view.peopleLeft);
+  if (blocked) return blocked;
   // Meals adding up to more than the bill don't stop it closing: the shares are scaled down, like a discount (spec §6.4).
   if (splitMode === 'by_meal' && view.poolLeftSen < 0) return "The meals add up to more than the bill, so everyone's share is scaled down.";
   return null;
-}
-
-export const PHOTO_REFUSED = "That photo can't be used. Try another.";
-const SAYABLE = new Set(['BAD_REQUEST', 'CONFLICT', 'TOO_MANY_REQUESTS']);
-
-/**
- * What a failed bill action says to the person. A rule's own refusals are written for people; anything
- * else (a form's raw input check, a bill that vanished, a crash) gets a plain "try again".
- */
-export function actionErrorMessage(error: { code: string; message: string; type?: string }): string {
-  if (error.code === 'CONTENT_TOO_LARGE' || error.code === 'PAYLOAD_TOO_LARGE') return PHOTO_REFUSED;
-  if (error.type === 'AstroActionInputError') return 'Something went wrong. Try again.';
-  return SAYABLE.has(error.code) ? error.message : 'Something went wrong. Try again.';
 }
 
 /** How a by-meal share came about: the meal, plus its part of what was left over (or less its part of a discount). */

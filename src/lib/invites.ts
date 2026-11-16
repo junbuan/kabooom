@@ -19,6 +19,7 @@ export const MAX_ADDRESSES = 20;
 export const INVITES_PER_DAY = 100;
 
 export type InviteResult = 'invited' | 'already_invited' | 'already_member' | 'invalid' | 'limit';
+/** `baseUrl` is the site's address without a trailing slash (siteUrl in env.ts). */
 export interface InviteDeps { db: Db; mailer: Mailer; baseUrl: string }
 export type OpenInviteResult =
   | { kind: 'invalid' }

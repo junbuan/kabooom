@@ -2,7 +2,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import { recordActivity } from './activity';
 import type { Db } from './db/client';
 import { eventDateOptions, eventDateVotes, events } from './db/schema';
-import { formatEventWhen, parseEventWhen, type EventWhen, type WhenFields } from './datetime';
+import { formatEventWhen, parseEventWhen, sameWhen, type EventWhen, type WhenFields } from './datetime';
 import { conflict, limitExceeded, validation } from './errors';
 import { listMembers, requireMember, requireOrganiser } from './events';
 import { newId } from './ids';
@@ -18,9 +18,6 @@ const GONE = "That date isn't an option any more.";
 
 export interface DateOptionView { id: string; when: EventWhen; names: string[]; youCanMake: boolean }
 export interface DateVoteView { options: DateOptionView[] }
-
-const sameWhen = (a: EventWhen, b: EventWhen) =>
-  a.startsAt.getTime() === b.startsAt.getTime() && (a.endsAt?.getTime() ?? null) === (b.endsAt?.getTime() ?? null) && a.allDay === b.allDay;
 
 /** Offers a date, read like the event's own When fields. Counted while the event is locked. */
 export async function addDateOption(db: Db, actor: SessionUser, eventId: string, fields: WhenFields, now = new Date()): Promise<{ id: string }> {

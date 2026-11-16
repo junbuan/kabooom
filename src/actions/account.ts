@@ -5,10 +5,7 @@ import { getAuth } from '../lib/auth';
 import { getDb } from '../lib/db/client';
 import { payDetailsProblem, payQrProblem, saveProfile } from '../lib/profiles';
 import { actorOf, runRule } from './errors';
-
-async function fileBytes(file: File | undefined): Promise<Uint8Array | null> {
-  return file && file.size > 0 ? new Uint8Array(await file.arrayBuffer()) : null;
-}
+import { fileBytes } from './fields';
 
 export const account = {
   /** The welcome page's name, asked for once after signing up by email code. */
