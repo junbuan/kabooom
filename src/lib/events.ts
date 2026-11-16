@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import { and, asc, count, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { recordActivity } from './activity';
 import type { Db } from './db/client';
 import { bills, billShares, eventDateOptions, events, participants, user } from './db/schema';
-import { formatEventWhen, isPastEvent, parseEventWhen, type EventWhen, type WhenFields } from './datetime';
+import { formatEventWhen, isPastEvent, parseEventWhen, startOfMalaysiaDay, type EventWhen, type WhenFields } from './datetime';
 import { conflict, forbidden, notFound, validation } from './errors';
 import { newId } from './ids';
 import type { SessionUser } from './session';
@@ -294,20 +294,35 @@ export async function getEventForUser(db: Db, actor: SessionUser, eventId: strin
 }
 
 /**
+ * Which of the actor's events a page shows: `current` is invitations and what isn't over yet (Home, Events, Activity),
+ * `past` is History, and `all` is both. Each page reads only its own.
+ */
+export type EventScope = 'all' | 'current' | 'past';
+
+/**
  * The actor's events (spec §5): invitations not yet joined, whatever their date, since bills are often split
  * after the event; then upcoming and past ones they've joined.
  */
-export async function listEventsForUser(db: Db, actor: SessionUser, now = new Date()): Promise<EventLists> {
+export async function listEventsForUser(db: Db, actor: SessionUser, now = new Date(), scope: EventScope = 'all'): Promise<EventLists> {
   const memberCount = sql<number>`(select count(*)::int from ${participants} p2 where p2.event_id = ${events.id} and p2.answer = 'going')`;
-  const rows = await db
+  const endOrStart = sql`coalesce(${events.endsAt}, ${events.startsAt})`;
+  // Over, as isPast below: it ended (or started) before today began in Malaysia, and its date isn't being voted on.
+  const over = sql`(not ${voteOpen} and ${endOrStart} < ${startOfMalaysiaDay(now)})`;
+  const inScope = scope === 'current' ? sql`(${participants.answer} = 'invited' or not ${over})`
+    : scope === 'past' ? and(inArray(participants.answer, ['going', 'maybe']), over)
+    : undefined;
+  const query = db
     .select({
       id: events.id, title: events.title, startsAt: events.startsAt, endsAt: events.endsAt, allDay: events.allDay,
       place: events.location, answer: participants.answer, role: participants.role, memberCount, dateVoteOpen: voteOpen,
     })
     .from(participants)
     .innerJoin(events, eq(events.id, participants.eventId))
-    .where(and(eq(participants.userId, actor.id), sql`${events.cancelledAt} is null`))
-    .orderBy(asc(events.startsAt), asc(events.id));
+    .where(and(eq(participants.userId, actor.id), sql`${events.cancelledAt} is null`, inScope));
+  // History shows the most recent past events, so only those (and one more, to know whether any are hidden) are read.
+  const rows = scope === 'past'
+    ? await query.orderBy(desc(endOrStart), desc(events.startsAt), asc(events.id)).limit(PAST_SHOWN + 1)
+    : await query.orderBy(asc(events.startsAt), asc(events.id));
 
   const tile = (r: (typeof rows)[number]): EventTile => ({
     id: r.id, title: r.title, startsAt: r.startsAt, endsAt: r.endsAt, allDay: r.allDay, place: r.place,

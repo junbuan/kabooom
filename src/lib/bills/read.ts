@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns, inArray, isNull, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { billPeople, billPhotos, billShares, bills, events, participants } from '../db/schema';
 import { notFound } from '../errors';
@@ -370,13 +370,24 @@ function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
 /**
  * The bills of the events in `memberships` (the actor's place in each), newest first, each with where the
  * actor stands, plus what they owe and are owed on closed bills (spec §6.2, Bill split §6.9). Totals aren't
- * netted across bills. It takes the same few queries however many events there are.
+ * netted across bills. It takes the same few queries however many events there are. `outstanding` reads only bills
+ * with something left to do: open, or closed with a share not yet confirmed as paid. Settled bills owe nothing and
+ * ask nothing of anyone, so the totals are the same either way.
  */
-async function billSheet(db: Db, memberships: MemberContext[]): Promise<{ bills: EventBill[]; youOweSen: number; owedToYouSen: number }> {
+async function billSheet(
+  db: Db,
+  memberships: MemberContext[],
+  opts: { outstanding?: boolean } = {},
+): Promise<{ bills: EventBill[]; youOweSen: number; owedToYouSen: number }> {
   const eventIds = memberships.map(m => m.eventId);
   if (eventIds.length === 0) return { bills: [], youOweSen: 0, owedToYouSen: 0 };
   // The bills, their entries and shares are each found through the bills of these events, so all five are read at once.
-  const theirs = inArray(bills.eventId, eventIds);
+  const theirs = and(
+    inArray(bills.eventId, eventIds),
+    opts.outstanding
+      ? or(eq(bills.status, 'open'), sql`exists (select 1 from ${billShares} s where s.bill_id = ${bills.id} and s.payment_status <> 'paid')`)
+      : undefined,
+  );
   const [rows, membersByEvent, titles, people, shares] = await Promise.all([
     db.select().from(bills).where(theirs).orderBy(desc(bills.createdAt), desc(bills.id)),
     listMembersByEvent(db, eventIds, 'answered'),
@@ -441,7 +452,8 @@ export async function listPendingBills(db: Db, actor: SessionUser): Promise<{ bi
     .from(participants)
     .innerJoin(events, eq(events.id, participants.eventId))
     .where(and(eq(participants.userId, actor.id), ne(participants.answer, 'invited'), isNull(events.cancelledAt)));
-  const sheet = await billSheet(db, memberships.map(m => ({ eventId: m.eventId, participantId: m.participantId, isOrganiser: m.role === 'host' })));
+  const sheet = await billSheet(db, memberships.map(m => ({ eventId: m.eventId, participantId: m.participantId, isOrganiser: m.role === 'host' })),
+    { outstanding: true });
   const pending = sheet.bills.filter(bill => isPending(bill.position)).map(bill => ({ ...bill, needsYou: needsYou(bill.position) }));
   return {
     bills: [...pending.filter(bill => bill.needsYou), ...pending.filter(bill => !bill.needsYou)],

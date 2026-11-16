@@ -10,7 +10,7 @@ import { getEventRecap } from '../../lib/recap';
 // The middleware only lets signed-in people reach this page; this check is a second lock.
 const user = Astro.locals.user;
 if (!user) return Astro.redirect(`/signin?next=${encodeURIComponent(Astro.url.pathname)}`);
-const lists = await listEventsForUser(getDb(), user);
+const lists = await listEventsForUser(getDb(), user, new Date(), 'past');
 const [latest, ...earlier] = lists.past;
 const recap = latest ? await getEventRecap(getDb(), user, latest.id) : null;
 ---

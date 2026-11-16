@@ -110,6 +110,11 @@ describe('Your events', () => {
     expect(lists.past.map(e => e.title)).toEqual(['Last night', 'Last week']);
     expect(lists.upcoming[0]).toMatchObject({ memberCount: 2, isOrganiser: false, place: 'Haidilao SS15' });
     expect(lists.olderPastHidden).toBe(false);
+    // Home, Events and Activity read only what isn't over; History only what is.
+    const current = await listEventsForUser(t.db, mei, now, 'current');
+    expect([current.invitations, current.upcoming, current.past].map(list => list.map(e => e.title))).toEqual([['Later today'], ['Earlier today'], []]);
+    const past = await listEventsForUser(t.db, mei, now, 'past');
+    expect([past.invitations, past.upcoming, past.past].map(list => list.map(e => e.title))).toEqual([[], [], ['Last night', 'Last week']]);
   });
 
   it('keeps an invitation under Invitations until it is joined, even once the event has happened', async () => {
@@ -122,6 +127,8 @@ describe('Your events', () => {
     const lists = await listEventsForUser(t.db, mei, now);
     expect(lists.invitations.map(e => e.title)).toEqual(['Last night', 'Next week']);
     expect([lists.upcoming, lists.past]).toEqual([[], []]);
+    expect((await listEventsForUser(t.db, mei, now, 'current')).invitations.map(e => e.title)).toEqual(['Last night', 'Next week']);
+    expect((await listEventsForUser(t.db, mei, now, 'past')).past).toEqual([]);
   });
 
   it('keeps a trip in progress under Upcoming and orders History by when events ended', async () => {
@@ -135,6 +142,8 @@ describe('Your events', () => {
     expect(lists.upcoming.map(e => e.title)).toEqual(['Penang trip']);
     expect(lists.upcoming[0]).toMatchObject({ allDay: true, endsAt: new Date('2026-11-13T16:00:00Z') });
     expect(lists.past.map(e => e.title)).toEqual(['Long weekend', 'Karaoke', 'Camping']);
+    expect((await listEventsForUser(t.db, aina, now, 'current')).upcoming.map(e => e.title)).toEqual(['Penang trip']);
+    expect((await listEventsForUser(t.db, aina, now, 'past')).past.map(e => e.title)).toEqual(['Long weekend', 'Karaoke', 'Camping']);
   });
 
   it('shows the 30 most recent past events and says when older ones are hidden', async () => {
@@ -144,6 +153,9 @@ describe('Your events', () => {
     expect(lists.past).toHaveLength(30);
     expect(lists.past[0].startsAt.toISOString()).toBe('2026-10-31T11:00:00.000Z');
     expect(lists.olderPastHidden).toBe(true);
+    const history = await listEventsForUser(t.db, aina, now, 'past');
+    expect(history.past.map(e => e.startsAt.toISOString())).toEqual(lists.past.map(e => e.startsAt.toISOString()));
+    expect(history.olderPastHidden).toBe(true);
   });
 });
 

@@ -12,7 +12,7 @@ import { listEventsForUser } from '../lib/events';
 
 // One address, two pages: the landing page for visitors, Home for someone signed in (spec §6.2).
 const user = Astro.locals.user;
-const [lists, pending] = user ? await Promise.all([listEventsForUser(getDb(), user), listPendingBills(getDb(), user)]) : [null, null];
+const [lists, pending] = user ? await Promise.all([listEventsForUser(getDb(), user, new Date(), 'current'), listPendingBills(getDb(), user)]) : [null, null];
 const comingUp = lists?.upcoming ?? [];
 const invitations = lists?.invitations ?? [];
 const bills = pending?.bills ?? [];

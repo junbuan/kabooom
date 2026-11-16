@@ -74,6 +74,8 @@ describe('a date vote', () => {
       const lists = await listEventsForUser(t.db, who, later);
       expect(lists.upcoming.map(e => e.id)).toContain(eventId);
       expect(lists.past.map(e => e.id)).not.toContain(eventId);
+      expect((await listEventsForUser(t.db, who, later, 'current')).upcoming.map(e => e.id)).toContain(eventId);
+      expect((await listEventsForUser(t.db, who, later, 'past')).past.map(e => e.id)).not.toContain(eventId);
     }
     // Once a date is picked, the event counts by that date again.
     const [option] = (await getDateVote(t.db, aina, eventId))!.options;

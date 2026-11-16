@@ -116,7 +116,7 @@ async function votesToTick(db: Db, actor: SessionUser) {
  */
 export async function listTodo(db: Db, actor: SessionUser, now = new Date()): Promise<TodoItem[]> {
   const [lists, pending, confirm, approve, vote, ownMeals] = await Promise.all([
-    listEventsForUser(db, actor, now), listPendingBills(db, actor), paymentsToConfirm(db, actor), mealsToApprove(db, actor), votesToTick(db, actor),
+    listEventsForUser(db, actor, now, 'current'), listPendingBills(db, actor), paymentsToConfirm(db, actor), mealsToApprove(db, actor), votesToTick(db, actor),
     payersOwnMealsToEnter(db, actor),
   ]);
   const ref = (bill: (typeof pending.bills)[number]): BillRef => ({ billId: bill.id, eventId: bill.eventId, billDescription: bill.description, eventTitle: bill.eventTitle });

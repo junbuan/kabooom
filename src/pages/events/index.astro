@@ -11,7 +11,7 @@ import { listEventsForUser } from '../../lib/events';
 const user = Astro.locals.user;
 if (!user) return Astro.redirect(`/signin?next=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`);
 const deleted = Astro.url.searchParams.get('deleted') === '1';
-const lists = await listEventsForUser(getDb(), user);
+const lists = await listEventsForUser(getDb(), user, new Date(), 'current');
 ---
 <AppLayout title="Events">
   <div class="section-head">
