@@ -42,17 +42,12 @@ export async function closeBill(db: Db, actor: SessionUser, billId: string): Pro
 
     // By meal, everyone left is approved; equally, everyone not marked off shares.
     const sharing = people.filter(person => person.status !== 'not_on_bill');
-    const rowIds = new Map<string, string>();
-    for (const person of sharing) {
-      let rowId = person.rowId;
-      if (!rowId) {
-        // A member with no entry (equal split) gets a row to hold their share. It stays "Not entered", so a
-        // bill reopened and switched to by-meal never shows anyone as approved who wasn't.
-        rowId = newId();
-        await tx.insert(billPeople).values({ id: rowId, billId: bill.billId, participantId: person.participantId, status: 'not_entered' });
-      }
-      rowIds.set(person.key, rowId);
-    }
+    const rowIds = new Map(sharing.map(person => [person.key, person.rowId ?? newId()]));
+    // A member with no entry (equal split) gets a row to hold their share, all in one insert. It stays "Not entered",
+    // so a bill reopened and switched to by-meal never shows anyone as approved who wasn't.
+    const newRows = sharing.filter(person => !person.rowId)
+      .map(person => ({ id: rowIds.get(person.key)!, billId: bill.billId, participantId: person.participantId, status: 'not_entered' }));
+    if (newRows.length > 0) await tx.insert(billPeople).values(newRows);
     const amounts = bill.splitMode === 'by_meal'
       ? splitByMeal(bill.totalSen, sharing.map(person => ({ key: person.key, mealSen: person.mealSen ?? 0 })))
       : splitEqually(bill.totalSen, sharing.map(person => person.key));
