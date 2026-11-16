@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { sql } from 'drizzle-orm';
 import { createTestDb, type TestDb } from './helpers/db';
 import { addUser, billFor, eventWithMembers } from './helpers/people';
 import { listActivity, recordActivity } from '../../src/lib/activity';
@@ -59,5 +60,12 @@ describe('the activity record', () => {
     expect(added.every(row => row.billId === null && row.eventId === eventId)).toBe(true);
     await deleteEvent(t.db, jun, eventId);
     expect((await listActivity(t.db, jun)).rows.filter(row => row.eventId !== null)).toEqual([]);
+  });
+
+  it("indexes lines by event and by bill, so deleting either needn't read the whole log", async () => {
+    const { rows } = await t.db.execute<{ indexdef: string }>(sql`select indexdef from pg_indexes where tablename = 'activity'`);
+    const defs = rows.map(row => row.indexdef);
+    expect(defs.some(def => /\(event_id\)/.test(def))).toBe(true);
+    expect(defs.some(def => /\(bill_id\)/.test(def))).toBe(true);
   });
 });

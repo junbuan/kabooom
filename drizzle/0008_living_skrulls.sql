@@ -1,0 +1,2 @@
+CREATE INDEX "activity_event_id_idx" ON "activity" USING btree ("event_id") WHERE "activity"."event_id" is not null;--> statement-breakpoint
+CREATE INDEX "activity_bill_id_idx" ON "activity" USING btree ("bill_id") WHERE "activity"."bill_id" is not null;

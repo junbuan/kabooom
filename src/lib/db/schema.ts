@@ -237,4 +237,9 @@ export const activity = pgTable('activity', {
   /** The names, titles and amounts the line shows, as they were at the time. */
   details: jsonb('details').$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
   createdAt: at('created_at').notNull().defaultNow(),
-}, t => [index('activity_user_id_idx').on(t.userId, t.id)]);
+}, t => [
+  index('activity_user_id_idx').on(t.userId, t.id),
+  // Deleting an event or a bill finds its lines through these, rather than reading the whole log.
+  index('activity_event_id_idx').on(t.eventId).where(sql`${t.eventId} is not null`),
+  index('activity_bill_id_idx').on(t.billId).where(sql`${t.billId} is not null`),
+]);
