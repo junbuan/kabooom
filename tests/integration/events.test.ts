@@ -2,8 +2,9 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { and, eq, inArray } from 'drizzle-orm';
 import { createTestDb } from './helpers/db';
 import { addUser, eventWithMembers } from './helpers/people';
+import { refusal } from './helpers/rules';
 import { events, participants } from '../../src/lib/db/schema';
-import { createEvent, getEventForUser, listEventsForUser, requireMember, setAnswer, type EventInput } from '../../src/lib/events';
+import { createEvent, getEventForUser, listEventsForUser, requireMember, requireOrganiser, setAnswer, type EventInput } from '../../src/lib/events';
 import { newId } from '../../src/lib/ids';
 import type { SessionUser } from '../../src/lib/session';
 
@@ -156,6 +157,19 @@ describe('Your events', () => {
     const history = await listEventsForUser(t.db, aina, now, 'past');
     expect(history.past.map(e => e.startsAt.toISOString())).toEqual(lists.past.map(e => e.startsAt.toISOString()));
     expect(history.olderPastHidden).toBe(true);
+  });
+});
+
+describe("the organiser's own rules", () => {
+  it('let in only the organiser: another member is forbidden, and anyone not in it yet is not found', async () => {
+    const [aina, fariq, mei, sam] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq'), await addUser(t.db, 'Mei'), await addUser(t.db, 'Sam')];
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq]);
+    // Mei is invited but hasn't answered: not a member yet.
+    await invite(eventId, mei);
+    expect(await requireOrganiser(t.db, aina, eventId)).toMatchObject({ eventId, isOrganiser: true });
+    expect((await refusal(requireOrganiser(t.db, fariq, eventId))).kind).toBe('forbidden');
+    expect((await refusal(requireOrganiser(t.db, mei, eventId))).kind).toBe('not_found');
+    expect((await refusal(requireOrganiser(t.db, sam, eventId))).kind).toBe('not_found');
   });
 });
 

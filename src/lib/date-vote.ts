@@ -3,8 +3,8 @@ import { recordActivity } from './activity';
 import type { Db } from './db/client';
 import { eventDateOptions, eventDateVotes, events } from './db/schema';
 import { formatEventWhen, parseEventWhen, type EventWhen, type WhenFields } from './datetime';
-import { conflict, forbidden, limitExceeded, validation } from './errors';
-import { listMembers, requireMember, type MemberContext } from './events';
+import { conflict, limitExceeded, validation } from './errors';
+import { listMembers, requireMember, requireOrganiser } from './events';
 import { newId } from './ids';
 import type { SessionUser } from './session';
 
@@ -19,18 +19,12 @@ const GONE = "That date isn't an option any more.";
 export interface DateOptionView { id: string; when: EventWhen; names: string[]; youCanMake: boolean }
 export interface DateVoteView { options: DateOptionView[] }
 
-async function organiser(db: Db, actor: SessionUser, eventId: string): Promise<MemberContext> {
-  const me = await requireMember(db, actor, eventId);
-  if (!me.isOrganiser) throw forbidden();
-  return me;
-}
-
 const sameWhen = (a: EventWhen, b: EventWhen) =>
   a.startsAt.getTime() === b.startsAt.getTime() && (a.endsAt?.getTime() ?? null) === (b.endsAt?.getTime() ?? null) && a.allDay === b.allDay;
 
 /** Offers a date, read like the event's own When fields. Counted while the event is locked. */
 export async function addDateOption(db: Db, actor: SessionUser, eventId: string, fields: WhenFields, now = new Date()): Promise<{ id: string }> {
-  await organiser(db, actor, eventId);
+  await requireOrganiser(db, actor, eventId);
   const read = parseEventWhen(fields, now);
   if (!read.ok) throw validation(read.errors as Record<string, string>);
   return db.transaction(async tx => {
@@ -50,7 +44,7 @@ export async function addDateOption(db: Db, actor: SessionUser, eventId: string,
 
 /** Takes a date out of the vote, with its ticks. */
 export async function removeDateOption(db: Db, actor: SessionUser, eventId: string, optionId: string, now = new Date()): Promise<void> {
-  await organiser(db, actor, eventId);
+  await requireOrganiser(db, actor, eventId);
   await db.transaction(async tx => {
     const [removed] = await tx.delete(eventDateOptions)
       .where(and(eq(eventDateOptions.id, optionId), eq(eventDateOptions.eventId, eventId))).returning();
@@ -84,7 +78,7 @@ export async function setCanMake(db: Db, actor: SessionUser, eventId: string, op
 
 /** Picks a date: the event takes its time, and every option and tick is cleared in the same transaction. */
 export async function pickDate(db: Db, actor: SessionUser, eventId: string, optionId: string, now = new Date()): Promise<EventWhen> {
-  await organiser(db, actor, eventId);
+  await requireOrganiser(db, actor, eventId);
   return db.transaction(async tx => {
     const [event] = await tx.select({ title: events.title }).from(events).where(eq(events.id, eventId)).for('update');
     const [option] = await tx.select().from(eventDateOptions)

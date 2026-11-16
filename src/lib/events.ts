@@ -170,9 +170,7 @@ function eventChanges(
 
 /** Changes an event's title, time, place and plan (spec §6.6). Only the organiser may, and nobody is emailed. */
 export async function updateEvent(db: Db, actor: SessionUser, eventId: string, input: EventInput, now = new Date()): Promise<void> {
-  const me = await myRow(db, actor, eventId);
-  if (!me) throw notFound();
-  if (me.role !== 'host') throw forbidden();
+  await requireOrganiser(db, actor, eventId);
   const { title, place, when, plan } = readEventInput(input, now);
   await db.transaction(async tx => {
     const [before] = await tx.select().from(events).where(eq(events.id, eventId)).for('update');
@@ -220,6 +218,13 @@ async function myRow(db: Db, actor: SessionUser, eventId: string) {
  */
 export async function requireMember(db: Db, actor: SessionUser, eventId: string): Promise<MemberContext> {
   return memberContext(eventId, await myRow(db, actor, eventId));
+}
+
+/** Lets in the organiser only. Other members get forbidden; everyone else not_found, as for requireMember. */
+export async function requireOrganiser(db: Db, actor: SessionUser, eventId: string): Promise<MemberContext> {
+  const me = await requireMember(db, actor, eventId);
+  if (!me.isOrganiser) throw forbidden();
+  return me;
 }
 
 /** The actor's participant row as a member, or not_found when there is none or it's an invitation not yet answered. */
@@ -381,9 +386,7 @@ export async function deleteEvent(db: Db, actor: SessionUser, eventId: string): 
   await db.transaction(async tx => {
     const [event] = await tx.select({ id: events.id }).from(events).where(eq(events.id, eventId)).for('update');
     if (!event) throw notFound();
-    const me = await myRow(tx, actor, eventId);
-    if (!me) throw notFound();
-    if (me.role !== 'host') throw forbidden();
+    await requireOrganiser(tx, actor, eventId);
     // Hold every bill, so none can close (and create new debts) while the event is being deleted.
     await tx.select({ id: bills.id }).from(bills).where(eq(bills.eventId, eventId)).for('update');
     const [{ n }] = await tx.select({ n: count() }).from(billShares)

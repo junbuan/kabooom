@@ -3,8 +3,8 @@ import { recordActivity } from './activity';
 import type { Db } from './db/client';
 import { events, participants, user } from './db/schema';
 import type { EventWhen } from './datetime';
-import { hasDateVote, type Answer, type AnswerState } from './events';
-import { forbidden, limitExceeded, notFound } from './errors';
+import { hasDateVote, requireOrganiser, type Answer, type AnswerState } from './events';
+import { limitExceeded, notFound } from './errors';
 import { newId } from './ids';
 import { MAX_PEOPLE } from './invites';
 import type { SessionUser } from './session';
@@ -99,10 +99,7 @@ export async function joinByLink(db: Db, actor: SessionUser, token: string, answ
 
 /** Gives the event a new link; the old one stops working at once. Only the organiser may. */
 export async function resetJoinLink(db: Db, actor: SessionUser, eventId: string): Promise<void> {
-  const [me] = await db.select({ role: participants.role }).from(participants)
-    .where(and(eq(participants.eventId, eventId), eq(participants.userId, actor.id)));
-  if (!me) throw notFound();
-  if (me.role !== 'host') throw forbidden();
+  await requireOrganiser(db, actor, eventId);
   await db.transaction(async tx => {
     const [event] = await tx.update(events).set({ joinToken: sql`default` }).where(eq(events.id, eventId)).returning({ title: events.title });
     await recordActivity(tx, { kind: 'link_reset', eventId, actorUserId: actor.id, details: { actorName: actor.name, eventTitle: event.title }, to: [actor.id] });

@@ -3,13 +3,13 @@ import { and, count, eq, gte, inArray, isNull } from 'drizzle-orm';
 import { recordActivity } from './activity';
 import type { Db } from './db/client';
 import { emailLog, events, participants, user } from './db/schema';
-import { conflict, forbidden, limitExceeded, notFound, validation } from './errors';
+import { conflict, limitExceeded, notFound, validation } from './errors';
 import { newId, newInviteToken, hashToken } from './ids';
 import { recordEmails } from './mail/log';
 import type { Mailer } from './mail/mailer';
 import { inviteEmail } from './mail/templates';
 import type { EventWhen } from './datetime';
-import { canRetryInvite, hasDateVote } from './events';
+import { canRetryInvite, hasDateVote, requireOrganiser } from './events';
 import type { SessionUser } from './session';
 
 /** Inviting friends by email and joining through the link (Phase 1 §7.2; spec §5). */
@@ -56,11 +56,9 @@ export function summariseInvites(results: readonly InviteResult[]): string {
     .join(' · ');
 }
 
-/** The organiser's own row in an event, and the event. Members who aren't the organiser get `forbidden`. */
+/** The event, for its organiser. Members who aren't the organiser get `forbidden`. */
 async function organiserOf(db: Db, actor: SessionUser, eventId: string) {
-  const [row] = await db.select().from(participants).where(and(eq(participants.eventId, eventId), eq(participants.userId, actor.id)));
-  if (!row) throw notFound();
-  if (row.role !== 'host') throw forbidden();
+  await requireOrganiser(db, actor, eventId);
   const [event] = await db.select().from(events).where(eq(events.id, eventId));
   if (!event) throw notFound();
   return event;
