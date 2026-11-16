@@ -8,7 +8,7 @@ import { newId } from '../../src/lib/ids';
 import { addGuest, approveMeal, enterMeal, enterMealFor, markNotOnBill, sendBack, updateBill } from '../../src/lib/bills/write';
 import { closeBill, confirmPaid, markIPaid, markPaid, notYet, reopenBill, undoPaid } from '../../src/lib/bills/settle';
 import { getBillForUser, listBillsForEvent, type BillView } from '../../src/lib/bills/read';
-import { getPayDetails, setPayDetails } from '../../src/lib/profiles';
+import { getPayDetails, saveProfile } from '../../src/lib/profiles';
 import type { SessionUser } from '../../src/lib/session';
 
 let t: TestDb;
@@ -371,18 +371,21 @@ describe('the event list', () => {
   });
 });
 
+/** Edit profile's Save with only "How to pay me" changed. */
+const setPayDetails = (who: SessionUser, payDetails: string) => saveProfile(t.db, who, { payDetails, qr: 'keep', autoReminders: true });
+
 describe('how to pay me', () => {
   it('how to pay me is saved, limited and shown to people who owe', async () => {
     expect(await getPayDetails(t.db, aina.id)).toBe('');
-    await setPayDetails(t.db, aina, '  DuitNow 012-345 6789  ');
+    await setPayDetails(aina, '  DuitNow 012-345 6789  ');
     expect(await getPayDetails(t.db, aina.id)).toBe('DuitNow 012-345 6789');
-    await setPayDetails(t.db, aina, 'DuitNow 012-345 6789 · Maybank 1140 1234 5678');
+    await setPayDetails(aina, 'DuitNow 012-345 6789 · Maybank 1140 1234 5678');
     expect(await getPayDetails(t.db, aina.id)).toBe('DuitNow 012-345 6789 · Maybank 1140 1234 5678');
-    expect(await refusal(setPayDetails(t.db, aina, 'x'.repeat(201)))).toMatchObject({
+    expect(await refusal(setPayDetails(aina, 'x'.repeat(201)))).toMatchObject({
       kind: 'validation', message: 'Keep it to 200 characters or fewer.', fields: { payDetails: 'Keep it to 200 characters or fewer.' },
     });
-    await setPayDetails(t.db, aina, 'x'.repeat(200));
-    await setPayDetails(t.db, aina, 'DuitNow 012-345 6789');
+    await setPayDetails(aina, 'x'.repeat(200));
+    await setPayDetails(aina, 'DuitNow 012-345 6789');
 
     const { eventId, pid } = await freshEvent();
     const billId = await designExample(eventId, pid);

@@ -12,7 +12,7 @@ import { getBillForUser } from '../../src/lib/bills/read';
 import { closeBill, markIPaid } from '../../src/lib/bills/settle';
 import { addGuest, approveMeal } from '../../src/lib/bills/write';
 import { createCaptureMailer, readCaptured } from '../../src/lib/mail/capture';
-import { getAutoReminders, setAutoReminders, setPayDetails } from '../../src/lib/profiles';
+import { getProfile, saveProfile } from '../../src/lib/profiles';
 import { remindNow, sendDueReminders, type ReminderDeps } from '../../src/lib/reminders';
 import type { SessionUser } from '../../src/lib/session';
 
@@ -41,6 +41,9 @@ async function closedBill(payer: SessionUser, eventId: string, daysAgo: number, 
   return billId;
 }
 const sent = async () => readCaptured(dir);
+/** Edit profile's Save with only automatic reminders changed. */
+const setAutoReminders = (who: SessionUser, on: boolean) => saveProfile(t.db, who, { payDetails: '', qr: 'keep', autoReminders: on });
+const autoRemindersOn = async (who: SessionUser) => (await getProfile(t.db, who.id)).autoReminders;
 
 describe('the daily reminders', () => {
   it('reminds people who still owe, three days after closing, then every three days, five times at most', async () => {
@@ -74,9 +77,9 @@ describe('the daily reminders', () => {
     await closeBill(t.db, aina, billId);
     await t.db.update(bills).set({ closedAt: plusDays(now, -4) }).where(eq(bills.id, billId));
     await markIPaid(t.db, fariq, billId);
-    await setAutoReminders(t.db, mei, false);
-    expect(await getAutoReminders(t.db, mei.id)).toBe(false);
-    expect(await getAutoReminders(t.db, sam.id)).toBe(true);
+    await setAutoReminders(mei, false);
+    expect(await autoRemindersOn(mei)).toBe(false);
+    expect(await autoRemindersOn(sam)).toBe(true);
     // Sam also owes on a bill closed two days ago: not yet.
     await closedBill(aina, eventId, 2, { description: 'Bubble tea' });
 
@@ -89,7 +92,7 @@ describe('the daily reminders', () => {
 
   it('sends one email per person for everything they owe, with how to pay', async () => {
     const [aina, fariq, mei] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq'), await addUser(t.db, 'Mei')];
-    await setPayDetails(t.db, aina, 'Maybank 1234');
+    await saveProfile(t.db, aina, { payDetails: 'Maybank 1234', qr: 'keep', autoReminders: true });
     const steamboat = await eventWithMembers(t.db, aina, [fariq]);
     const karaoke = await eventWithMembers(t.db, mei, [fariq], 'Karaoke');
     await closedBill(aina, steamboat.eventId, 4);
@@ -164,7 +167,7 @@ describe('Remind', () => {
     const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq, mei]);
     const billId = await closedBill(aina, eventId, 1, { total: '90.00' });
     // Turning automatic reminders off doesn't stop a friend's Remind.
-    await setAutoReminders(t.db, fariq, false);
+    await setAutoReminders(fariq, false);
     await remindNow(deps, aina, billId, memberKey(pid(fariq)), now);
     const [mail] = await sent();
     expect(mail.to).toBe(fariq.email);
@@ -183,7 +186,7 @@ describe('Remind', () => {
       .innerJoin(billPeople, eq(billPeople.id, billShares.billPersonId)).where(eq(billPeople.participantId, pid(fariq)));
     expect(share.autoReminders).toBe(0);
     // A Remind counts as the last reminder: Mei, never reminded, is due; Fariq waits.
-    await setAutoReminders(t.db, fariq, true);
+    await setAutoReminders(fariq, true);
     expect(await sendDueReminders(deps, plusDays(now, 3))).toEqual({ emails: 1, shares: 1 });
     expect((await sent()).at(-1)!.to).toBe(mei.email);
   });

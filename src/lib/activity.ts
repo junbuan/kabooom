@@ -1,8 +1,7 @@
 import { and, desc, eq, lt } from 'drizzle-orm';
 import type { Db } from './db/client';
-import { activity, events, participants } from './db/schema';
+import { activity, participants } from './db/schema';
 import type { Answer, AnswerState } from './events';
-import { notFound } from './errors';
 import type { SessionUser } from './session';
 
 /**
@@ -116,13 +115,6 @@ export async function listActivity(
     createdAt: row.createdAt,
   }));
   return { rows, hasOlder: found.length > limit };
-}
-
-/** The organiser of an event: the person who sees its changes. */
-export async function hostOf(db: Db, eventId: string): Promise<string> {
-  const [event] = await db.select({ hostId: events.hostId }).from(events).where(eq(events.id, eventId));
-  if (!event) throw notFound();
-  return event.hostId;
 }
 
 /** The account behind someone in an event, or null for an invitation nobody has taken yet. */

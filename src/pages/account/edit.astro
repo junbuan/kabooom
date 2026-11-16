@@ -4,7 +4,7 @@ import AppLayout from '../../layouts/AppLayout.astro';
 import Field from '../../components/Field.astro';
 import { PHOTO_REFUSED } from '../../lib/bills/copy';
 import { getDb } from '../../lib/db/client';
-import { getProfile } from '../../lib/profiles';
+import { getProfile, PAY_DETAILS_MAX } from '../../lib/profiles';
 
 // Edit profile (spec §6.3): every field in one form with one Save. Cancel goes back and changes nothing.
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
@@ -50,7 +50,7 @@ if (result?.error) {
         label="How to pay me"
         name="payDetails"
         value={values.payDetails}
-        maxlength="200"
+        maxlength={PAY_DETAILS_MAX}
         autocomplete="off"
         hint="Shown to people who owe you, for example a DuitNow number."
         error={errors.payDetails}

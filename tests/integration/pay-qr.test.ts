@@ -3,7 +3,7 @@ import { createTestDb, type TestDb } from './helpers/db';
 import { addUser, billFor, eventWithMembers } from './helpers/people';
 import { refusal } from './helpers/rules';
 import { getBillForUser, getBillPayerQr } from '../../src/lib/bills/read';
-import { getPayQr, getPayQrVersion, setPayDetails, setPayQr } from '../../src/lib/profiles';
+import { getPayQr, getPayQrVersion, saveProfile } from '../../src/lib/profiles';
 import type { SessionUser } from '../../src/lib/session';
 
 let t: TestDb;
@@ -17,6 +17,8 @@ beforeAll(async () => {
 });
 afterAll(async () => { await t.drop(); });
 
+/** Edit profile's Save with only the QR code changed, as these tests need. */
+const setQr = (who: SessionUser, qr: Uint8Array | 'remove', payDetails = '') => saveProfile(t.db, who, { payDetails, qr, autoReminders: true });
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array<number>(64).fill(3)]);
 const NOT_A_PHOTO = "That photo can't be used. Try another.";
 
@@ -24,16 +26,16 @@ describe('a payment QR code', () => {
   it('is kept as the image its bytes show, and can be removed', async () => {
     const mei = await addUser(t.db, 'Mei');
     expect(await getPayQr(t.db, mei.id)).toBeNull();
-    await setPayQr(t.db, mei, png);
+    await setQr(mei, png);
     const stored = await getPayQr(t.db, mei.id);
     expect(stored?.contentType).toBe('image/png');
     expect(Buffer.from(png).equals(stored!.data)).toBe(true);
     // Saving the note afterwards keeps the QR, and removing the QR keeps the note.
-    await setPayDetails(t.db, mei, 'DuitNow 012-345 6789');
+    await saveProfile(t.db, mei, { payDetails: 'DuitNow 012-345 6789', qr: 'keep', autoReminders: true });
     expect((await getPayQr(t.db, mei.id))?.contentType).toBe('image/png');
-    await setPayQr(t.db, mei, null);
+    await setQr(mei, 'remove', 'DuitNow 012-345 6789');
     expect(await getPayQr(t.db, mei.id)).toBeNull();
-    await setPayQr(t.db, mei, null);
+    await setQr(mei, 'remove', 'DuitNow 012-345 6789');
   });
 
   it('refuses a file that only pretends to be a picture, or is too big', async () => {
@@ -41,7 +43,7 @@ describe('a payment QR code', () => {
     const huge = new Uint8Array(1_572_865);
     huge.set([0xff, 0xd8, 0xff]);
     for (const fake of [html, huge, new Uint8Array()]) {
-      expect(await refusal(setPayQr(t.db, aina, fake))).toMatchObject({ kind: 'validation', message: NOT_A_PHOTO, fields: { payQr: NOT_A_PHOTO } });
+      expect(await refusal(setQr(aina, fake))).toMatchObject({ kind: 'validation', message: NOT_A_PHOTO, fields: { payQr: NOT_A_PHOTO } });
     }
     expect(await getPayQr(t.db, aina.id)).toBeNull();
   });
@@ -52,12 +54,12 @@ describe('a payment QR code', () => {
     expect((await getBillForUser(t.db, fariq, billId)).payer.qrVersion).toBeNull();
     expect(await getBillPayerQr(t.db, fariq, billId)).toBeNull();
 
-    await setPayQr(t.db, aina, png);
+    await setQr(aina, png);
     const first = (await getBillForUser(t.db, fariq, billId)).payer.qrVersion;
     expect(first).toEqual(expect.any(Number));
     // A replaced picture gets a new version, so pages ask for it afresh (spec §6.2).
     await new Promise(resolve => setTimeout(resolve, 5));
-    await setPayQr(t.db, aina, png);
+    await setQr(aina, png);
     expect((await getBillForUser(t.db, fariq, billId)).payer.qrVersion).toBeGreaterThan(first!);
     expect(await getPayQrVersion(t.db, aina.id)).toBe((await getBillForUser(t.db, fariq, billId)).payer.qrVersion);
     expect(await getPayQrVersion(t.db, sam.id)).toBeNull();

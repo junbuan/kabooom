@@ -3,9 +3,7 @@ import { z } from 'astro/zod';
 import { displayNameSchema } from '../lib/account';
 import { getAuth } from '../lib/auth';
 import { getDb } from '../lib/db/client';
-import { PHOTO_REFUSED } from '../lib/bills/copy';
-import { PAY_DETAILS_MAX, saveProfile } from '../lib/profiles';
-import { MAX_PHOTO_BYTES, sniffImageType } from '../lib/receipts/photo';
+import { payDetailsProblem, payQrProblem, saveProfile } from '../lib/profiles';
 import { actorOf, runRule } from './errors';
 
 async function fileBytes(file: File | undefined): Promise<Uint8Array | null> {
@@ -39,14 +37,12 @@ export const account = {
       removePayQr: z.boolean().optional(),
       autoReminders: z.boolean().optional(),
     }).superRefine(async (input, ctx) => {
-      // Checked here too, so the messages show beside their fields; the rule checks again.
-      if ((input.payDetails ?? '').trim().length > PAY_DETAILS_MAX) {
-        ctx.addIssue({ code: 'custom', path: ['payDetails'], message: 'Keep it to 200 characters or fewer.' });
-      }
+      // The rule's own checks, run here too so each message shows beside its field; the rule checks again.
+      const noteProblem = payDetailsProblem(input.payDetails ?? '');
+      if (noteProblem) ctx.addIssue({ code: 'custom', path: ['payDetails'], message: noteProblem });
       const bytes = await fileBytes(input.payQr);
-      if (bytes && (!sniffImageType(bytes) || bytes.length > MAX_PHOTO_BYTES)) {
-        ctx.addIssue({ code: 'custom', path: ['payQr'], message: PHOTO_REFUSED });
-      }
+      const qrProblem = bytes ? payQrProblem(bytes) : undefined;
+      if (qrProblem) ctx.addIssue({ code: 'custom', path: ['payQr'], message: qrProblem });
     }),
     handler: async ({ name, payDetails, payQr, removePayQr, autoReminders }, context) => {
       const actor = actorOf(context);
