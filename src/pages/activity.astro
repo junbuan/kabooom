@@ -29,7 +29,9 @@ const before = /^[1-9]\d{0,14}$/.test(beforeParam) ? Number(beforeParam) : undef
 
 const db = getDb();
 const now = new Date();
-const [todo, log] = await Promise.all([listTodo(db, user, now), listActivity(db, user, { before })]);
+// Older lines come on their own: the To do is about now, so it shows only with the newest lines.
+const olderPage = before !== undefined;
+const [todo, log] = await Promise.all([olderPage ? [] : listTodo(db, user, now), listActivity(db, user, { before })]);
 
 // The lines under their day ("Today", "Yesterday", "Sat, 14 Nov"), newest first.
 const days: { label: string; rows: ActivityRow[] }[] = [];
@@ -46,6 +48,7 @@ const act = `/activity${actions.bills.act.queryString}`;
 const billHref = (item: { eventId: string; billId: string }) => `/events/${item.eventId}/bills/${item.billId}`;
 ---
 <AppLayout title="Activity">
+  {olderPage && <a class="back-link" href="/activity">‹ Newest</a>}
   <h1 class="page-title">Activity</h1>
   {error && <p class="notice notice-error activity-alert" role="alert">{error}</p>}
 
@@ -120,7 +123,7 @@ const billHref = (item: { eventId: string; billId: string }) => `/events/${item.
     <section class="event-group" aria-labelledby="activity-log">
       <h2 id="activity-log">Log</h2>
       {days.length === 0 ? (
-        <p class="empty">Nothing here yet. What you and your friends do in your events will show up here.</p>
+        <p class="empty">{olderPage ? 'Nothing older.' : 'Nothing here yet. What you and your friends do in your events will show up here.'}</p>
       ) : (
         <div class="log-days">
           {days.map(day => (

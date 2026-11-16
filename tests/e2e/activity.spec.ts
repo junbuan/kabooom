@@ -119,3 +119,28 @@ test('the log shows the newest 50 lines, and Show older shows the rest', async (
   await page.goto('/activity?before=nonsense');
   await expect(log(page).getByRole('listitem')).toHaveCount(50);
 });
+
+test('older lines come without the To do, with a way back to the newest', async ({ browser }) => {
+  const sam = await (await browser.newContext()).newPage();
+  const email = uniqueEmail('older');
+  await signIn(sam, email, 'Sam');
+  const host = await (await browser.newContext()).newPage();
+  await newEventAsOrganiser(host);
+  await host.getByLabel('Email addresses').fill(email);
+  await host.getByRole('button', { name: 'Send invitations' }).click();
+  await expect(host.getByRole('status')).toHaveText('1 invited');
+  await seedActivityLines(email, 55);
+  await sam.goto('/activity');
+  await expect(todo(sam)).toBeVisible();
+  await sam.getByRole('link', { name: 'Show older' }).click();
+  await expect(sam).toHaveURL(/\/activity\?before=\d+$/);
+  await expect(todo(sam)).toHaveCount(0);
+  await expectAccessible(sam);
+  await sam.getByRole('link', { name: 'Newest' }).click();
+  await expect(sam).toHaveURL(/\/activity$/);
+  await expect(todo(sam)).toBeVisible();
+  // Past the oldest line: nothing older, not the first-time message.
+  await sam.goto('/activity?before=1');
+  await expect(log(sam).getByText('Nothing older.', { exact: true })).toBeVisible();
+  await expect(sam.getByText('Nothing here yet.', { exact: false })).toHaveCount(0);
+});
