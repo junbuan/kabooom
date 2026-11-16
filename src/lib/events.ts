@@ -15,7 +15,8 @@ import type { SessionUser } from './session';
  * `answer` other than 'invited'. The organiser is a member from the start, and always going.
  */
 
-const RETRY_AFTER_MS = 2 * 60 * 1000;
+/** An invitation still sending after this long is taken to be stuck, and can be sent again. */
+export const RETRY_AFTER_MS = 2 * 60 * 1000;
 const PAST_SHOWN = 30;
 
 /** An optional field of the event form. Astro sends one left empty as undefined, which reads as ''. */
@@ -227,7 +228,8 @@ export function memberContext(eventId: string, row: { id: string; role: string; 
   return { eventId, participantId: row.id, isOrganiser: row.role === 'host' };
 }
 
-function canRetry(row: { sendStatus: string; lastSentAt: Date | null; invitedAt: Date }, now: Date): boolean {
+/** Whether an unanswered invitation may be sent again: its email failed, or it has been sending for too long. */
+export function canRetryInvite(row: { sendStatus: string; lastSentAt: Date | null; invitedAt: Date }, now: Date): boolean {
   if (row.sendStatus === 'failed') return true;
   return row.sendStatus === 'pending' && now.getTime() - (row.lastSentAt ?? row.invitedAt).getTime() > RETRY_AFTER_MS;
 }
@@ -287,7 +289,7 @@ export async function getEventForUser(db: Db, actor: SessionUser, eventId: strin
       participantId: row.id,
       email: row.email,
       sendStatus: row.sendStatus as PendingInvite['sendStatus'],
-      canRetry: canRetry(row, now),
+      canRetry: canRetryInvite(row, now),
     }));
   }
   return view;

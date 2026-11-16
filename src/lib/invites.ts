@@ -1,15 +1,15 @@
 import { z } from 'zod';
-import { and, count, eq, gte, isNull } from 'drizzle-orm';
+import { and, count, eq, gte, inArray, isNull } from 'drizzle-orm';
 import { recordActivity } from './activity';
 import type { Db } from './db/client';
 import { emailLog, events, participants, user } from './db/schema';
 import { conflict, forbidden, limitExceeded, notFound, validation } from './errors';
 import { newId, newInviteToken, hashToken } from './ids';
-import { recordEmail } from './mail/log';
+import { recordEmails } from './mail/log';
 import type { Mailer } from './mail/mailer';
 import { inviteEmail } from './mail/templates';
 import type { EventWhen } from './datetime';
-import { hasDateVote } from './events';
+import { canRetryInvite, hasDateVote } from './events';
 import type { SessionUser } from './session';
 
 /** Inviting friends by email and joining through the link (Phase 1 §7.2; spec §5). */
@@ -17,7 +17,6 @@ import type { SessionUser } from './session';
 export const MAX_PEOPLE = 50;
 export const MAX_ADDRESSES = 20;
 export const INVITES_PER_DAY = 100;
-export const RETRY_AFTER_MS = 120_000;
 
 export type InviteResult = 'invited' | 'already_invited' | 'already_member' | 'invalid' | 'limit';
 export interface InviteDeps { db: Db; mailer: Mailer; baseUrl: string }
@@ -73,13 +72,16 @@ async function invitesSentToday(db: Db, actor: SessionUser, now: Date): Promise<
   return row.n;
 }
 
-/** Emails one invitation and records how it went, on the invitation and in the email log. */
+/** What became of one invitation's email. */
+interface Delivery { participantId: string; email: string; status: 'sent' | 'failed'; error: string | null }
+
+/** Emails one invitation. A failed send is reported, never thrown. */
 async function sendInvitation(
   deps: InviteDeps,
   actor: SessionUser,
   event: EventWhen & { title: string; location: string; dateVoteOpen: boolean },
   invite: { participantId: string; email: string; token: string },
-): Promise<void> {
+): Promise<Delivery> {
   const content = inviteEmail({
     hostName: actor.name,
     title: event.title,
@@ -88,21 +90,29 @@ async function sendInvitation(
     link: `${deps.baseUrl}/invite/${invite.token}`,
     dateVoteOpen: event.dateVoteOpen,
   });
-  let status: 'sent' | 'failed' = 'sent';
-  let error: string | null = null;
   try {
     await deps.mailer.send({ to: invite.email, ...content });
+    return { participantId: invite.participantId, email: invite.email, status: 'sent', error: null };
   } catch (e) {
-    status = 'failed';
-    error = e instanceof Error ? e.message : String(e);
+    return { participantId: invite.participantId, email: invite.email, status: 'failed', error: e instanceof Error ? e.message : String(e) };
   }
-  await deps.db.update(participants).set({ sendStatus: status, lastSentAt: new Date() }).where(eq(participants.id, invite.participantId));
-  await recordEmail(deps.db, { kind: 'invite', toEmail: invite.email, sentBy: actor.id, participantId: invite.participantId, status, error });
 }
 
-/** Sends `work` over `items` a few at a time, so a long list doesn't open a connection per address. */
-async function inBatches<T>(items: T[], size: number, work: (item: T) => Promise<void>): Promise<void> {
-  for (let i = 0; i < items.length; i += size) await Promise.all(items.slice(i, i + size).map(work));
+/** Records how some invitation emails went, on the invitations and in the email log, in a few queries however many. */
+async function recordDeliveries(db: Db, actor: SessionUser, deliveries: Delivery[]): Promise<void> {
+  const now = new Date();
+  for (const status of ['sent', 'failed'] as const) {
+    const ids = deliveries.filter(delivery => delivery.status === status).map(delivery => delivery.participantId);
+    if (ids.length > 0) await db.update(participants).set({ sendStatus: status, lastSentAt: now }).where(inArray(participants.id, ids));
+  }
+  await recordEmails(db, deliveries.map(delivery => ({
+    kind: 'invite', toEmail: delivery.email, sentBy: actor.id, participantId: delivery.participantId, status: delivery.status, error: delivery.error,
+  })));
+}
+
+/** Works through `items` a few at a time, so a long list doesn't open a connection per address. */
+async function inBatches<T>(items: T[], size: number, work: (batch: T[]) => Promise<void>): Promise<void> {
+  for (let i = 0; i < items.length; i += size) await work(items.slice(i, i + size));
 }
 
 /**
@@ -126,25 +136,33 @@ export async function inviteByEmail(
   // and a join can't both take the last place (spec §6.7). The emails go out afterwards, outside the lock.
   const { outcomes, toSend } = await deps.db.transaction(async tx => {
     await tx.select({ id: events.id }).from(events).where(eq(events.id, eventId)).for('update');
-    const existing = await tx.select().from(participants).where(eq(participants.eventId, eventId));
+    const valid = new Set(addresses.filter(email => email.length <= 254 && emailSchema.safeParse(email).success));
+    // Who is in the event already, and which addresses have accounts: each read once for every address.
+    const existing = await tx.select({ email: participants.email, userId: participants.userId }).from(participants)
+      .where(eq(participants.eventId, eventId));
+    const accounts = valid.size > 0 ? await tx.select({ id: user.id, email: user.email }).from(user).where(inArray(user.email, [...valid])) : [];
+    const accountOf = new Map(accounts.map(account => [account.email, account.id]));
+    const inEvent = new Set(existing.map(row => row.userId));
+    const invited = new Set(existing.map(row => row.email));
     let people = existing.length;
     let sentToday = await invitesSentToday(tx, actor, now);
     const outcomes: { email: string; result: InviteResult }[] = [];
     const toSend: { participantId: string; email: string; token: string }[] = [];
+    const rows: (typeof participants.$inferInsert)[] = [];
     // People invited who already have an account: the invitation shows in their Activity too (spec §6.6).
     const invitedAccounts: string[] = [];
 
     for (const email of addresses) {
-      if (email.length > 254 || !emailSchema.safeParse(email).success) {
+      if (!valid.has(email)) {
         outcomes.push({ email, result: 'invalid' });
         continue;
       }
-      const [account] = await tx.select({ id: user.id }).from(user).where(eq(user.email, email));
-      if (account && existing.some(row => row.userId === account.id)) {
+      const accountId = accountOf.get(email) ?? null;
+      if (accountId && inEvent.has(accountId)) {
         outcomes.push({ email, result: 'already_member' });
         continue;
       }
-      if (existing.some(row => row.email === email)) {
+      if (invited.has(email)) {
         outcomes.push({ email, result: 'already_invited' });
         continue;
       }
@@ -154,17 +172,18 @@ export async function inviteByEmail(
       }
       const { token, hash } = newInviteToken();
       const participantId = newId();
-      await tx.insert(participants).values({
-        id: participantId, eventId, email, userId: account?.id ?? null, role: 'guest', answer: 'invited',
+      rows.push({
+        id: participantId, eventId, email, userId: accountId, role: 'guest', answer: 'invited',
         inviteTokenHash: hash, sendStatus: 'pending', invitedAt: now,
       });
-      existing.push({ email, userId: account?.id ?? null } as (typeof existing)[number]);
+      invited.add(email);
       people += 1;
       sentToday += 1;
       toSend.push({ participantId, email, token });
-      if (account) invitedAccounts.push(account.id);
+      if (accountId) invitedAccounts.push(accountId);
       outcomes.push({ email, result: 'invited' });
     }
+    if (rows.length > 0) await tx.insert(participants).values(rows);
     if (toSend.length > 0) {
       await recordActivity(tx, {
         kind: 'invited', eventId, actorUserId: actor.id,
@@ -177,7 +196,9 @@ export async function inviteByEmail(
 
   if (toSend.length === 0) return outcomes;
   const voting = { ...event, dateVoteOpen: await hasDateVote(deps.db, eventId) };
-  await inBatches(toSend, 3, invite => sendInvitation(deps, actor, voting, invite));
+  await inBatches(toSend, 3, async batch => {
+    await recordDeliveries(deps.db, actor, await Promise.all(batch.map(invite => sendInvitation(deps, actor, voting, invite))));
+  });
   return outcomes;
 }
 
@@ -188,15 +209,14 @@ export async function retryInvite(deps: InviteDeps, actor: SessionUser, eventId:
     .where(and(eq(participants.id, participantId), eq(participants.eventId, eventId), eq(participants.role, 'guest')));
   // Only an invitation nobody has answered yet can be sent again; once answered, it isn't in the list any more.
   if (!row || row.answer !== 'invited') throw notFound();
-  const lastTry = (row.lastSentAt ?? row.invitedAt).getTime();
-  const retryable = row.sendStatus === 'failed' || (row.sendStatus === 'pending' && now.getTime() - lastTry > RETRY_AFTER_MS);
-  if (!retryable) throw conflict('That invitation was sent. Ask them to check their spam folder.');
+  if (!canRetryInvite(row, now)) throw conflict('That invitation was sent. Ask them to check their spam folder.');
   if ((await invitesSentToday(deps.db, actor, now)) >= INVITES_PER_DAY) {
     throw limitExceeded("You've sent 100 invitations today. Try again tomorrow.");
   }
   const { token, hash } = newInviteToken();
   await deps.db.update(participants).set({ inviteTokenHash: hash, sendStatus: 'pending' }).where(eq(participants.id, row.id));
-  await sendInvitation(deps, actor, { ...event, dateVoteOpen: await hasDateVote(deps.db, eventId) }, { participantId: row.id, email: row.email, token });
+  const delivery = await sendInvitation(deps, actor, { ...event, dateVoteOpen: await hasDateVote(deps.db, eventId) }, { participantId: row.id, email: row.email, token });
+  await recordDeliveries(deps.db, actor, [delivery]);
 }
 
 /**
