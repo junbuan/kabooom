@@ -148,6 +148,7 @@ npm run check
 - `npm test` runs the unit, component and integration tests. `npm run test:e2e` runs the browser tests at phone and desktop sizes. `npm run check` type-checks the project.
 - The integration and browser tests need a local Postgres they may create databases in. They use `postgres://kaboom:kaboom@localhost:5432/postgres` unless `TEST_DATABASE_URL` says otherwise. In the Claude Code cloud sandbox, `bash scripts/setup-test-db.sh` starts Postgres and creates that login.
 - On another computer, run `npx playwright install chromium` once before the browser tests.
+- GitHub runs all three on every push (`.github/workflows/tests.yml`), and shows the result beside each commit. Vercel's builds only type-check: the tests need Postgres and a browser.
 
 ## Good to know
 
