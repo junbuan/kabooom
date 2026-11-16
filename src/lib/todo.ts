@@ -44,7 +44,7 @@ async function paymentsToConfirm(db: Db, actor: SessionUser) {
     .innerJoin(billPeople, eq(billPeople.id, billShares.billPersonId))
     .leftJoin(person, eq(person.id, billPeople.participantId))
     .leftJoin(user, eq(user.id, person.userId))
-    .where(and(eq(payer.userId, actor.id), eq(bills.status, 'closed'), eq(billShares.paymentStatus, 'says_paid'), isNull(events.cancelledAt)))
+    .where(and(eq(payer.userId, actor.id), eq(bills.status, 'closed'), eq(billShares.paymentStatus, 'says_paid')))
     .orderBy(asc(bills.closedAt), asc(bills.id), asc(billPeople.createdAt));
   return rows.map(row => ({
     kind: 'confirm' as const, billId: row.billId, eventId: row.eventId, billDescription: row.billDescription, eventTitle: row.eventTitle,
@@ -66,7 +66,7 @@ async function mealsToApprove(db: Db, actor: SessionUser) {
     .leftJoin(person, eq(person.id, billPeople.participantId))
     .leftJoin(user, eq(user.id, person.userId))
     .where(and(
-      eq(bills.status, 'open'), eq(bills.splitMode, 'by_meal'), eq(billPeople.status, 'waiting'), isNull(events.cancelledAt),
+      eq(bills.status, 'open'), eq(bills.splitMode, 'by_meal'), eq(billPeople.status, 'waiting'),
       or(eq(payer.userId, actor.id), eq(events.hostId, actor.id)),
     ))
     .orderBy(asc(bills.createdAt), asc(bills.id), asc(billPeople.createdAt));
@@ -90,7 +90,7 @@ async function payersOwnMealsToEnter(db: Db, actor: SessionUser): Promise<Set<st
     .innerJoin(payer, eq(payer.id, bills.payerParticipantId))
     .leftJoin(billPeople, and(eq(billPeople.billId, bills.id), eq(billPeople.participantId, payer.id)))
     .where(and(
-      eq(payer.userId, actor.id), eq(bills.status, 'open'), eq(bills.splitMode, 'by_meal'), isNull(events.cancelledAt),
+      eq(payer.userId, actor.id), eq(bills.status, 'open'), eq(bills.splitMode, 'by_meal'),
       or(and(isNull(billPeople.id), eq(payer.answer, 'going')), inArray(billPeople.status, ['not_entered', 'sent_back'])),
     ));
   return new Set(rows.map(row => row.billId));
@@ -102,7 +102,7 @@ async function votesToTick(db: Db, actor: SessionUser) {
     .from(participants)
     .innerJoin(events, eq(events.id, participants.eventId))
     .where(and(
-      eq(participants.userId, actor.id), ne(participants.answer, 'invited'), isNull(events.cancelledAt),
+      eq(participants.userId, actor.id), ne(participants.answer, 'invited'),
       sql`exists (select 1 from ${eventDateOptions} o where o.event_id = ${events.id})`,
       sql`not exists (select 1 from ${eventDateVotes} v join ${eventDateOptions} o on o.id = v.option_id where o.event_id = ${events.id} and v.participant_id = ${participants.id})`,
     ))

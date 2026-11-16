@@ -17,7 +17,6 @@ import type { SessionUser } from './session';
 /** What /join/<token> shows. */
 export type JoinLinkPage =
   | { kind: 'invalid' }
-  | { kind: 'cancelled' }
   | { kind: 'full' }
   | { kind: 'member'; eventId: string }
   | { kind: 'summary'; title: string; when: EventWhen; place: string; hostName: string; dateVoteOpen: boolean };
@@ -46,7 +45,6 @@ async function peopleIn(db: Db, eventId: string): Promise<number> {
 export async function openJoinLink(db: Db, token: string, actor: SessionUser | null): Promise<JoinLinkPage> {
   const [event] = await db.select().from(events).where(eq(events.joinToken, token));
   if (!event) return { kind: 'invalid' };
-  if (event.cancelledAt) return { kind: 'cancelled' };
   if (actor) {
     const row = await rowFor(db, event.id, actor);
     if (row?.userId === actor.id && row.answer !== 'invited') return { kind: 'member', eventId: event.id };
@@ -69,9 +67,9 @@ export async function openJoinLink(db: Db, token: string, actor: SessionUser | n
  */
 export async function joinByLink(db: Db, actor: SessionUser, token: string, answer: Answer, now = new Date()): Promise<{ eventId: string }> {
   return db.transaction(async tx => {
-    const [event] = await tx.select({ id: events.id, cancelledAt: events.cancelledAt, title: events.title, hostId: events.hostId }).from(events)
+    const [event] = await tx.select({ id: events.id, title: events.title, hostId: events.hostId }).from(events)
       .where(eq(events.joinToken, token)).for('update');
-    if (!event || event.cancelledAt) throw notFound();
+    if (!event) throw notFound();
     // Answering through the link shows in the person's and the organiser's Activity (spec §6.6).
     const answered = (previous: AnswerState) => recordActivity(tx, {
       kind: 'answered', eventId: event.id, actorUserId: actor.id,

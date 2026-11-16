@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm';
 import { createTestDb, type TestDb } from './helpers/db';
 import { addUser, billFor, eventWithMembers } from './helpers/people';
 import { refusal } from './helpers/rules';
-import { BILL_KINDS, listActivity, type ActivityKind } from '../../src/lib/activity';
+import { listActivity, type ActivityKind } from '../../src/lib/activity';
 import { memberKey } from '../../src/lib/bills/access';
 import { getBillForUser } from '../../src/lib/bills/read';
 import { closeBill, confirmPaid, markIPaid, markPaid, notYet, undoPaid } from '../../src/lib/bills/settle';
@@ -23,6 +23,13 @@ beforeEach(async () => { t = await createTestDb(); });
 afterEach(async () => { await t.drop(); });
 
 const now = new Date('2026-11-20T01:00:00Z');
+/** The kinds about bills and payments (the rest are about events). */
+const BILL_KINDS = [
+  'bill_added', 'bill_edited', 'bill_deleted', 'meal_entered', 'meal_entered_for', 'meal_approved', 'meal_sent_back',
+  'guest_added', 'removed_from_bill', 'put_back', 'bill_closed', 'bill_reopened', 'said_paid', 'payment_confirmed',
+  'marked_paid', 'not_yet', 'payment_undone', 'reminded', 'auto_reminder',
+] as const satisfies readonly ActivityKind[];
+
 /** A person's bill and payment lines, newest first. */
 const billLines = async (who: SessionUser) =>
   (await listActivity(t.db, who)).rows.filter(row => (BILL_KINDS as readonly ActivityKind[]).includes(row.kind));

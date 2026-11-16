@@ -4,7 +4,7 @@ import { createTestAuth } from './helpers/auth';
 import { addUser, eventWithMembers, participantOf } from './helpers/people';
 import { refusal } from './helpers/rules';
 import { createCaptureMailer, readCaptured } from '../../src/lib/mail/capture';
-import { emailLog, events, participants } from '../../src/lib/db/schema';
+import { emailLog, participants } from '../../src/lib/db/schema';
 import { createEvent, setAnswer } from '../../src/lib/events';
 import { hashToken, newId } from '../../src/lib/ids';
 import { inviteByEmail, linkInvitesForUser, openInvite, retryInvite, splitAddresses, type InviteDeps } from '../../src/lib/invites';
@@ -137,9 +137,6 @@ describe('opening an invitation link', () => {
     await t.db.insert(participants).values({ id: newId(), eventId, email: mei.email, userId: mei.id, role: 'guest', answer: 'going' });
     expect(await openInvite(t.db, await invitedToken('mei.work@example.com'), mei)).toEqual({ kind: 'ok', eventId });
     expect(await rowFor(eventId, 'mei.work@example.com')).toBeUndefined();
-
-    await t.db.update(events).set({ cancelledAt: new Date() }).where(eq(events.id, eventId));
-    expect(await openInvite(t.db, fariqToken, fariq)).toEqual({ kind: 'cancelled' });
   });
 
   it('lets only one of two people opening the same link at once in', async () => {

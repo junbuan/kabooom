@@ -114,15 +114,6 @@ describe('an event\'s invite link', () => {
     }
   });
 
-  it('refuses a cancelled event\'s link', async () => {
-    const { aina, mei } = await people();
-    const { eventId } = await eventWithMembers(t.db, aina, []);
-    const token = await tokenOf(eventId);
-    await t.db.update(events).set({ cancelledAt: new Date() }).where(eq(events.id, eventId));
-    expect(await openJoinLink(t.db, token, mei)).toEqual({ kind: 'cancelled' });
-    expect((await refusal(joinByLink(t.db, mei, token, 'going'))).kind).toBe('not_found');
-  });
-
   it('resets the link: the old one stops working; only the organiser may', async () => {
     const { aina, fariq, mei, sam } = await people();
     const { eventId } = await eventWithMembers(t.db, aina, [fariq]);

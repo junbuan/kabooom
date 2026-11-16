@@ -66,15 +66,14 @@ export const rateLimit = pgTable('rate_limit', {
   lastRequest: bigint('last_request', { mode: 'number' }).notNull(),
 });
 
-/**
- * One row per email Kaboom tried to send. It enforces the sending limits and helps diagnose delivery.
- * `kind` is 'signin_code' or 'invite'; `status` is 'sent' or 'failed'.
- */
-/** An outing. Phase 1 §6.2; this step shows only some of its columns. */
+/** An outing (Phase 1 §6.2). */
 export const events = pgTable('events', {
   id: text('id').primaryKey(),
   hostId: text('host_id').notNull().references(() => user.id),
   title: text('title').notNull(),
+  // Unused, like drive_url and cancelled_at: nothing reads or writes them. They go in a later migration, once no
+  // deployment still running reads them (every query names all of a table's columns, so dropping them in the same
+  // deploy would break the previous one while the new one goes live).
   category: text('category').notNull().default('other'),
   description: text('description').notNull().default(''),
   location: text('location').notNull(),
@@ -132,6 +131,10 @@ export const eventDateVotes = pgTable('event_date_votes', {
   createdAt: at('created_at').notNull().defaultNow(),
 }, t => [primaryKey({ columns: [t.optionId, t.participantId] })]);
 
+/**
+ * One row per email Kaboom tried to send. It enforces the sending limits and helps diagnose delivery.
+ * `kind` is 'signin_code', 'invite' or 'reminder'; `status` is 'pending' (a sign-in code being sent), 'sent' or 'failed'.
+ */
 export const emailLog = pgTable('email_log', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),
   kind: text('kind').notNull(),

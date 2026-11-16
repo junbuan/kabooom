@@ -323,7 +323,7 @@ export async function listEventsForUser(db: Db, actor: SessionUser, now = new Da
     })
     .from(participants)
     .innerJoin(events, eq(events.id, participants.eventId))
-    .where(and(eq(participants.userId, actor.id), sql`${events.cancelledAt} is null`, inScope));
+    .where(and(eq(participants.userId, actor.id), inScope));
   // History shows the most recent past events, so only those (and one more, to know whether any are hidden) are read.
   const rows = scope === 'past'
     ? await query.orderBy(desc(endOrStart), desc(events.startsAt), asc(events.id)).limit(PAST_SHOWN + 1)
@@ -356,9 +356,8 @@ export async function listEventsForUser(db: Db, actor: SessionUser, now = new Da
 export async function setAnswer(db: Db, actor: SessionUser, eventId: string, answer: Answer, now = new Date()): Promise<void> {
   const row = await myRow(db, actor, eventId);
   if (!row) throw notFound();
-  const [event] = await db.select({ cancelledAt: events.cancelledAt, title: events.title, hostId: events.hostId }).from(events).where(eq(events.id, eventId));
+  const [event] = await db.select({ title: events.title, hostId: events.hostId }).from(events).where(eq(events.id, eventId));
   if (!event) throw notFound();
-  if (event.cancelledAt) throw conflict('This event was cancelled.');
   if (row.role === 'host') throw conflict("You're organising, so you're always going.");
   if (row.answer === answer) return;
   await db.transaction(async tx => {

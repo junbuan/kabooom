@@ -15,7 +15,6 @@ if (result.kind === 'ok') return Astro.redirect(`/events/${result.eventId}`);
 const HEADINGS = {
   invalid: "This invitation link doesn't work",
   used: 'This invitation was already used',
-  cancelled: 'This event was cancelled',
 } as const;
 if (result.kind === 'invalid') Astro.response.status = 404;
 const signInHref = `/signin?next=${encodeURIComponent(`/invite/${token}`)}`;

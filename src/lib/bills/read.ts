@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { billPeople, billPhotos, billShares, bills, events, participants } from '../db/schema';
 import { notFound } from '../errors';
@@ -443,15 +443,14 @@ export async function listBillsForEvent(
 }
 
 /**
- * Every bill that isn't finished for you, across the events you've joined that aren't cancelled (spec §6.2):
+ * Every bill that isn't finished for you, across the events you've joined (spec §6.2):
  * the ones whose next move is yours first, then the rest, newest first within each; plus the totals.
  */
 export async function listPendingBills(db: Db, actor: SessionUser): Promise<{ bills: PendingBill[]; youOweSen: number; owedToYouSen: number }> {
   const memberships = await db
     .select({ eventId: participants.eventId, participantId: participants.id, role: participants.role })
     .from(participants)
-    .innerJoin(events, eq(events.id, participants.eventId))
-    .where(and(eq(participants.userId, actor.id), ne(participants.answer, 'invited'), isNull(events.cancelledAt)));
+    .where(and(eq(participants.userId, actor.id), ne(participants.answer, 'invited')));
   const sheet = await billSheet(db, memberships.map(m => ({ eventId: m.eventId, participantId: m.participantId, isOrganiser: m.role === 'host' })),
     { outstanding: true });
   const pending = sheet.bills.filter(bill => isPending(bill.position)).map(bill => ({ ...bill, needsYou: needsYou(bill.position) }));

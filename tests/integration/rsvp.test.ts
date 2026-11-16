@@ -33,13 +33,6 @@ describe('answering an event', () => {
     expect((await refusal(setAnswer(t.db, sam, eventId, 'going'))).kind).toBe('not_found');
   });
 
-  it('takes no answers on a cancelled event', async () => {
-    const { aina, mei } = await people();
-    const { eventId } = await eventWithMembers(t.db, aina, [mei]);
-    await t.db.update(events).set({ cancelledAt: new Date() }).where(eq(events.id, eventId));
-    expect((await refusal(setAnswer(t.db, mei, eventId, 'declined'))).message).toBe('This event was cancelled.');
-  });
-
   it('groups members by answer and counts only Going on the boxes', async () => {
     const { aina, fariq, mei, sam } = await people();
     const { eventId } = await eventWithMembers(t.db, aina, [fariq, mei, sam]);

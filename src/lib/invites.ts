@@ -23,7 +23,6 @@ export type InviteResult = 'invited' | 'already_invited' | 'already_member' | 'i
 export interface InviteDeps { db: Db; mailer: Mailer; baseUrl: string }
 export type OpenInviteResult =
   | { kind: 'invalid' }
-  | { kind: 'cancelled' }
   | { kind: 'used' }
   | { kind: 'ok'; eventId: string }
   | { kind: 'summary'; title: string; when: EventWhen; place: string; hostName: string; dateVoteOpen: boolean };
@@ -228,7 +227,6 @@ export async function openInvite(db: Db, token: string, actor: SessionUser | nul
   if (!row) return { kind: 'invalid' };
   const [event] = await db.select().from(events).where(eq(events.id, row.eventId));
   if (!event) return { kind: 'invalid' };
-  if (event.cancelledAt) return { kind: 'cancelled' };
 
   if (!actor) {
     const [host] = await db.select({ name: user.name }).from(user).where(eq(user.id, event.hostId));
