@@ -17,7 +17,7 @@ describe('safeNext', () => {
 
 describe('classifyPath', () => {
   it.each([
-    ['/_astro/main.abc.css', 'asset'], ['/favicon.svg', 'asset'], ['/robots.txt', 'asset'], ['/favicon.ico', 'asset'],
+    ['/_astro/main.abc.css', 'asset'], ['/favicon.svg', 'asset'], ['/robots.txt', 'asset'], ['/favicon.ico', 'asset'], ['/og.png', 'asset'],
     ['/api/auth/get-session', 'auth-api'], ['/', 'public'], ['/404', 'public'], ['/500', 'public'],
     ['/invite/abc', 'public'], ['/join/abc', 'public'], ['/signin', 'signin'], ['/welcome', 'welcome'], ['/account', 'private'], ['/events/abc', 'private'], ['/nope', 'private'],
     ['/api/cron/reminders', 'cron'], ['/api/cronjob', 'private'],

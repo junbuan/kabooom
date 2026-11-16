@@ -18,13 +18,16 @@ const HEADINGS = {
 } as const;
 if (result.kind === 'invalid') Astro.response.status = 404;
 const signInHref = `/signin?next=${encodeURIComponent(`/invite/${token}`)}`;
+// The summary's heading and its line under it, which a mail or chat app shows as the link's preview.
+const heading = result.kind === 'summary' ? `${result.hostName} invited you to ${result.title}` : '';
+const lead = result.kind === 'summary' ? `${eventWhenText({ ...result.when, dateVoteOpen: result.dateVoteOpen })} · ${result.place}` : '';
 ---
 {result.kind === 'summary' ? (
-  <PlainLayout title={result.title}>
+  <PlainLayout title={result.title} description={`${heading} · ${lead}`}>
     <div class="narrow auth">
       <Logo />
-      <h1>{`${result.hostName} invited you to ${result.title}`}</h1>
-      <p class="auth-lead">{`${eventWhenText({ ...result.when, dateVoteOpen: result.dateVoteOpen })} · ${result.place}`}</p>
+      <h1>{heading}</h1>
+      <p class="auth-lead">{lead}</p>
       <div><a class="btn" href={signInHref} data-lift>Sign in to respond</a></div>
     </div>
   </PlainLayout>

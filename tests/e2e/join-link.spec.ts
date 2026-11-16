@@ -14,6 +14,8 @@ test('a friend joins through the shared link after signing in', async ({ browser
   const friend = await (await browser.newContext()).newPage();
   await friend.goto(link);
   await expect(friend.getByRole('heading', { level: 1, name: 'Aina invited you to Steamboat Night' })).toBeVisible();
+  // Pasted into a chat, the link previews as what it is.
+  expect(await friend.locator('head meta[property="og:description"]').getAttribute('content')).toMatch(/^Aina invited you to Steamboat Night · .+ · Haidilao SS15$/);
   await expectAccessible(friend);
   await friend.getByRole('link', { name: 'Sign in to answer' }).click();
   await friend.waitForURL(/\/signin\?next=%2Fjoin%2F/);

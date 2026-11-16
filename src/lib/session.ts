@@ -23,11 +23,12 @@ export function safeNext(next: string | null | undefined): string {
 export type Access = 'asset' | 'auth-api' | 'cron' | 'public' | 'signin' | 'welcome' | 'private';
 
 /**
- * The only addresses that skip the sign-in check as files. This is a fixed list on purpose: a page
+ * The only addresses that skip the sign-in check as files. `/og.png` is the link-preview picture, which chat apps fetch
+ * without signing in. This is a fixed list on purpose: a page
  * address can contain a dot (an event id is free text in its route), so merely looking like a file
  * must never be enough to get past the guard.
  */
-const PUBLIC_FILES = new Set(['/favicon.svg', '/favicon.ico', '/robots.txt']);
+const PUBLIC_FILES = new Set(['/favicon.svg', '/favicon.ico', '/robots.txt', '/og.png']);
 
 /** What kind of address this is, as far as signing in is concerned. Unknown addresses are private. */
 export function classifyPath(pathname: string): Access {

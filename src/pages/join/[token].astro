@@ -28,13 +28,16 @@ const PANELS = {
 } as const;
 if (view.kind === 'invalid') Astro.response.status = 404;
 const signInHref = `/signin?next=${encodeURIComponent(`/join/${token}`)}`;
+// The summary's heading and its line under it, which a chat app shows when the link is pasted in.
+const heading = view.kind === 'summary' ? `${view.hostName} invited you to ${view.title}` : '';
+const lead = view.kind === 'summary' ? `${eventWhenText({ ...view.when, dateVoteOpen: view.dateVoteOpen })} · ${view.place}` : '';
 ---
 {view.kind === 'summary' ? (
-  <PlainLayout title={view.title}>
+  <PlainLayout title={view.title} description={`${heading} · ${lead}`}>
     <div class="narrow auth">
       <Logo />
-      <h1>{`${view.hostName} invited you to ${view.title}`}</h1>
-      <p class="auth-lead">{`${eventWhenText({ ...view.when, dateVoteOpen: view.dateVoteOpen })} · ${view.place}`}</p>
+      <h1>{heading}</h1>
+      <p class="auth-lead">{lead}</p>
       {user ? (
         <>
           <AnswerButtons action={actions.events.joinByLink.queryString} hidden={{ token }} />

@@ -32,6 +32,21 @@ test.describe('landing page', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 
+  test('is described to search engines and link previews as it describes itself', async ({ page, request }) => {
+    const meta = (selector: string) => page.locator(`head meta[${selector}]`).getAttribute('content');
+    const pitch = 'Kaboom is a free app that helps friends plan outings, split the bill to the sen and settle up.';
+    expect(await meta('name="description"')).toBe(pitch);
+    expect(await meta('property="og:description"')).toBe(pitch);
+    expect(await meta('property="og:title"')).toBe(await page.title());
+    expect(await meta('name="twitter:card"')).toBe('summary_large_image');
+    // The preview picture is fetched by chat apps, which aren't signed in.
+    const image = (await meta('property="og:image"'))!;
+    expect(new URL(image).pathname).toBe('/og.png');
+    const response = await request.get(new URL(image).pathname, { maxRedirects: 0 });
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type']).toBe('image/png');
+  });
+
   test('passes the accessibility scan', async ({ page }) => { await expectAccessible(page); });
 
   test('ends with who made it', async ({ page }) => {

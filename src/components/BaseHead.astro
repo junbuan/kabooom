@@ -10,12 +10,16 @@ import '../styles/transitions.css';
 interface Props {
   /** Page name; the tab shows "<title> · Kaboom". Omit on the landing page. */
   title?: string;
+  /** What search engines and link previews say about the page. The landing page's pitch unless a page has its own. */
   description?: string;
 }
 
-const PITCH = "Kaboom is a free app that helps friends plan outings, see who's coming and keep every detail in one place.";
+// The landing page's own pitch (src/pages/index.astro), so search results say what the page does.
+const PITCH = 'Kaboom is a free app that helps friends plan outings, split the bill to the sen and settle up.';
 const { title, description = PITCH } = Astro.props;
 const fullTitle = title ? `${title} · Kaboom` : 'Kaboom — Less planning, more hanging out';
+// Link previews need the picture's full address: the site's own when it's set, otherwise the one this page was asked at.
+const previewImage = new URL('/og.png', Astro.site ?? Astro.url).href;
 ---
 <meta charset="utf-8" />
 <!-- viewport-fit=cover lets the bottom nav sit clear of a phone's home indicator. -->
@@ -23,6 +27,16 @@ const fullTitle = title ? `${title} · Kaboom` : 'Kaboom — Less planning, more
 <meta name="theme-color" content="#FDF7EA" />
 <title>{fullTitle}</title>
 <meta name="description" content={description} />
+<!-- What WhatsApp, Telegram and other apps show when a link to the page is pasted in. -->
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Kaboom" />
+<meta property="og:title" content={fullTitle} />
+<meta property="og:description" content={description} />
+<meta property="og:image" content={previewImage} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Kaboom: Plan it · Split it · Settle it" />
+<meta name="twitter:card" content="summary_large_image" />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 <!-- Client-side page changes; the scripts in src/scripts hook into its events. -->
 <ClientRouter />
