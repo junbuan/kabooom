@@ -43,12 +43,23 @@ export function attachLift(el: HTMLElement, env: { canHover: boolean; reduce: bo
     }
   };
 
+  // A press can be let go anywhere on the page, so the window listens for it, but only while this is held: a listener
+  // left on the window would keep the element, and the page it was on, in memory after every page change.
+  const release = () => {
+    window.removeEventListener('pointerup', release);
+    pressed = false;
+    update();
+  };
+
   el.addEventListener('pointerenter', () => { hovering = true; update(); });
-  el.addEventListener('pointerleave', () => { hovering = false; pressed = false; update(); });
+  el.addEventListener('pointerleave', () => { hovering = false; release(); });
   // Feedback on press, not on release.
-  el.addEventListener('pointerdown', () => { pressed = true; update(); });
-  el.addEventListener('pointercancel', () => { pressed = false; update(); });
-  window.addEventListener('pointerup', () => { if (pressed) { pressed = false; update(); } });
+  el.addEventListener('pointerdown', () => {
+    pressed = true;
+    update();
+    window.addEventListener('pointerup', release);
+  });
+  el.addEventListener('pointercancel', release);
 
   render();
   return {

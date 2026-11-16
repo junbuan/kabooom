@@ -1,6 +1,22 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { liftTargets, attachLift } from '../../src/scripts/lift';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { liftTargets, attachLift, initLift } from '../../src/scripts/lift';
 import { manualFrames } from './frames';
+
+/** The pointerup listeners on the window right now, kept up to date as they're added and removed. */
+function windowPointerUpListeners(): Set<unknown> {
+  const live = new Set<unknown>();
+  const add = window.addEventListener.bind(window);
+  const remove = window.removeEventListener.bind(window);
+  vi.spyOn(window, 'addEventListener').mockImplementation((type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions) => {
+    if (type === 'pointerup') live.add(listener);
+    add(type, listener, options);
+  });
+  vi.spyOn(window, 'removeEventListener').mockImplementation((type: string, listener: EventListenerOrEventListenerObject, options?: boolean | EventListenerOptions) => {
+    if (type === 'pointerup') live.delete(listener);
+    remove(type, listener, options);
+  });
+  return live;
+}
 
 describe('liftTargets', () => {
   it('lifts on hover with a real pointer', () => {
@@ -26,6 +42,9 @@ describe('attachLift', () => {
     document.body.innerHTML = '<a href="#" data-lift>tile</a>';
     el = document.querySelector('a')!;
   });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
   it('presses in on pointerdown, before any click', () => {
     attachLift(el, { canHover: true, reduce: false });
@@ -41,6 +60,21 @@ describe('attachLift', () => {
     window.dispatchEvent(new Event('pointerup'));
     frames.flush(60);
     expect(el.style.transform).toBe('scale(1)');
+  });
+
+  it('listens on the window only while held, so a page that has gone leaves nothing behind', () => {
+    const listening = windowPointerUpListeners();
+    // Ten page changes, six tiles on each: every page load sets up the new page's tiles.
+    for (let page = 0; page < 10; page++) {
+      document.body.innerHTML = '<a href="#" data-lift>tile</a>'.repeat(6);
+      initLift();
+    }
+    expect(listening.size).toBe(0);
+    const tile = document.querySelector<HTMLElement>('[data-lift]')!;
+    tile.dispatchEvent(new Event('pointerdown'));
+    expect(listening.size).toBe(1);
+    window.dispatchEvent(new Event('pointerup'));
+    expect(listening.size).toBe(0);
   });
 
   it('lifts on hover', () => {
