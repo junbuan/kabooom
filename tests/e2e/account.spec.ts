@@ -88,3 +88,15 @@ test('signing out returns to the landing page and locks the account page', async
   await page.goto('/account');
   await expect(page).toHaveURL('/signin?next=%2Faccount');
 });
+
+test('without JavaScript, a picture too big to use keeps what was typed', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, storageState: AINA });
+  const page = await context.newPage();
+  await page.goto('/account/edit');
+  await page.getByLabel('How to pay me').fill('Typed with a big picture');
+  await page.getByLabel('Payment QR code (optional)').setInputFiles({ name: 'big.png', mimeType: 'image/png', buffer: Buffer.alloc(3 * 1024 * 1024) });
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText("That photo can't be used. Try another.")).toBeVisible();
+  await expect(page.getByLabel('How to pay me')).toHaveValue('Typed with a big picture');
+  await context.close();
+});
