@@ -132,15 +132,6 @@
 .tile { padding: 28px; border-radius: 28px; background: var(--tile); }
 .tile h2 { font-size: 1.375rem; line-height: 1.2; }
 .tile p { margin-top: 6px; font-size: 0.9375rem; color: var(--muted); }
-.coming {
-  padding: 28px;
-  border-radius: 28px;
-  background: var(--strong);
-  color: var(--on-strong);
-  font-family: var(--display);
-  font-size: clamp(1.125rem, 2.6vw, 1.375rem);
-  line-height: 1.3;
-}
 
 /* Phones: the three phrases stack, so the dots between them are not needed. */
 @media (max-width: 599px) {

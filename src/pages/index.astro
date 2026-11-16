@@ -18,11 +18,14 @@ const invitations = lists?.invitations ?? [];
 const bills = pending?.bills ?? [];
 const nothing = comingUp.length + invitations.length + bills.length === 0;
 
-// Only what works today. Unbuilt features are named once, as coming soon.
+// Only what works today. Something not built yet is named once, as coming soon; nothing is waiting now.
 const features = [
   { title: 'Invite by email or link', text: "Send invitations to your friends' inboxes, or share one link in your group chat." },
+  { title: "Who's coming", text: "Friends answer Going, Maybe or Can't go in a tap, and you see everyone's answer at a glance." },
+  { title: 'Pick a date together', text: 'Add a few dates, everyone ticks the ones they can make, then you pick one.' },
   { title: 'Split the bill', text: 'Snap the receipt and everyone enters what they ate. Service charge and tax are shared to the sen.' },
-  { title: 'Settle up', text: "See what you owe and how to pay. Tap I've paid, and the payer confirms." },
+  { title: 'Settle up', text: "See what you owe and how to pay. Tap I've paid and the payer confirms. Kaboom emails reminders to anyone who still owes." },
+  { title: 'Activity', text: "See what's waiting on you and what your friends did, and sort it out right there." },
 ];
 ---
 {user ? (
@@ -92,7 +95,6 @@ const features = [
           </div>
         ))}
       </section>
-      <p class="coming">Coming soon: RSVPs, date voting and payment reminders.</p>
     </div>
   </PlainLayout>
 )}

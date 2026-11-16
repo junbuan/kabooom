@@ -11,11 +11,14 @@ test.describe('landing page', () => {
   });
 
   test('describes only what works today', async ({ page }) => {
-    for (const title of ['Invite by email or link', 'Split the bill', 'Settle up'])
+    for (const title of ['Invite by email or link', "Who's coming", 'Pick a date together', 'Split the bill', 'Settle up', 'Activity'])
       await expect(page.getByRole('heading', { level: 2, name: title })).toBeVisible();
-    await expect(page.getByText('Coming soon: RSVPs, date voting and payment reminders.')).toBeVisible();
-    // Nothing unbuilt is described as working: no maybe or can't-go answers, no Drive folder yet.
-    await expect(page.getByText(/maybe|can't go|Drive/i)).toHaveCount(0);
+    await expect(page.getByText("Friends answer Going, Maybe or Can't go in a tap", { exact: false })).toBeVisible();
+    await expect(page.getByText('Kaboom emails reminders to anyone who still owes.', { exact: false })).toBeVisible();
+    // RSVPs, date voting and reminders are here now, so nothing is announced as coming soon.
+    await expect(page.getByText(/coming soon/i)).toHaveCount(0);
+    // Nothing unbuilt is described as working: no Drive folder yet.
+    await expect(page.getByText(/Drive/i)).toHaveCount(0);
   });
 
   test('uses Bree Serif for the heading', async ({ page }) => {
