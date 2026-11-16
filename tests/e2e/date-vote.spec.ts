@@ -19,6 +19,8 @@ test('the organiser offers two dates, a friend ticks one, and the organiser pick
   await expectAccessible(host);
   await friend.goto(eventUrl);
   await friend.getByRole('button', { name: 'I can make it' }).last().click();
+  // The click returns before the tick is saved: wait for the friend's page to show it, or the organiser's may load first.
+  await expect(friend.getByRole('button', { name: 'I can make it' }).last()).toHaveAttribute('aria-pressed', 'true');
   await host.goto(eventUrl);
   await expect(host.getByText('1 can make it: Fariq')).toBeVisible();
   await host.getByRole('button', { name: 'Pick this date' }).last().click();
