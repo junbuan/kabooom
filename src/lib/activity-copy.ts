@@ -29,7 +29,8 @@ function changesText(changes: ActivityDetails['changes']): string {
 export function activityText(row: ActivityRow, viewerId: string): string {
   const d = row.details;
   const byYou = row.actorUserId !== null && row.actorUserId === viewerId;
-  const actor = row.actorUserId === null ? 'Kaboom' : byYou ? 'You' : (d.actorName || 'Someone');
+  // Their name as it was. A line from someone whose account is gone keeps it; only Kaboom's own lines have none.
+  const actor = byYou ? 'You' : (d.actorName || (row.actorUserId === null ? 'Kaboom' : 'Someone'));
   const aboutYou = d.subjectUserId != null && d.subjectUserId === viewerId;
   const self = row.actorUserId !== null && d.subjectUserId === row.actorUserId;
   const subject = d.subjectName ?? '';
@@ -45,7 +46,11 @@ export function activityText(row: ActivityRow, viewerId: string): string {
       return `${actor} changed ${event}: ${changesText(d.changes)}.`;
     case 'answered': {
       const link = d.via === 'link' ? ' through the invite link' : '';
-      if (d.previous === 'invited' || d.previous === undefined) return `${actor} joined ${event}${link}: ${answerText(d.answer)}.`;
+      if (d.previous === 'invited' || d.previous === undefined) {
+        // Saying Can't go isn't joining.
+        if (d.answer === 'declined') return `${actor} answered Can't go for ${event}${link}.`;
+        return `${actor} joined ${event}${link}: ${answerText(d.answer)}.`;
+      }
       return byYou
         ? `You changed your answer for ${event} to ${answerText(d.answer)}.`
         : `${actor} changed from ${answerText(d.previous)} to ${answerText(d.answer)} for ${event}.`;

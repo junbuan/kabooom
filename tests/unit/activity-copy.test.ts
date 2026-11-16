@@ -41,6 +41,20 @@ describe('activityText', () => {
     const changed = row('answered', FARIQ, { answer: 'declined', previous: 'going' });
     expect(activityText(changed, FARIQ)).toBe("You changed your answer for Steamboat Night to Can't go.");
     expect(activityText(changed, AINA)).toBe("Fariq changed from Going to Can't go for Steamboat Night.");
+    // A first answer of Can't go isn't a join.
+    const declined = row('answered', FARIQ, { answer: 'declined', previous: 'invited' });
+    expect(activityText(declined, FARIQ)).toBe("You answered Can't go for Steamboat Night.");
+    expect(activityText(declined, AINA)).toBe("Fariq answered Can't go for Steamboat Night.");
+    const declinedByLink = row('answered', MEI, { answer: 'declined', previous: 'invited', via: 'link' });
+    expect(activityText(declinedByLink, AINA)).toBe("Mei answered Can't go for Steamboat Night through the invite link.");
+  });
+
+  it('keeps the name of someone whose account is gone', () => {
+    const gone = row('meal_approved', null, { amountSen: 5000, ...fariqAsSubject, actorName: 'Aina' });
+    expect(activityText(gone, FARIQ)).toBe('Aina approved your meal on Haidilao SS15: RM 50.00.');
+    // Only Kaboom's own lines have no name: those are Kaboom's.
+    const kabooms = row('meal_approved', null, { amountSen: 5000, ...fariqAsSubject, actorName: '' });
+    expect(activityText(kabooms, FARIQ)).toBe('Kaboom approved your meal on Haidilao SS15: RM 50.00.');
   });
 
   it('words invitations for the organiser and the person invited', () => {
