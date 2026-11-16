@@ -13,12 +13,13 @@ describe('deployment', () => {
   it('builds on Vercel through the build script', () =>
     expect(json('vercel.json').buildCommand).toBe('node scripts/vercel-build.mjs'));
   // Vercel builds a preview of every pushed branch. Migrating there would change the live database's
-  // tables before the branch is reviewed, so only the live site's build migrates.
-  it('migrates the database only when building the live site', () => {
-    expect(buildSteps({ VERCEL_ENV: 'production' })).toEqual(['npm run db:migrate', 'npm run build']);
-    expect(buildSteps({ VERCEL_ENV: 'preview' })).toEqual(['npm run build']);
-    expect(buildSteps({ VERCEL_ENV: 'development' })).toEqual(['npm run build']);
-    expect(buildSteps({})).toEqual(['npm run build']);
+  // tables before the branch is reviewed, so only the live site's build migrates. Every build type-checks first,
+  // and the live site migrates last, so a build that fails never leaves the old code facing new tables.
+  it('type-checks every build, and migrates only the live site, after it has built', () => {
+    expect(buildSteps({ VERCEL_ENV: 'production' })).toEqual(['npm run check', 'npm run build', 'npm run db:migrate']);
+    expect(buildSteps({ VERCEL_ENV: 'preview' })).toEqual(['npm run check', 'npm run build']);
+    expect(buildSteps({ VERCEL_ENV: 'development' })).toEqual(['npm run check', 'npm run build']);
+    expect(buildSteps({})).toEqual(['npm run check', 'npm run build']);
   });
   it('the README says preview builds leave the database alone', () => expect(readme).toContain('Preview deployments'));
   it('declares the Node version', () => expect(json('package.json').engines.node).toBe('>=22.23.4'));

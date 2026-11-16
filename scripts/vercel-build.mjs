@@ -1,6 +1,7 @@
 // Vercel's build command (see vercel.json). Vercel builds a preview of every pushed branch, so only
 // the live site's build (VERCEL_ENV=production) updates the database's tables: an unreviewed branch
-// can never change them.
+// can never change them. Every build type-checks first, and the live site's tables change last, once
+// the build has worked: a build that fails never leaves the running site facing tables it doesn't know.
 import { execSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
@@ -10,7 +11,8 @@ import { pathToFileURL } from 'node:url';
  * @returns {string[]}
  */
 export function buildSteps(env) {
-  return env.VERCEL_ENV === 'production' ? ['npm run db:migrate', 'npm run build'] : ['npm run build'];
+  const steps = ['npm run check', 'npm run build'];
+  return env.VERCEL_ENV === 'production' ? [...steps, 'npm run db:migrate'] : steps;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

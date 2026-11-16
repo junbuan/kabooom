@@ -56,7 +56,7 @@ Six one-time steps. All of them are free.
 
 1. Sign in at [vercel.com](https://vercel.com) with your GitHub account.
 2. **Add New… → Project**, and import the `outing-website` repository.
-3. Leave the build settings alone: `vercel.json` already tells Vercel to build, and to update the database's tables when it builds the live site.
+3. Leave the build settings alone: `vercel.json` already tells Vercel to type-check and build, and, once the live site has built, to update the database's tables.
 4. In **Settings → General → Node.js Version**, choose the newest version offered (22.x or later).
 5. The first deploy will fail until the steps below are done. That is expected.
 
