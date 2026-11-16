@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { recordActivity } from './activity';
 import type { Db } from './db/client';
 import { eventDateOptions, eventDateVotes, events } from './db/schema';
@@ -104,13 +104,15 @@ export async function pickDate(db: Db, actor: SessionUser, eventId: string, opti
 /** The vote as a member sees it, soonest date first; null when there's no vote. */
 export async function getDateVote(db: Db, actor: SessionUser, eventId: string): Promise<DateVoteView | null> {
   const me = await requireMember(db, actor, eventId);
-  const options = await db.select().from(eventDateOptions).where(eq(eventDateOptions.eventId, eventId))
-    .orderBy(asc(eventDateOptions.startsAt), asc(eventDateOptions.createdAt));
-  if (options.length === 0) return null;
-  const [votes, members] = await Promise.all([
-    db.select().from(eventDateVotes).where(inArray(eventDateVotes.optionId, options.map(option => option.id))),
+  const [options, votes, members] = await Promise.all([
+    db.select().from(eventDateOptions).where(eq(eventDateOptions.eventId, eventId))
+      .orderBy(asc(eventDateOptions.startsAt), asc(eventDateOptions.createdAt)),
+    db.select({ optionId: eventDateVotes.optionId, participantId: eventDateVotes.participantId }).from(eventDateVotes)
+      .innerJoin(eventDateOptions, eq(eventDateOptions.id, eventDateVotes.optionId))
+      .where(eq(eventDateOptions.eventId, eventId)),
     listMembers(db, eventId, 'answered'),
   ]);
+  if (options.length === 0) return null;
   return {
     options: options.map(option => {
       const ticked = new Set(votes.filter(vote => vote.optionId === option.id).map(vote => vote.participantId));

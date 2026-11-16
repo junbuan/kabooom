@@ -68,16 +68,17 @@ try {
   throw error;
 }
 
-// Members see the vote; someone who hasn't answered yet only sees that the date is still to be decided.
-const vote = event.you.joined && event.dateVoteOpen ? await getDateVote(getDb(), user, event.id) : null;
+// Members see the vote and the bills (spec §6); someone who hasn't answered yet only sees that the date is still to be
+// decided. Both are read at once.
+const [vote, billList] = event.you.joined
+  ? await Promise.all([event.dateVoteOpen ? getDateVote(getDb(), user, event.id) : null, listBillsForEvent(getDb(), user, event.id)])
+  : [null, null];
 const optionCount = vote?.options.length ?? 0;
 const optionsNote = optionCount > 0 ? `${optionCount} ${optionCount === 1 ? 'option' : 'options'}` : '';
 const when = [eventWhenText(event), optionsNote, event.place].filter(Boolean).join(' · ');
 const canMakeLine = (names: string[]) => `${names.length} can make it${names.length > 0 ? `: ${names.join(', ')}` : ''}`;
 // The organiser's shareable link (spec §6.7), on the site's own address.
 const inviteLink = event.joinToken ? `${requireEnv('BETTER_AUTH_URL').replace(/\/+$/, '')}/join/${event.joinToken}` : null;
-// Bills are for people who have joined (spec §6).
-const billList = event.you.joined ? await listBillsForEvent(getDb(), user, event.id) : null;
 const waiting = event.waitingCount > 0 ? `${event.waitingCount} more invited` : '';
 // Members grouped by answer (spec §6.2.3), showing only groups with people in them.
 const GROUPS = [['going', 'Going'], ['maybe', 'Maybe'], ['declined', "Can't go"]] as const;

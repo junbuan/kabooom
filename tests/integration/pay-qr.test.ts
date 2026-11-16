@@ -3,7 +3,7 @@ import { createTestDb, type TestDb } from './helpers/db';
 import { addUser, billFor, eventWithMembers } from './helpers/people';
 import { refusal } from './helpers/rules';
 import { getBillForUser, getBillPayerQr } from '../../src/lib/bills/read';
-import { getPayQr, getPayQrVersion, saveProfile } from '../../src/lib/profiles';
+import { getPayQr, getProfile, saveProfile } from '../../src/lib/profiles';
 import type { SessionUser } from '../../src/lib/session';
 
 let t: TestDb;
@@ -61,9 +61,15 @@ describe('a payment QR code', () => {
     await new Promise(resolve => setTimeout(resolve, 5));
     await setQr(aina, png);
     expect((await getBillForUser(t.db, fariq, billId)).payer.qrVersion).toBeGreaterThan(first!);
-    expect(await getPayQrVersion(t.db, aina.id)).toBe((await getBillForUser(t.db, fariq, billId)).payer.qrVersion);
-    expect(await getPayQrVersion(t.db, sam.id)).toBeNull();
-    expect((await getBillPayerQr(t.db, fariq, billId))?.contentType).toBe('image/png');
+    const version = (await getBillForUser(t.db, fariq, billId)).payer.qrVersion;
+    expect((await getProfile(t.db, aina.id)).qrVersion).toBe(version);
+    expect((await getProfile(t.db, sam.id)).qrVersion).toBeNull();
+    // The picture served carries the version the page asked for it by.
+    expect(await getBillPayerQr(t.db, fariq, billId)).toMatchObject({ contentType: 'image/png', version });
     expect((await refusal(getBillPayerQr(t.db, sam, billId))).kind).toBe('not_found');
+    // Asked for under another event's address, it isn't there.
+    const other = await eventWithMembers(t.db, fariq, [], 'Karaoke');
+    expect((await refusal(getBillPayerQr(t.db, fariq, billId, other.eventId))).kind).toBe('not_found');
+    expect((await getBillPayerQr(t.db, fariq, billId, eventId))?.contentType).toBe('image/png');
   });
 });

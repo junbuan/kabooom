@@ -20,7 +20,8 @@ const qrSrc = `${here}/pay-qr?v=${payer.qrVersion}`;
     {payer.payDetails && <p class="pay-details">{`How to pay ${payer.name}: ${payer.payDetails}`}</p>}
     {payer.qrVersion !== null && (
       <div class="pay-qr-box">
-        <img class="pay-qr" src={qrSrc} alt={`${payer.name}'s payment QR code`} />
+        {/* Lazy: the box starts closed on most visits, and a closed box's picture isn't fetched until it opens. */}
+        <img class="pay-qr" src={qrSrc} alt={`${payer.name}'s payment QR code`} loading="lazy" />
         {/* Banking apps can scan a saved picture, for paying from the same phone. */}
         <a class="btn secondary small" href={qrSrc} download={`${payer.name} payment QR`} data-astro-reload>Save QR code</a>
       </div>

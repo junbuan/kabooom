@@ -1,7 +1,7 @@
 import { eq, isNotNull, and, sql } from 'drizzle-orm';
 import { PHOTO_REFUSED } from './bills/copy';
 import type { Db } from './db/client';
-import { profiles } from './db/schema';
+import { participants, profiles } from './db/schema';
 import { validation } from './errors';
 import { MAX_PHOTO_BYTES, sniffImageType } from './receipts/photo';
 import type { SessionUser } from './session';
@@ -32,35 +32,59 @@ export async function getPayDetails(db: Db, userId: string): Promise<string> {
   return row?.payDetails ?? '';
 }
 
+/** A payment QR code, with its version: when it last changed, as a number for its address (spec §6.2). */
+export interface PayQr { contentType: string; data: Buffer; version: number }
+
+const qrColumns = { contentType: profiles.payQrType, data: profiles.payQr, updatedAt: profiles.updatedAt };
+const qrOf = (row: { contentType: string | null; data: Buffer | null; updatedAt: Date } | undefined): PayQr | null =>
+  row?.contentType && row.data ? { contentType: row.contentType, data: row.data, version: row.updatedAt.getTime() } : null;
+
 /** Someone's payment QR code, or null when they haven't added one. */
-export async function getPayQr(db: Db, userId: string): Promise<{ contentType: string; data: Buffer } | null> {
-  const [row] = await db.select({ contentType: profiles.payQrType, data: profiles.payQr }).from(profiles)
-    .where(and(eq(profiles.userId, userId), isNotNull(profiles.payQr)));
-  return row?.contentType && row.data ? { contentType: row.contentType, data: row.data } : null;
+export async function getPayQr(db: Db, userId: string): Promise<PayQr | null> {
+  const [row] = await db.select(qrColumns).from(profiles).where(and(eq(profiles.userId, userId), isNotNull(profiles.payQr)));
+  return qrOf(row);
 }
 
-/**
- * When someone's payment QR code last changed, as a number for the picture's address, or null when they have
- * none. A new picture gets a new address, so a page that already showed the old one fetches it afresh (spec §6.2).
- */
-export async function getPayQrVersion(db: Db, userId: string): Promise<number | null> {
-  const [row] = await db.select({ updatedAt: profiles.updatedAt }).from(profiles)
-    .where(and(eq(profiles.userId, userId), isNotNull(profiles.payQr)));
-  return row ? row.updatedAt.getTime() : null;
+/** The payment QR code of someone in an event, by their participant id; null without one, or without an account. */
+export async function getPayQrOfParticipant(db: Db, participantId: string): Promise<PayQr | null> {
+  const [row] = await db.select(qrColumns).from(participants)
+    .innerJoin(profiles, eq(profiles.userId, participants.userId))
+    .where(and(eq(participants.id, participantId), isNotNull(profiles.payQr)));
+  return qrOf(row);
 }
 
-/**
- * Someone's profile as the Account page shows it: the note, the QR code's version (null without one) and whether
- * automatic reminders are on (spec §6.4: on unless turned off; a friend's Remind reaches them either way).
- */
-export async function getProfile(db: Db, userId: string): Promise<{ payDetails: string; qrVersion: number | null; autoReminders: boolean }> {
-  const [row] = await db.select({
-    payDetails: profiles.payDetails,
-    hasQr: sql<boolean>`${profiles.payQr} is not null`,
-    updatedAt: profiles.updatedAt,
-    off: profiles.autoRemindersOff,
-  }).from(profiles).where(eq(profiles.userId, userId));
-  return { payDetails: row?.payDetails ?? '', qrVersion: row?.hasQr ? row.updatedAt.getTime() : null, autoReminders: !(row?.off ?? false) };
+export interface Profile {
+  payDetails: string;
+  /**
+   * When the QR code last changed, as a number for the picture's address, or null without one. A new picture gets a
+   * new address, so a page that already showed the old one fetches it afresh (spec §6.2).
+   */
+  qrVersion: number | null;
+  /** On unless turned off (spec §6.4); a friend's Remind reaches them either way. */
+  autoReminders: boolean;
+}
+
+const profileColumns = {
+  payDetails: profiles.payDetails,
+  hasQr: sql<boolean>`${profiles.payQr} is not null`,
+  updatedAt: profiles.updatedAt,
+  off: profiles.autoRemindersOff,
+};
+const profileOf = (row: { payDetails: string; hasQr: boolean; updatedAt: Date; off: boolean } | undefined): Profile =>
+  ({ payDetails: row?.payDetails ?? '', qrVersion: row?.hasQr ? row.updatedAt.getTime() : null, autoReminders: !(row?.off ?? false) });
+
+/** Someone's profile as the Account page shows it. Someone who never saved one has the defaults. */
+export async function getProfile(db: Db, userId: string): Promise<Profile> {
+  const [row] = await db.select(profileColumns).from(profiles).where(eq(profiles.userId, userId));
+  return profileOf(row);
+}
+
+/** The profile of someone in an event, by their participant id, such as a bill's payer. */
+export async function getProfileOfParticipant(db: Db, participantId: string): Promise<Profile> {
+  const [row] = await db.select(profileColumns).from(participants)
+    .innerJoin(profiles, eq(profiles.userId, participants.userId))
+    .where(eq(participants.id, participantId));
+  return profileOf(row);
 }
 
 /** What Edit profile saves besides the name (spec §6.3): the note, the QR code (new, kept or removed) and reminders. */

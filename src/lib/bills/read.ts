@@ -1,9 +1,9 @@
-import { and, asc, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray, isNull, ne } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { billPeople, billPhotos, billShares, bills, events, participants } from '../db/schema';
 import { notFound } from '../errors';
-import { listMembers, listMembersByEvent, requireMember, type EventMember, type MemberContext } from '../events';
-import { getPayDetails, getPayQr, getPayQrVersion } from '../profiles';
+import { listMembers, listMembersByEvent, memberContext, requireMember, type EventMember, type MemberContext } from '../events';
+import { getPayQrOfParticipant, getProfileOfParticipant, type PayQr } from '../profiles';
 import type { SessionUser } from '../session';
 import { guestKey, memberKey } from './access';
 
@@ -194,25 +194,36 @@ export function someonePaid(
   return shares.some(share => share.participantId !== payerParticipantId && share.amountSen > 0 && share.paymentStatus !== 'owed');
 }
 
-/** The bill, if the actor has joined its event. Anyone else gets not_found, as for a bill that doesn't exist. */
-async function billForMember(db: Db, actor: SessionUser, billId: string): Promise<{ bill: BillRow; me: MemberContext }> {
-  const [bill] = await db.select().from(bills).where(eq(bills.id, billId));
-  if (!bill) throw notFound();
-  const me = await requireMember(db, actor, bill.eventId);
-  return { bill, me };
+/**
+ * The bill and its event's title, if the actor has joined its event, read with the actor's place in one query. Anyone
+ * else gets not_found, as for a bill that doesn't exist; so does a bill asked for under another event's address.
+ */
+async function billForMember(db: Db, actor: SessionUser, billId: string, inEvent?: string): Promise<{ bill: BillRow; eventTitle: string; me: MemberContext }> {
+  const [found] = await db.select({
+    bill: bills, eventTitle: events.title, me: { id: participants.id, role: participants.role, answer: participants.answer },
+  })
+    .from(bills)
+    .innerJoin(events, eq(events.id, bills.eventId))
+    .leftJoin(participants, and(eq(participants.eventId, bills.eventId), eq(participants.userId, actor.id)))
+    .where(eq(bills.id, billId));
+  if (!found || (inEvent !== undefined && found.bill.eventId !== inEvent)) throw notFound();
+  return { bill: found.bill, eventTitle: found.eventTitle, me: memberContext(found.bill.eventId, found.me) };
 }
 
-/** One bill as the actor sees it. */
+/** One bill as the actor sees it. Once the actor is let in, everything else is read at once. */
 export async function getBillForUser(db: Db, actor: SessionUser, billId: string): Promise<BillView> {
-  const { bill, me } = await billForMember(db, actor, billId);
-  const [event] = await db.select({ title: events.title }).from(events).where(eq(events.id, bill.eventId));
-  const [photo] = await db.select({ billId: billPhotos.billId }).from(billPhotos).where(eq(billPhotos.billId, bill.id));
-  const [payerRow] = await db.select({ userId: participants.userId }).from(participants).where(eq(participants.id, bill.payerParticipantId));
-  // Everyone who answered, so a payer or a person with a share who can't go any more keeps their place and name.
-  const members = await listMembers(db, bill.eventId, 'answered');
+  const { bill, eventTitle, me } = await billForMember(db, actor, billId);
   const status = bill.status as BillView['status'];
   const splitMode = bill.splitMode as BillView['splitMode'];
-  const records = assemblePeople(members, await rowsOf(db, [bill.id]), status === 'closed' ? await sharesOf(db, [bill.id]) : null);
+  const [[photo], payTo, members, rows, shares] = await Promise.all([
+    db.select({ billId: billPhotos.billId }).from(billPhotos).where(eq(billPhotos.billId, bill.id)),
+    getProfileOfParticipant(db, bill.payerParticipantId),
+    // Everyone who answered, so a payer or a person with a share who can't go any more keeps their place and name.
+    listMembers(db, bill.eventId, 'answered'),
+    rowsOf(db, [bill.id]),
+    status === 'closed' ? sharesOf(db, [bill.id]) : null,
+  ]);
+  const records = assemblePeople(members, rows, shares);
 
   const people: BillPersonView[] = records.map(p => ({
     key: p.key,
@@ -233,7 +244,7 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
   return {
     id: bill.id,
     eventId: bill.eventId,
-    eventTitle: event?.title ?? '',
+    eventTitle,
     description: bill.description,
     totalSen: bill.totalSen,
     splitMode,
@@ -243,8 +254,8 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
       participantId: bill.payerParticipantId,
       name: members.find(m => m.participantId === bill.payerParticipantId)?.name ?? '',
       isYou: bill.payerParticipantId === me.participantId,
-      payDetails: payerRow?.userId ? await getPayDetails(db, payerRow.userId) : '',
-      qrVersion: payerRow?.userId ? await getPayQrVersion(db, payerRow.userId) : null,
+      payDetails: payTo.payDetails,
+      qrVersion: payTo.qrVersion,
     },
     people,
     you: people.find(p => p.isYou) ?? null,
@@ -262,16 +273,18 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
   };
 }
 
-/** The payer's payment QR code, for members of the bill's event; null when the payer hasn't added one. */
-export async function getBillPayerQr(db: Db, actor: SessionUser, billId: string): Promise<{ contentType: string; data: Buffer } | null> {
-  const { bill } = await billForMember(db, actor, billId);
-  const [payer] = await db.select({ userId: participants.userId }).from(participants).where(eq(participants.id, bill.payerParticipantId));
-  return payer?.userId ? getPayQr(db, payer.userId) : null;
+/**
+ * The payer's payment QR code, for members of the bill's event; null when the payer hasn't added one. With `inEvent`,
+ * a bill in any other event is not_found.
+ */
+export async function getBillPayerQr(db: Db, actor: SessionUser, billId: string, inEvent?: string): Promise<PayQr | null> {
+  const { bill } = await billForMember(db, actor, billId, inEvent);
+  return getPayQrOfParticipant(db, bill.payerParticipantId);
 }
 
-/** A bill's receipt photo, for members of its event; null when it has none. */
-export async function getBillPhoto(db: Db, actor: SessionUser, billId: string): Promise<{ contentType: string; data: Buffer } | null> {
-  const { bill } = await billForMember(db, actor, billId);
+/** A bill's receipt photo, for members of its event; null when it has none. With `inEvent`, as for getBillPayerQr. */
+export async function getBillPhoto(db: Db, actor: SessionUser, billId: string, inEvent?: string): Promise<{ contentType: string; data: Buffer } | null> {
+  const { bill } = await billForMember(db, actor, billId, inEvent);
   const [photo] = await db.select({ contentType: billPhotos.contentType, data: billPhotos.data })
     .from(billPhotos).where(eq(billPhotos.billId, bill.id));
   return photo ?? null;
@@ -362,13 +375,15 @@ function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
 async function billSheet(db: Db, memberships: MemberContext[]): Promise<{ bills: EventBill[]; youOweSen: number; owedToYouSen: number }> {
   const eventIds = memberships.map(m => m.eventId);
   if (eventIds.length === 0) return { bills: [], youOweSen: 0, owedToYouSen: 0 };
-  const rows = await db.select().from(bills).where(inArray(bills.eventId, eventIds)).orderBy(desc(bills.createdAt), desc(bills.id));
-  const ids = rows.map(bill => bill.id);
-  const [membersByEvent, titles, people, shares] = await Promise.all([
+  // The bills, their entries and shares are each found through the bills of these events, so all five are read at once.
+  const theirs = inArray(bills.eventId, eventIds);
+  const [rows, membersByEvent, titles, people, shares] = await Promise.all([
+    db.select().from(bills).where(theirs).orderBy(desc(bills.createdAt), desc(bills.id)),
     listMembersByEvent(db, eventIds, 'answered'),
     db.select({ id: events.id, title: events.title }).from(events).where(inArray(events.id, eventIds)),
-    rowsOf(db, ids),
-    sharesOf(db, ids),
+    db.select(getTableColumns(billPeople)).from(billPeople).innerJoin(bills, eq(bills.id, billPeople.billId)).where(theirs)
+      .orderBy(asc(billPeople.createdAt), asc(billPeople.id)),
+    db.select(getTableColumns(billShares)).from(billShares).innerJoin(bills, eq(bills.id, billShares.billId)).where(theirs),
   ]);
   const titleOf = new Map(titles.map(event => [event.id, event.title]));
   const meIn = new Map(memberships.map(m => [m.eventId, m]));

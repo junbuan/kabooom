@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { and, asc, count, eq, inArray, ne, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { recordActivity } from './activity';
 import type { Db } from './db/client';
 import { bills, billShares, eventDateOptions, events, participants, user } from './db/schema';
@@ -217,7 +218,11 @@ async function myRow(db: Db, actor: SessionUser, eventId: string) {
  * gets not_found. Someone who can't go still sees the event and settles what they owe.
  */
 export async function requireMember(db: Db, actor: SessionUser, eventId: string): Promise<MemberContext> {
-  const row = await myRow(db, actor, eventId);
+  return memberContext(eventId, await myRow(db, actor, eventId));
+}
+
+/** The actor's participant row as a member, or not_found when there is none or it's an invitation not yet answered. */
+export function memberContext(eventId: string, row: { id: string; role: string; answer: string } | null | undefined): MemberContext {
   if (!row || row.answer === 'invited') throw notFound();
   return { eventId, participantId: row.id, isOrganiser: row.role === 'host' };
 }
@@ -227,6 +232,10 @@ function canRetry(row: { sendStatus: string; lastSentAt: Date | null; invitedAt:
   return row.sendStatus === 'pending' && now.getTime() - (row.lastSentAt ?? row.invitedAt).getTime() > RETRY_AFTER_MS;
 }
 
+/** Whether an event's date vote is open, as a column: exactly when it has date options (spec §6.3). */
+const voteOpen = sql<boolean>`exists (select 1 from ${eventDateOptions} o where o.event_id = ${events.id})`;
+const organiserAccount = alias(user, 'organiser');
+
 /** A date vote is open exactly when the event has date options (spec §6.3). */
 export async function hasDateVote(db: Db, eventId: string): Promise<boolean> {
   const [option] = await db.select({ id: eventDateOptions.id }).from(eventDateOptions).where(eq(eventDateOptions.eventId, eventId)).limit(1);
@@ -235,11 +244,14 @@ export async function hasDateVote(db: Db, eventId: string): Promise<boolean> {
 
 /** One event as the actor may see it. Invited people who haven't joined see only the basics. */
 export async function getEventForUser(db: Db, actor: SessionUser, eventId: string, now = new Date()): Promise<EventView> {
-  const me = await myRow(db, actor, eventId);
-  if (!me) throw notFound();
-  const [event] = await db.select().from(events).where(eq(events.id, eventId));
-  if (!event) throw notFound();
-  const [organiser] = await db.select({ name: user.name }).from(user).where(eq(user.id, event.hostId));
+  // The actor's row, the event, its organiser's name and whether a vote is open, in one query.
+  const [found] = await db.select({ me: participants, event: events, organiserName: organiserAccount.name, dateVoteOpen: voteOpen })
+    .from(participants)
+    .innerJoin(events, eq(events.id, participants.eventId))
+    .leftJoin(organiserAccount, eq(organiserAccount.id, events.hostId))
+    .where(and(eq(participants.eventId, eventId), eq(participants.userId, actor.id)));
+  if (!found) throw notFound();
+  const { me, event } = found;
   const joined = me.answer !== 'invited';
   const isOrganiser = me.role === 'host';
   const view: EventView = {
@@ -249,23 +261,26 @@ export async function getEventForUser(db: Db, actor: SessionUser, eventId: strin
     endsAt: event.endsAt,
     allDay: event.allDay,
     place: event.location,
-    organiserName: organiser?.name ?? '',
+    organiserName: found.organiserName ?? '',
     plan: '',
     you: { participantId: me.id, isOrganiser, joined, answer: me.answer as AnswerState },
     members: [],
     waitingCount: 0,
     invites: [],
     joinToken: isOrganiser ? event.joinToken : null,
-    dateVoteOpen: await hasDateVote(db, eventId),
+    dateVoteOpen: Boolean(found.dateVoteOpen),
   };
   if (!joined) return view;
 
   view.plan = event.description;
   const rank: Record<Answer, number> = { going: 0, maybe: 1, declined: 2 };
-  view.members = (await listMembers(db, eventId, 'answered')).sort((a, b) => rank[a.answer] - rank[b.answer]);
-  const waiting = await db.select().from(participants)
-    .where(and(eq(participants.eventId, eventId), eq(participants.role, 'guest'), eq(participants.answer, 'invited')))
-    .orderBy(asc(participants.invitedAt), asc(participants.id));
+  const [members, waiting] = await Promise.all([
+    listMembers(db, eventId, 'answered'),
+    db.select().from(participants)
+      .where(and(eq(participants.eventId, eventId), eq(participants.role, 'guest'), eq(participants.answer, 'invited')))
+      .orderBy(asc(participants.invitedAt), asc(participants.id)),
+  ]);
+  view.members = members.sort((a, b) => rank[a.answer] - rank[b.answer]);
   view.waitingCount = waiting.length;
   if (isOrganiser) {
     view.invites = waiting.map(row => ({
@@ -284,11 +299,10 @@ export async function getEventForUser(db: Db, actor: SessionUser, eventId: strin
  */
 export async function listEventsForUser(db: Db, actor: SessionUser, now = new Date()): Promise<EventLists> {
   const memberCount = sql<number>`(select count(*)::int from ${participants} p2 where p2.event_id = ${events.id} and p2.answer = 'going')`;
-  const dateVoteOpen = sql<boolean>`exists (select 1 from ${eventDateOptions} o where o.event_id = ${events.id})`;
   const rows = await db
     .select({
       id: events.id, title: events.title, startsAt: events.startsAt, endsAt: events.endsAt, allDay: events.allDay,
-      place: events.location, answer: participants.answer, role: participants.role, memberCount, dateVoteOpen,
+      place: events.location, answer: participants.answer, role: participants.role, memberCount, dateVoteOpen: voteOpen,
     })
     .from(participants)
     .innerJoin(events, eq(events.id, participants.eventId))
