@@ -1,12 +1,34 @@
-import { createAuthClient } from 'better-auth/client';
-import { emailOTPClient } from 'better-auth/client/plugins';
 import { authErrorMessage, normalizeCode } from '../lib/auth/messages';
 
 /**
  * The sign-in page's behaviour, and the Sign out button's. Everything is found by `data-auth`
  * attributes, so the markup (src/pages/signin.astro) and this file meet only at those names.
  */
-const authClient = createAuthClient({ plugins: [emailOTPClient()] });
+
+/** The sign-in library's browser client, built from the library's own code. */
+async function loadClient() {
+  const [{ createAuthClient }, { emailOTPClient }] = await Promise.all([import('better-auth/client'), import('better-auth/client/plugins')]);
+  return createAuthClient({ plugins: [emailOTPClient()] });
+}
+
+let client: ReturnType<typeof loadClient> | undefined;
+
+/**
+ * The client, loaded the first time a page with sign-in controls needs it: it's most of this site's script, and only
+ * the sign-in page and Sign out use it. A load that fails is tried again next time.
+ */
+function authClient(): ReturnType<typeof loadClient> {
+  client ??= loadClient().catch(error => {
+    client = undefined;
+    throw error;
+  });
+  return client;
+}
+
+/** Starts loading the client as soon as a page shows controls that use it, so the first tap doesn't wait for it. */
+function preloadClient(): void {
+  authClient().catch(() => {});
+}
 
 /** Matches the server's limit of one code per address per minute. */
 const RESEND_SECONDS = 60;
@@ -27,9 +49,10 @@ function wireSignOut(root: ParentNode): void {
   root.querySelectorAll<HTMLButtonElement>('[data-auth="signout"]').forEach(button => {
     if (wired.has(button)) return;
     wired.add(button);
+    preloadClient();
     button.addEventListener('click', async () => {
       button.disabled = true;
-      await authClient.signOut();
+      await (await authClient()).signOut();
       // A full page load, so the next page is rendered for a signed-out visitor.
       location.assign('/');
     });
@@ -41,6 +64,7 @@ function wireSignIn(root: ParentNode): void {
   const codeForm = root.querySelector<HTMLFormElement>('form[data-auth="code-form"]');
   if (!emailForm || !codeForm || wired.has(emailForm)) return;
   wired.add(emailForm);
+  preloadClient();
 
   const next = emailForm.closest<HTMLElement>('[data-next]')?.dataset.next ?? '/';
   const errorLine = root.querySelector<HTMLElement>('[data-auth="error"]');
@@ -79,7 +103,7 @@ function wireSignIn(root: ParentNode): void {
   /** Asks the server to email a code. Returns whether it did. */
   const sendCode = async (): Promise<boolean> => {
     showError('');
-    const { error } = await authClient.emailOtp.sendVerificationOtp({ email, type: 'sign-in' });
+    const { error } = await (await authClient()).emailOtp.sendVerificationOtp({ email, type: 'sign-in' });
     if (error) {
       showError(authErrorMessage(error, 'send'));
       return false;
@@ -103,7 +127,7 @@ function wireSignIn(root: ParentNode): void {
   codeForm.addEventListener('submit', async event => {
     event.preventDefault();
     showError('');
-    const { error } = await busy(verifyButton, () => authClient.signIn.emailOtp({ email, otp: normalizeCode(codeInput.value) }));
+    const { error } = await busy(verifyButton, async () => (await authClient()).signIn.emailOtp({ email, otp: normalizeCode(codeInput.value) }));
     if (error) {
       showError(authErrorMessage(error, 'verify'));
       codeInput.select();
@@ -132,8 +156,8 @@ function wireSignIn(root: ParentNode): void {
   google?.addEventListener('click', async () => {
     showError('');
     // On success the browser leaves for Google; only a failure comes back here.
-    const { error } = await busy(google, () =>
-      authClient.signIn.social({ provider: 'google', callbackURL: next, errorCallbackURL: '/signin?error=google' }));
+    const { error } = await busy(google, async () =>
+      (await authClient()).signIn.social({ provider: 'google', callbackURL: next, errorCallbackURL: '/signin?error=google' }));
     if (error) showError(authErrorMessage(error, 'verify'));
   });
 }
