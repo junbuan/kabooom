@@ -73,53 +73,72 @@ async function deliver(deps: ReminderDeps, to: string, content: ReturnType<typeo
 }
 
 /**
- * The daily job. Every due share is claimed in one statement that also records the reminder, so a job delivered
- * twice, or two runs at once, never remind anyone twice: the second run finds nothing left to claim. Each person
- * then gets one email listing everything they owe. A failed send waits for the next due date and isn't counted
- * toward the five. Returns how many emails went out and how many shares they covered.
+ * Whether a share is due an automatic reminder (spec §6.4): owed on a bill closed at least three days ago, by someone on
+ * Kaboom other than the payer, not reminded about it in three days, fewer than five automatic reminders so far, and
+ * they haven't turned them off. Written over the share `s`, its bill `b`, its person `bp`, their place in the event
+ * `p` and their account `u`.
+ */
+const isDue = (cutoff: Date) => sql`b.id = s.bill_id and bp.id = s.bill_person_id and p.id = bp.participant_id and u.id = p.user_id
+  and b.status = 'closed' and b.closed_at < ${cutoff}
+  and s.payment_status = 'owed' and s.amount_sen > 0
+  and bp.participant_id <> b.payer_participant_id
+  and (s.reminded_at is null or s.reminded_at < ${cutoff})
+  and s.auto_reminders < ${MAX_AUTO_REMINDERS}
+  and not exists (select 1 from ${profiles} as pr where pr.user_id = u.id and pr.auto_reminders_off)`;
+
+/**
+ * The daily job: each person gets one email listing everything they owe. People are claimed one at a time, just before
+ * their email, each in one statement that also records the reminder, so a job delivered twice, or two runs at once,
+ * never remind anyone twice: the second finds nothing left to claim. A run cut short (a dropped connection, the
+ * function's time limit) leaves everyone it hadn't reached still due, for a retry or the next day's run; only someone
+ * whose email was on its way waits for their next due date. A failed send waits for the next due date too, and isn't
+ * counted toward the five. Returns how many emails went out and how many shares they covered.
  */
 export async function sendDueReminders(deps: ReminderDeps, now = new Date()): Promise<{ emails: number; shares: number }> {
   const cutoff = threeDaysBefore(now);
-  const claimed = await deps.db.execute<{ bill_person_id: string; email: string; user_id: string }>(sql`
-    update ${billShares} as s
-    set reminded_at = ${now}, auto_reminders = s.auto_reminders + 1
-    from ${bills} as b, ${billPeople} as bp, ${participants} as p, ${user} as u
-    where b.id = s.bill_id and bp.id = s.bill_person_id and p.id = bp.participant_id and u.id = p.user_id
-      and b.status = 'closed' and b.closed_at < ${cutoff}
-      and s.payment_status = 'owed' and s.amount_sen > 0
-      and bp.participant_id <> b.payer_participant_id
-      and (s.reminded_at is null or s.reminded_at < ${cutoff})
-      and s.auto_reminders < ${MAX_AUTO_REMINDERS}
-      and not exists (select 1 from ${profiles} as pr where pr.user_id = u.id and pr.auto_reminders_off)
-    returning s.bill_person_id, u.email, u.id as user_id`);
-  if (claimed.rows.length === 0) return { emails: 0, shares: 0 };
+  const due = await deps.db.execute<{ bill_person_id: string; email: string; user_id: string }>(sql`
+    select s.bill_person_id, u.email, u.id as user_id
+    from ${billShares} as s, ${bills} as b, ${billPeople} as bp, ${participants} as p, ${user} as u
+    where ${isDue(cutoff)}`);
+  if (due.rows.length === 0) return { emails: 0, shares: 0 };
 
-  const emailOf = new Map(claimed.rows.map(row => [row.bill_person_id, row.email]));
-  const userOf = new Map(claimed.rows.map(row => [row.email, row.user_id]));
-  const byPerson = new Map<string, { shareIds: string[]; lines: ReminderLine[] }>();
-  for (const [shareId, line] of await linesFor(deps.db, deps.baseUrl, [...emailOf.keys()])) {
-    const to = emailOf.get(shareId)!;
-    const person = byPerson.get(to) ?? { shareIds: [], lines: [] };
-    person.shareIds.push(shareId);
-    person.lines.push(line);
-    byPerson.set(to, person);
+  // Each person's lines, oldest bill first, and people in the order of their oldest bill. They're read before anyone is
+  // claimed, so nothing between a claim and its email can fail.
+  const ownerOf = new Map(due.rows.map(row => [row.bill_person_id, row]));
+  const byPerson = new Map<string, { email: string; lines: Map<string, ReminderLine> }>();
+  for (const [shareId, line] of await linesFor(deps.db, deps.baseUrl, [...ownerOf.keys()])) {
+    const { user_id: userId, email } = ownerOf.get(shareId)!;
+    const person = byPerson.get(userId) ?? { email, lines: new Map<string, ReminderLine>() };
+    person.lines.set(shareId, line);
+    byPerson.set(userId, person);
   }
+
   const accountLink = `${trimmed(deps.baseUrl)}/account`;
   let emails = 0;
   let shares = 0;
-  for (const [to, person] of byPerson) {
-    if (await deliver(deps, to, reminderEmail({ lines: person.lines, accountLink }), null)) {
+  for (const [userId, person] of byPerson) {
+    // Only what's still due: another run may have claimed it first, or it was paid meanwhile.
+    const claimed = await deps.db.execute<{ bill_person_id: string }>(sql`
+      update ${billShares} as s
+      set reminded_at = ${now}, auto_reminders = s.auto_reminders + 1
+      from ${bills} as b, ${billPeople} as bp, ${participants} as p, ${user} as u
+      where ${isDue(cutoff)} and s.bill_person_id in ${[...person.lines.keys()]}
+      returning s.bill_person_id`);
+    const ids = new Set(claimed.rows.map(row => row.bill_person_id));
+    if (ids.size === 0) continue;
+    const lines = [...person.lines].filter(([shareId]) => ids.has(shareId)).map(([, line]) => line);
+    if (await deliver(deps, person.email, reminderEmail({ lines, accountLink }), null)) {
       emails += 1;
-      shares += person.shareIds.length;
+      shares += lines.length;
       // Only once the email has gone, so the log never claims a reminder that didn't arrive (spec §6.6).
       await recordActivity(deps.db, {
         kind: 'auto_reminder', eventId: null, actorUserId: null,
-        details: { amountSen: person.lines.reduce((sum, line) => sum + line.amountSen, 0) }, to: [userOf.get(to)],
+        details: { amountSen: lines.reduce((sum, line) => sum + line.amountSen, 0) }, to: [userId],
       }, now);
     } else {
       // Not sent: it doesn't count as one of the five, but it still waits for the next due date (spec §6.4).
       await deps.db.update(billShares).set({ autoReminders: sql`${billShares.autoReminders} - 1` })
-        .where(inArray(billShares.billPersonId, person.shareIds));
+        .where(inArray(billShares.billPersonId, [...ids]));
     }
   }
   return { emails, shares };

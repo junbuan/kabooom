@@ -235,7 +235,7 @@ A vote is open exactly when the event has options.
   - **Subject:** "Reminder: you owe RM 104.89 on Kaboom".
   - **Body:** one line per share: "RM 59.89 to Aina for Haidilao SS15 (Steamboat Night)", with a link to the bill and the payer's "How to pay me" note when there is one.
   - **Ending:** a line pointing to Account, where reminders can be turned off.
-- **Claiming:** due shares are claimed in one statement (`UPDATE … RETURNING`) that sets `reminded_at` and counts the reminder, so a job delivered twice sends nothing twice.
+- **Claiming:** each person's due shares are claimed just before their email, in one statement (`UPDATE … RETURNING`) that sets `reminded_at` and counts the reminder, so a job delivered twice sends nothing twice. People are claimed one at a time, so a run cut short leaves everyone it hadn't reached still due.
 - **Logging:** each email is logged with kind `reminder`. A failed send waits for the next due date.
 - **Security:**
   - The endpoint refuses any request without `Authorization: Bearer <CRON_SECRET>`.

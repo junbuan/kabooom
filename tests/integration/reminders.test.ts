@@ -6,12 +6,14 @@ import { eq } from 'drizzle-orm';
 import { createTestDb, type TestDb } from './helpers/db';
 import { addUser, billFor, eventWithMembers } from './helpers/people';
 import { refusal } from './helpers/rules';
-import { billPeople, billShares, bills, emailLog } from '../../src/lib/db/schema';
+import type { Db } from '../../src/lib/db/client';
+import { activity, billPeople, billShares, bills, emailLog } from '../../src/lib/db/schema';
 import { memberKey } from '../../src/lib/bills/access';
 import { getBillForUser } from '../../src/lib/bills/read';
 import { closeBill, markIPaid } from '../../src/lib/bills/settle';
 import { addGuest, approveMeal } from '../../src/lib/bills/write';
 import { createCaptureMailer, readCaptured } from '../../src/lib/mail/capture';
+import type { Mailer } from '../../src/lib/mail/mailer';
 import { getProfile, saveProfile } from '../../src/lib/profiles';
 import { remindNow, sendDueReminders, type ReminderDeps } from '../../src/lib/reminders';
 import type { SessionUser } from '../../src/lib/session';
@@ -44,6 +46,32 @@ const sent = async () => readCaptured(dir);
 /** Edit profile's Save with only automatic reminders changed. */
 const setAutoReminders = (who: SessionUser, on: boolean) => saveProfile(t.db, who, { payDetails: '', qr: 'keep', autoReminders: on });
 const autoRemindersOn = async (who: SessionUser) => (await getProfile(t.db, who.id)).autoReminders;
+
+/** Aina paid RM 100.00, split equally five ways and closed four days ago: four people owe RM 20.00 each. */
+async function fourOwing(): Promise<SessionUser[]> {
+  const aina = await addUser(t.db, 'Aina');
+  const owing = [await addUser(t.db, 'Fariq'), await addUser(t.db, 'Mei'), await addUser(t.db, 'Sam'), await addUser(t.db, 'Wei')];
+  const { eventId } = await eventWithMembers(t.db, aina, owing);
+  await closedBill(aina, eventId, 4, { total: '100.00' });
+  return owing;
+}
+
+/** The database, except that writing the first Activity line fails the way a dropped connection does. */
+function dropsFirstActivityLine(db: Db): Db {
+  let dropped = false;
+  return new Proxy(db, {
+    get(target, prop, receiver) {
+      if (prop !== 'insert') return Reflect.get(target, prop, receiver);
+      return (table: Parameters<Db['insert']>[0]) => {
+        if (table === activity && !dropped) {
+          dropped = true;
+          throw Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
+        }
+        return target.insert(table);
+      };
+    },
+  });
+}
 
 describe('the daily reminders', () => {
   it('reminds people who still owe, three days after closing, then every three days, five times at most', async () => {
@@ -158,6 +186,47 @@ describe('the daily reminders', () => {
     } finally {
       holder.release();
     }
+  });
+
+  it('reminds everyone else when a run cut short by a dropped connection is tried again', async () => {
+    const owing = await fourOwing();
+    // The first email goes out, then the connection drops while its Activity line is being written.
+    await expect(sendDueReminders({ ...deps, db: dropsFirstActivityLine(t.db) }, now)).rejects.toThrow('ECONNRESET');
+    // The daily job's endpoint tries once more after a dropped connection (src/pages/api/cron/reminders.ts).
+    await sendDueReminders(deps, now);
+    expect((await sent()).map(mail => mail.to).sort()).toEqual(owing.map(person => person.email).sort());
+    const shares = await t.db.select({ autoReminders: billShares.autoReminders }).from(billShares).where(eq(billShares.paymentStatus, 'owed'));
+    expect(shares.map(share => share.autoReminders)).toEqual([1, 1, 1, 1]);
+  });
+
+  it("leaves everyone a stopped run hadn't reached due for the next one", async () => {
+    await fourOwing();
+    let sends = 0;
+    let inFlight = '';
+    let stop!: () => void;
+    const stopped = new Promise<void>(resolve => { stop = resolve; });
+    // The first email goes out. The run is stopped while the second is on its way, as when the function runs out of
+    // time waiting on a slow mail server: nothing after that point runs.
+    const stalls: Mailer = {
+      kind: 'capture',
+      async send(message) {
+        sends += 1;
+        if (sends === 1) return deps.mailer.send(message);
+        inFlight = message.to;
+        stop();
+        return new Promise<never>(() => {});
+      },
+    };
+    void sendDueReminders({ ...deps, mailer: stalls }, now);
+    await stopped;
+
+    // The next day's run reminds the two people it never got to. The one whose email was on its way may have it,
+    // so they wait for their next due date like anyone reminded.
+    expect(await sendDueReminders(deps, plusDays(now, 1))).toEqual({ emails: 2, shares: 2 });
+    const to = (await sent()).map(mail => mail.to);
+    expect(to).toHaveLength(3);
+    expect(new Set(to).size).toBe(3);
+    expect(to).not.toContain(inFlight);
   });
 });
 
