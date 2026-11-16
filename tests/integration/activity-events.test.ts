@@ -4,8 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { createTestDb, type TestDb } from './helpers/db';
-import { addUser, eventWithMembers } from './helpers/people';
+import { addUser, billFor, eventWithMembers } from './helpers/people';
 import { listActivity, type ActivityKind } from '../../src/lib/activity';
+import { getBillForUser } from '../../src/lib/bills/read';
+import { closeBill, confirmPaid, markIPaid } from '../../src/lib/bills/settle';
 import { addDateOption, pickDate, removeDateOption } from '../../src/lib/date-vote';
 import { events, participants } from '../../src/lib/db/schema';
 import { createEvent, setAnswer, updateEvent } from '../../src/lib/events';
@@ -74,6 +76,14 @@ describe('event activity', () => {
     expect(await lines(sam)).toEqual([['invited', expect.objectContaining({ count: 2, actorName: 'Aina' })]]);
     await invite(eventId, fariq);
     await setAnswer(t.db, fariq, eventId, 'going', now);
+    expect(await lines(sam)).toHaveLength(1);
+    // Nor do the event's bills and payments reach Sam: adding, closing, paying and confirming.
+    const billId = await billFor(t.db, aina, eventId, { splitMode: 'equal', total: '40' });
+    await closeBill(t.db, aina, billId);
+    await markIPaid(t.db, fariq, billId);
+    const fariqsKey = (await getBillForUser(t.db, aina, billId)).people.find(person => person.name === 'Fariq')!.key;
+    await confirmPaid(t.db, aina, billId, fariqsKey);
+    expect(await lines(aina, 'payment_confirmed')).toHaveLength(1);
     expect(await lines(sam)).toHaveLength(1);
   });
 
