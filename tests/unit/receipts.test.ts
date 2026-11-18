@@ -5,7 +5,8 @@ import { selectReceiptReader } from '../../src/lib/receipts/reader';
 
 const photo = { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 250]), contentType: 'image/jpeg' };
 const INSTRUCTION = 'Read this receipt. Return the final amount payable (after service charge, SST and any rounding adjustment) as "total", '
-  + 'exactly as printed, the currency as "currency" (MYR or RM for Malaysian ringgit), and the shop\'s name as "merchant".';
+  + 'written as digits with a dot before the cents and no currency, like 1234.50; the currency as "currency" (MYR for Malaysian ringgit, '
+  + 'which receipts print as RM); and the shop\'s name as "merchant". If this isn\'t a receipt or the total can\'t be read, leave "total" empty.';
 const answering = (text: string | undefined) => vi.fn<GenerateFn>(async () => ({ text }));
 
 describe('parseGeminiAnswer', () => {
@@ -15,6 +16,11 @@ describe('parseGeminiAnswer', () => {
     ['{"total":"275.50","merchant":"   "}', { totalSen: 27550, merchant: null }],
     ['{"total":"275.50","currency":"myr","merchant":" Kedai Kopi "}', { totalSen: 27550, merchant: 'Kedai Kopi' }],
     ['{"total":"48.00","currency":"SGD"}', null],
+    // As models write them: a currency next to the amount, a number, or the currency spelled out.
+    ['{"total":"MYR 45.60","currency":"MYR"}', { totalSen: 4560, merchant: null }], ['{"total":"45.60 MYR"}', { totalSen: 4560, merchant: null }],
+    ['{"total":"45.60RM"}', { totalSen: 4560, merchant: null }], ['{"total":45.6}', { totalSen: 4560, merchant: null }], ['{"total":-5}', null],
+    ['{"total":"45.60","currency":"Ringgit Malaysia"}', { totalSen: 4560, merchant: null }],
+    ['{"total":"45.60","currency":"MYR (RM)"}', { totalSen: 4560, merchant: null }], ['{"total":"45.60","currency":"S$"}', null],
     ['{"total":"0"}', null], ['{"total":"12,50"}', { totalSen: 1250, merchant: null }], ['{"total":"100000.00"}', null], ['{"total":"-5.00"}', null],
     ['{}', null], ['[]', null], ['null', null], ['not json', null], ['', null], [undefined, null],
   ])('parseGeminiAnswer(%j)', (text, reading) => expect(parseGeminiAnswer(text as string | undefined)).toEqual(reading));
@@ -40,7 +46,11 @@ describe('the Gemini reader', () => {
     expect(request.config.responseMimeType).toBe('application/json');
     expect(request.config.responseJsonSchema).toEqual({
       type: 'object',
-      properties: { total: { type: 'string' }, currency: { type: 'string' }, merchant: { type: 'string' } },
+      properties: {
+        total: { type: 'string', description: 'The final amount payable, as digits with a dot before the cents and no currency, like 1234.50' },
+        currency: { type: 'string', description: 'The currency code, like MYR' },
+        merchant: { type: 'string', description: "The shop's name" },
+      },
       required: ['total'],
     });
     expect(request.config.abortSignal).toBeInstanceOf(AbortSignal);
@@ -67,6 +77,18 @@ describe('the Gemini reader', () => {
 
     expect(await createGeminiReader({ apiKey: 'k', generate: answering('Sorry, I cannot read this.') }).read(photo)).toBeNull();
     expect(await createGeminiReader({ apiKey: 'k', generate: answering(undefined) }).read(photo)).toBeNull();
+  });
+
+  it("logs what Gemini answered when it can't be used, so the reason can be found", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(await createGeminiReader({ apiKey: 'k', generate: answering('{"total":"about forty"}') }).read(photo)).toBeNull();
+      expect(warn).toHaveBeenCalledWith('Reading a receipt: gemini-3.5-flash answered, but not with a total Kaboom can use:', '{"total":"about forty"}');
+      expect(await createGeminiReader({ apiKey: 'k', generate: answering(undefined) }).read(photo)).toBeNull();
+      expect(warn).toHaveBeenLastCalledWith('Reading a receipt: gemini-3.5-flash answered, but not with a total Kaboom can use:', '(nothing)');
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   describe('when Google says the model is busy', () => {

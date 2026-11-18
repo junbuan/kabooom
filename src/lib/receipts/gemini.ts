@@ -28,13 +28,21 @@ export type GenerateFn = (request: {
 }) => Promise<{ text: string | undefined }>;
 
 const INSTRUCTION = 'Read this receipt. Return the final amount payable (after service charge, SST and any rounding adjustment) as "total", '
-  + 'exactly as printed, the currency as "currency" (MYR or RM for Malaysian ringgit), and the shop\'s name as "merchant".';
+  + 'written as digits with a dot before the cents and no currency, like 1234.50; the currency as "currency" (MYR for Malaysian ringgit, '
+  + 'which receipts print as RM); and the shop\'s name as "merchant". If this isn\'t a receipt or the total can\'t be read, leave "total" empty.';
 
 const ANSWER_SCHEMA = {
   type: 'object',
-  properties: { total: { type: 'string' }, currency: { type: 'string' }, merchant: { type: 'string' } },
+  properties: {
+    total: { type: 'string', description: 'The final amount payable, as digits with a dot before the cents and no currency, like 1234.50' },
+    currency: { type: 'string', description: 'The currency code, like MYR' },
+    merchant: { type: 'string', description: "The shop's name" },
+  },
   required: ['total'],
 };
+
+/** Ringgit as a model may name it: MYR, RM, "Ringgit Malaysia", "MYR (RM)". Anything else is another currency. */
+const RINGGIT = /^(?:RM|MYR)$|\bMYR\b|RINGGIT/;
 
 /** The SDK, loaded on first use so pages that never read a receipt don't pay for it. */
 function sdkGenerate(apiKey: string): GenerateFn {
@@ -78,13 +86,15 @@ export function parseGeminiAnswer(text: string | undefined): ReceiptReading | nu
   }
   if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) return null;
   const { total, currency, merchant } = answer as Record<string, unknown>;
-  if (typeof total !== 'string') return null;
-  const totalSen = parseAmount(total);
+  // Asked for "1234.50"; a model may still give a number, or put the currency beside the amount.
+  const written = typeof total === 'number' && Number.isFinite(total) ? total.toFixed(2) : total;
+  if (typeof written !== 'string') return null;
+  const totalSen = parseAmount(written.trim().replace(/^(?:rm|myr)\s*/i, '').replace(/\s*(?:rm|myr)$/i, ''));
   if (totalSen === null || totalSen < 1 || totalSen > MAX_TOTAL_SEN) return null;
   if (currency !== undefined && currency !== null) {
     if (typeof currency !== 'string') return null;
     const code = currency.trim().toUpperCase();
-    if (code !== '' && code !== 'MYR' && code !== 'RM') return null;
+    if (code !== '' && !RINGGIT.test(code)) return null;
   }
   const name = typeof merchant === 'string' ? cut(merchant.trim(), MERCHANT_MAX).trim() : '';
   return { totalSen, merchant: name === '' ? null : name };
@@ -126,8 +136,10 @@ export function createGeminiReader(opts: {
             }),
             stopped,
           ]);
-          // An answer that can't be read wouldn't read any better a second time.
-          return parseGeminiAnswer(response.text);
+          // An answer that can't be used wouldn't read any better a second time. What it said is logged, to find out why.
+          const reading = parseGeminiAnswer(response.text);
+          if (!reading) console.warn(`Reading a receipt: ${tryModel} answered, but not with a total Kaboom can use:`, cut(response.text ?? '(nothing)', 300));
+          return reading;
         } catch (error) {
           const slow = thisTry.signal.aborted && !overall.aborted;
           const next = tries[i + 1];
