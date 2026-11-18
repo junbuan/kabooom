@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createGeminiReader, DEFAULT_GEMINI_MODEL, parseGeminiAnswer, type GenerateFn } from '../../src/lib/receipts/gemini';
+import { createGeminiReader, DEFAULT_GEMINI_MODEL, FALLBACK_GEMINI_MODEL, parseGeminiAnswer, type GenerateFn } from '../../src/lib/receipts/gemini';
 import { createFakeReader } from '../../src/lib/receipts/fake';
 import { selectReceiptReader } from '../../src/lib/receipts/reader';
 
@@ -67,6 +67,61 @@ describe('the Gemini reader', () => {
 
     expect(await createGeminiReader({ apiKey: 'k', generate: answering('Sorry, I cannot read this.') }).read(photo)).toBeNull();
     expect(await createGeminiReader({ apiKey: 'k', generate: answering(undefined) }).read(photo)).toBeNull();
+  });
+
+  describe('when Google says the model is busy', () => {
+    const busy = () => Object.assign(new Error('{"error":{"code":503,"status":"UNAVAILABLE"}}'), { status: 503 });
+    /** Busy for the first `times` tries, then answers. */
+    const busyThen = (times: number, text = '{"total":"42.00"}') => {
+      let calls = 0;
+      return vi.fn<GenerateFn>(async () => { if (calls++ < times) throw busy(); return { text }; });
+    };
+    const models = (generate: ReturnType<typeof busyThen>) => generate.mock.calls.map(call => call[0].model);
+
+    it('tries the same model once more after a pause', async () => {
+      const generate = busyThen(1);
+      expect(await createGeminiReader({ apiKey: 'k', generate, busyPauseMs: 1 }).read(photo)).toEqual({ totalSen: 4200, merchant: null });
+      expect(models(generate)).toEqual([DEFAULT_GEMINI_MODEL, DEFAULT_GEMINI_MODEL]);
+    });
+
+    it('then the lighter model, and then gives up', async () => {
+      const generate = busyThen(2);
+      expect(await createGeminiReader({ apiKey: 'k', generate, busyPauseMs: 1 }).read(photo)).toEqual({ totalSen: 4200, merchant: null });
+      expect(models(generate)).toEqual([DEFAULT_GEMINI_MODEL, DEFAULT_GEMINI_MODEL, FALLBACK_GEMINI_MODEL]);
+      const alwaysBusy = busyThen(99);
+      expect(await createGeminiReader({ apiKey: 'k', generate: alwaysBusy, busyPauseMs: 1 }).read(photo)).toBeNull();
+      expect(alwaysBusy).toHaveBeenCalledTimes(3);
+    });
+
+    it('with GEMINI_MODEL already the lighter model, tries it twice', async () => {
+      const alwaysBusy = busyThen(99);
+      expect(await createGeminiReader({ apiKey: 'k', model: FALLBACK_GEMINI_MODEL, generate: alwaysBusy, busyPauseMs: 1 }).read(photo)).toBeNull();
+      expect(models(alwaysBusy)).toEqual([FALLBACK_GEMINI_MODEL, FALLBACK_GEMINI_MODEL]);
+    });
+
+    it('never retries a daily limit, a bad request, or an answer it could not read', async () => {
+      for (const status of [429, 400, 403]) {
+        const refused = vi.fn<GenerateFn>(async () => { throw Object.assign(new Error('no'), { status }); });
+        expect(await createGeminiReader({ apiKey: 'k', generate: refused, busyPauseMs: 1 }).read(photo)).toBeNull();
+        expect(refused).toHaveBeenCalledTimes(1);
+      }
+      const unreadable = answering('{"total":"about forty"}');
+      expect(await createGeminiReader({ apiKey: 'k', generate: unreadable, busyPauseMs: 1 }).read(photo)).toBeNull();
+      expect(unreadable).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps every try inside the one time limit', async () => {
+      const started = Date.now();
+      // Busy, then a pause far longer than the limit: the limit wins.
+      const generate = busyThen(99);
+      expect(await createGeminiReader({ apiKey: 'k', generate, timeoutMs: 50, busyPauseMs: 60_000 }).read(photo)).toBeNull();
+      expect(generate).toHaveBeenCalledTimes(1);
+      // Busy, then a try that never answers: the limit wins again.
+      let calls = 0;
+      const hangs = vi.fn<GenerateFn>(() => (calls++ === 0 ? Promise.reject(busy()) : new Promise(() => {})));
+      expect(await createGeminiReader({ apiKey: 'k', generate: hangs, timeoutMs: 50, busyPauseMs: 1 }).read(photo)).toBeNull();
+      expect(Date.now() - started).toBeLessThan(2000);
+    });
   });
 });
 
