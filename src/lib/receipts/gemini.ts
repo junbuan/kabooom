@@ -3,15 +3,21 @@ import { MAX_TOTAL_SEN, parseAmount } from '../money';
 import type { ReceiptReader, ReceiptReading } from './reader';
 
 /**
- * Reading receipts with Google Gemini (spec §8.2), in at most 20 seconds; any failure means "type it". When
- * Google says the model is busy, it asks once more after a pause, then the lighter model; nothing else is retried.
+ * Reading receipts with Google Gemini (spec §8.2), in at most 20 seconds; any failure means "type it". When the
+ * model is overloaded (Google says it's busy, or it's too slow to answer), the lighter model is asked at once,
+ * then the main one again after a pause. Nothing else is retried.
  */
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash';
-/** Asked when Google says the main model is busy. */
+/** Asked when the main model is overloaded. */
 export const FALLBACK_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 export const READ_TIMEOUT_MS = 20_000;
-/** How long to wait before asking a busy model again. */
+/**
+ * The first try's share of the time. An overloaded model can take 13 seconds to say it's busy, or never answer;
+ * a reading usually takes a few seconds, so past this the lighter model gets the rest of the time instead.
+ */
+export const FIRST_TRY_MS = 8_000;
+/** How long to wait before asking a model that was busy again. */
 export const BUSY_PAUSE_MS = 1_000;
 const MERCHANT_MAX = 80;
 
@@ -85,52 +91,64 @@ export function parseGeminiAnswer(text: string | undefined): ReceiptReading | nu
 }
 
 export function createGeminiReader(opts: {
-  apiKey: string; model?: string; timeoutMs?: number; busyPauseMs?: number; generate?: GenerateFn;
+  apiKey: string; model?: string; timeoutMs?: number; firstTryMs?: number; busyPauseMs?: number; generate?: GenerateFn;
 }): ReceiptReader & { readonly model: string } {
   const model = opts.model || DEFAULT_GEMINI_MODEL;
   const timeoutMs = opts.timeoutMs ?? READ_TIMEOUT_MS;
+  const firstTryMs = opts.firstTryMs ?? FIRST_TRY_MS;
   const busyPauseMs = opts.busyPauseMs ?? BUSY_PAUSE_MS;
   const generate = opts.generate ?? sdkGenerate(opts.apiKey);
-  // While Google says it's busy: the model, the same again after a pause, then the lighter one (unless it already is).
-  const tries = model === FALLBACK_GEMINI_MODEL ? [model, model] : [model, model, FALLBACK_GEMINI_MODEL];
+  // While the model is overloaded: the lighter one at once, then the model again (twice, if it is the lighter one).
+  const tries = model === FALLBACK_GEMINI_MODEL ? [model, model] : [model, FALLBACK_GEMINI_MODEL, model];
   return {
     kind: 'gemini',
     model,
     async read(photo) {
       // One time limit for every try and pause together.
-      const abortSignal = AbortSignal.timeout(timeoutMs);
-      // The SDK stops on the signal; this also stops waiting if a request ignores it.
-      const timedOut = new Promise<never>((_, reject) => abortSignal.addEventListener('abort', () => reject(abortSignal.reason), { once: true }));
+      const overall = AbortSignal.timeout(timeoutMs);
       const data = Buffer.from(photo.bytes).toString('base64');
       for (const [i, tryModel] of tries.entries()) {
+        // Each try stops at the overall limit, and the first also at its own share of it, so a model too slow to
+        // answer leaves time for the next. The SDK stops on the signal; racing it also stops waiting on a request
+        // that ignores it.
+        const thisTry = new AbortController();
+        const stopTry = () => thisTry.abort(overall.reason);
+        overall.addEventListener('abort', stopTry, { once: true });
+        const share = i === 0 ? setTimeout(() => thisTry.abort(new Error(`${tryModel} gave no answer in ${firstTryMs} ms`)), firstTryMs) : undefined;
+        const stopped = new Promise<never>((_, reject) => thisTry.signal.addEventListener('abort', () => reject(thisTry.signal.reason), { once: true }));
         try {
+          if (overall.aborted) throw overall.reason;
           const response = await Promise.race([
             generate({
               model: tryModel,
               contents: [{ role: 'user', parts: [{ inlineData: { mimeType: photo.contentType, data } }, { text: INSTRUCTION }] }],
-              config: { responseMimeType: 'application/json', responseJsonSchema: ANSWER_SCHEMA, abortSignal },
+              config: { responseMimeType: 'application/json', responseJsonSchema: ANSWER_SCHEMA, abortSignal: thisTry.signal },
             }),
-            timedOut,
+            stopped,
           ]);
           // An answer that can't be read wouldn't read any better a second time.
           return parseGeminiAnswer(response.text);
         } catch (error) {
+          const slow = thisTry.signal.aborted && !overall.aborted;
           const next = tries[i + 1];
           // Google's daily limit (429), no answer in time, or anything else: the person types the total.
-          if (!next || !isBusy(error) || abortSignal.aborted) {
+          if (!next || overall.aborted || !(slow || isBusy(error))) {
             console.warn('Reading a receipt failed:', reason(error));
             return null;
           }
-          console.warn(`Reading a receipt: ${tryModel} is busy, so asking ${next === tryModel ? 'again' : next}.`);
-          // The same model gets a moment to recover; a different one is asked at once.
-          if (next === tryModel) {
+          console.warn(`Reading a receipt: ${tryModel} is ${slow ? 'too slow' : 'busy'}, so asking ${next}.`);
+          // A model already asked gets a moment to recover; a different one is asked at once.
+          if (tries.slice(0, i + 1).includes(next)) {
             try {
-              await pause(busyPauseMs, undefined, { signal: abortSignal });
-            } catch (stopped) {
-              console.warn('Reading a receipt failed:', reason(stopped));
+              await pause(busyPauseMs, undefined, { signal: overall });
+            } catch (stoppedWaiting) {
+              console.warn('Reading a receipt failed:', reason(stoppedWaiting));
               return null;
             }
           }
+        } finally {
+          clearTimeout(share);
+          overall.removeEventListener('abort', stopTry);
         }
       }
       return null;

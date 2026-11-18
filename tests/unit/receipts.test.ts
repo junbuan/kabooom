@@ -78,19 +78,28 @@ describe('the Gemini reader', () => {
     };
     const models = (generate: ReturnType<typeof busyThen>) => generate.mock.calls.map(call => call[0].model);
 
-    it('tries the same model once more after a pause', async () => {
+    it('asks the lighter model at once', async () => {
       const generate = busyThen(1);
       expect(await createGeminiReader({ apiKey: 'k', generate, busyPauseMs: 1 }).read(photo)).toEqual({ totalSen: 4200, merchant: null });
-      expect(models(generate)).toEqual([DEFAULT_GEMINI_MODEL, DEFAULT_GEMINI_MODEL]);
+      expect(models(generate)).toEqual([DEFAULT_GEMINI_MODEL, FALLBACK_GEMINI_MODEL]);
     });
 
-    it('then the lighter model, and then gives up', async () => {
+    it('then the main model again after a pause, and then gives up', async () => {
       const generate = busyThen(2);
       expect(await createGeminiReader({ apiKey: 'k', generate, busyPauseMs: 1 }).read(photo)).toEqual({ totalSen: 4200, merchant: null });
-      expect(models(generate)).toEqual([DEFAULT_GEMINI_MODEL, DEFAULT_GEMINI_MODEL, FALLBACK_GEMINI_MODEL]);
+      expect(models(generate)).toEqual([DEFAULT_GEMINI_MODEL, FALLBACK_GEMINI_MODEL, DEFAULT_GEMINI_MODEL]);
       const alwaysBusy = busyThen(99);
       expect(await createGeminiReader({ apiKey: 'k', generate: alwaysBusy, busyPauseMs: 1 }).read(photo)).toBeNull();
       expect(alwaysBusy).toHaveBeenCalledTimes(3);
+    });
+
+    it('asks the lighter model when the main one is too slow, leaving it the rest of the time', async () => {
+      // Seen live: an overloaded model can take 13 seconds to say it's busy, or never answer at all.
+      const generate = vi.fn<GenerateFn>(({ model }) =>
+        (model === DEFAULT_GEMINI_MODEL ? new Promise(() => {}) : Promise.resolve({ text: '{"total":"42.00"}' })));
+      expect(await createGeminiReader({ apiKey: 'k', generate, firstTryMs: 30, timeoutMs: 2000, busyPauseMs: 1 }).read(photo))
+        .toEqual({ totalSen: 4200, merchant: null });
+      expect(models(generate)).toEqual([DEFAULT_GEMINI_MODEL, FALLBACK_GEMINI_MODEL]);
     });
 
     it('with GEMINI_MODEL already the lighter model, tries it twice', async () => {
@@ -112,10 +121,10 @@ describe('the Gemini reader', () => {
 
     it('keeps every try inside the one time limit', async () => {
       const started = Date.now();
-      // Busy, then a pause far longer than the limit: the limit wins.
+      // Busy, the lighter model busy too, then a pause far longer than the limit: the limit wins.
       const generate = busyThen(99);
       expect(await createGeminiReader({ apiKey: 'k', generate, timeoutMs: 50, busyPauseMs: 60_000 }).read(photo)).toBeNull();
-      expect(generate).toHaveBeenCalledTimes(1);
+      expect(generate).toHaveBeenCalledTimes(2);
       // Busy, then a try that never answers: the limit wins again.
       let calls = 0;
       const hangs = vi.fn<GenerateFn>(() => (calls++ === 0 ? Promise.reject(busy()) : new Promise(() => {})));
