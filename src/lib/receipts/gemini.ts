@@ -100,7 +100,10 @@ export function parseGeminiAnswer(text: string | undefined): ReceiptReading | Un
   const written = typeof total === 'number' && Number.isFinite(total) ? (decimals === 0 ? String(total) : total.toFixed(2)) : total;
   if (typeof written !== 'string') return null;
   const beside = new RegExp(`^(?:rm|myr|${code})\\s*|\\s*(?:rm|myr|${code})$`, 'gi');
-  const minor = parseMinor(written.trim().replace(beside, ''), code);
+  // A currency with no cents is sometimes written with a zero fraction ("1500.00"), which is the same amount. One or two
+  // zeros only: three ("1.000") are a thousands separator, and any other fraction is not a whole amount.
+  const bare = written.trim().replace(beside, '');
+  const minor = parseMinor(decimals === 0 ? bare.replace(/[.,]0{1,2}$/, '') : bare, code);
   if (minor === null || minor < 1 || minor > (code === RINGGIT ? MAX_TOTAL_SEN : MAX_FOREIGN_MINOR)) return null;
   const name = typeof merchant === 'string' ? cut(merchant.trim(), MERCHANT_MAX).trim() : '';
   return { total: minor, currency: code, merchant: name === '' ? null : name };

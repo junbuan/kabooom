@@ -165,6 +165,32 @@ describe('initCurrencyForm', () => {
     expect(box().value).toBe('45.00');
   });
 
+  it("goes on following the total when the form came back holding the amount it had filled in", async () => {
+    // The save was refused for another reason: nobody typed the 267.30, the script did, so a new total moves it.
+    build();
+    select().value = 'CHF';
+    total().value = '54.50';
+    box().value = '267.30';
+    initCurrencyForm();
+    await settle();
+    expect(box().value).toBe('267.30');
+    type(total(), '64.50');
+    await settle();
+    expect(box().value).toBe('316.35');
+  });
+
+  it("keeps an amount the form came back with that isn't what today's rate gives", async () => {
+    build();
+    select().value = 'CHF';
+    total().value = '54.50';
+    box().value = '270.00';
+    initCurrencyForm();
+    await settle();
+    type(total(), '64.50');
+    await settle();
+    expect(box().value).toBe('270.00');
+  });
+
   it('is left alone on the edit form, where the currency is fixed', async () => {
     build('<input type="hidden" name="currency" value="CHF" />');
     box().value = '267.30';

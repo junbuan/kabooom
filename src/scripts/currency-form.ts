@@ -39,6 +39,9 @@ export function initCurrencyForm(root: ParentNode = document): void {
     const asked = new Map<string, Promise<RateAnswer | null>>();
     // Whether the amount in the box is the person's own. Starts true for a form that came back with one in it.
     let theirs = box.value.trim() !== '';
+    // A form that came back with an amount can't say who wrote it: the script's own fill, or the person's. Once today's
+    // rate is known, an amount that is just what the rate gives for the total is the script's, and follows the total again.
+    let unsure = theirs;
     // Only the newest request counts when the currency or total changes quickly.
     let latest = 0;
 
@@ -66,20 +69,26 @@ export function initCurrencyForm(root: ParentNode = document): void {
         return;
       }
       hint!.textContent = `Today's rate: ${rate.text} (European Central Bank, ${rate.dateText}). Change it to what your bank charged.`;
-      if (theirs) return;
       const minor = parseMinor(total!.value, code);
       const sen = minor !== null && minor > 0 ? convertToSen(minor, code, rate.rate) : 0;
-      box!.value = sen >= 1 ? plainMinor(sen, RINGGIT) : '';
+      const fill = sen >= 1 ? plainMinor(sen, RINGGIT) : '';
+      if (unsure) {
+        unsure = false;
+        if (box!.value.trim() === fill) theirs = false;
+      }
+      if (theirs) return;
+      box!.value = fill;
     }
 
     select.addEventListener('change', () => {
       // Another currency starts afresh: the amount typed was for the last one.
       theirs = false;
+      unsure = false;
       box.value = '';
       void update();
     });
     total.addEventListener('input', () => void update());
-    box.addEventListener('input', () => { theirs = box.value.trim() !== ''; });
+    box.addEventListener('input', () => { theirs = box.value.trim() !== ''; unsure = false; });
     void update();
   });
 }

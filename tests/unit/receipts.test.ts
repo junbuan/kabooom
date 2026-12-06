@@ -31,6 +31,14 @@ describe('parseGeminiAnswer', () => {
     ['{"total":45.6,"currency":"CHF"}', { total: 4560, currency: 'CHF', merchant: null }],
     ['{"total":1000,"currency":"JPY"}', { total: 1000, currency: 'JPY', merchant: null }],
     ['{"total":"12.5","currency":"JPY"}', null], ['{"total":12.5,"currency":"JPY"}', null],
+    // A model told to write "1234.50" may write a whole-number currency with a zero fraction: the same amount. Three zeros
+    // ("1.000") are a thousands separator, so they stay a thousand; any other fraction is refused.
+    ['{"total":"1500.00","currency":"JPY"}', { total: 1500, currency: 'JPY', merchant: null }],
+    ['{"total":"1,500.00","currency":"JPY"}', { total: 1500, currency: 'JPY', merchant: null }],
+    ['{"total":"50000.0","currency":"IDR"}', { total: 50000, currency: 'IDR', merchant: null }],
+    ['{"total":"1.000","currency":"JPY"}', { total: 1000, currency: 'JPY', merchant: null }],
+    ['{"total":"1.000,00","currency":"IDR"}', { total: 1000, currency: 'IDR', merchant: null }],
+    ['{"total":"1500.50","currency":"JPY"}', null], ['{"total":"0.00","currency":"JPY"}', null],
     ['{"total":"0","currency":"CHF"}', null], ['{"total":"10000000.00","currency":"CHF"}', null],
     // A currency Kaboom has no rate for is named, so the person is told rather than left guessing.
     ['{"total":"100000","currency":"VND"}', { unsupportedCurrency: 'VND' }],
