@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { getDb } from '../../../lib/db/client';
 import { RuleError } from '../../../lib/errors';
 import { requireMember } from '../../../lib/events';
-import { plainAmount } from '../../../lib/money';
+import { scanAnswer } from '../../../lib/receipts/answer';
 import { MAX_PHOTO_BYTES, sniffImageType } from '../../../lib/receipts/photo';
 import { getReceiptReader } from '../../../lib/receipts/reader';
 
@@ -48,8 +48,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const contentType = sniffImageType(bytes);
   if (!contentType) return json({ error: 'photo' }, 400);
 
-  const reading = await reader.read({ bytes, contentType });
-  if (!reading) return json({ unreadable: true });
-  // "1234.50": what the Total field takes.
-  return json({ total: plainAmount(reading.totalSen), merchant: reading.merchant });
+  // The total as the Total field takes it ("1234.50"), with its currency.
+  return json(scanAnswer(await reader.read({ bytes, contentType })));
 };

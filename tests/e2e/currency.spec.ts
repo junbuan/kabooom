@@ -189,3 +189,32 @@ test.describe('a bill in francs', () => {
     expect(eventUrl).toMatch(/\/events\//);
   });
 });
+
+test.describe('receipts in other currencies', () => {
+  /** Answers the scan route with `answer`, as the receipt reader would. */
+  async function scanning(page: Page, answer: unknown): Promise<void> {
+    await page.route('**/api/receipts/scan', route => route.fulfill({ json: answer }));
+  }
+
+  test('a receipt in francs fills the total, the currency and the ringgit amount', async ({ page }) => {
+    await scanning(page, { total: '54.50', currency: 'CHF', merchant: 'Berghotel' });
+    await newEventAsOrganiser(page);
+    await page.getByRole('link', { name: 'Add a bill' }).click();
+    await page.getByLabel('Receipt photo').setInputFiles('tests/fixtures/receipt.jpg');
+    await expect(page.getByRole('status')).toHaveText('Read CHF 54.50 at Berghotel. Check it before saving.');
+    await expect(page.getByLabel('Currency')).toHaveValue('CHF');
+    await expect(page.getByLabel('Total')).toHaveValue('54.50');
+    await expect(page.getByLabel('In ringgit')).toHaveValue('267.30');
+    await expect(page.getByLabel('What it was')).toHaveValue('Berghotel');
+  });
+
+  test("a receipt in a currency Kaboom can't convert fills nothing and says so", async ({ page }) => {
+    await scanning(page, { unsupportedCurrency: 'VND' });
+    await newEventAsOrganiser(page);
+    await page.getByRole('link', { name: 'Add a bill' }).click();
+    await page.getByLabel('Receipt photo').setInputFiles('tests/fixtures/receipt.jpg');
+    await expect(page.getByRole('status')).toHaveText("This receipt is in VND, which Kaboom can't convert yet. Type the total in ringgit.");
+    await expect(page.getByLabel('Total')).toHaveValue('');
+    await expect(page.getByLabel('Currency')).toHaveValue('MYR');
+  });
+});

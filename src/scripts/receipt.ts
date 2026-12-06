@@ -1,9 +1,10 @@
+import { formatMinor, isSupportedCurrency, parseMinor } from '../lib/currency';
 import { PHOTO_REFUSED } from '../lib/messages';
-import { formatAmount, parseAmount } from '../lib/money';
 
 /**
  * The Add a bill form's receipt photo (spec §8.1). The photo is shrunk on the phone before anything is
- * sent, then read by the server, which fills in Total and What it was for the person to check.
+ * sent, then read by the server, which fills in Total, its currency and What it was for the person to check.
+ * A receipt in a currency Kaboom can't convert fills in nothing, and says so (currencies spec §6.7).
  */
 
 const MAX_SIDE = 1600;
@@ -47,9 +48,12 @@ function replaceFile(input: HTMLInputElement, file: File): void {
   }
 }
 
+/** What the scan route answers (see `ScanAnswer` in lib/receipts/answer.ts); every part is optional here, because a reply can't be trusted. */
 interface ScanAnswer {
   total?: string;
+  currency?: string;
   merchant?: string | null;
+  unsupportedCurrency?: string;
 }
 
 /** Wires up every `form[data-receipt]` under `root`. Safe to call on each page load. */
@@ -60,6 +64,8 @@ export function initReceiptForm(root: ParentNode = document): void {
     const input = form.querySelector<HTMLInputElement>('input[type="file"][name="photo"]');
     const status = form.querySelector<HTMLElement>('[data-receipt-status]');
     const total = form.querySelector<HTMLInputElement>('input[name="total"]');
+    // A select when the currency can be chosen; on the edit form, a hidden input holding the bill's own.
+    const currency = form.querySelector<HTMLSelectElement | HTMLInputElement>('[name="currency"]');
     const description = form.querySelector<HTMLInputElement>('input[name="description"]');
     if (!input || !status) return;
     // The shop name we filled in, so a later photo may replace it but never something the person typed.
@@ -94,20 +100,42 @@ export function initReceiptForm(root: ParentNode = document): void {
         const response = await fetch(scanUrl, { method: 'POST', body, credentials: 'same-origin' });
         const answer: ScanAnswer | null = response.ok ? await response.json() : null;
         if (run !== latest) return;
-        const sen = answer?.total ? parseAmount(answer.total) : null;
-        if (sen === null || !answer?.total) {
+        const fixed = currency && !(currency instanceof HTMLSelectElement) ? currency.value : null;
+        const unsupported = answer?.unsupportedCurrency;
+        if (typeof unsupported === 'string' && unsupported !== '') {
+          status.textContent = fixed
+            ? `This receipt is in ${unsupported}, but this bill is in ${fixed}. Type the total in ${fixed}.`
+            : `This receipt is in ${unsupported}, which Kaboom can't convert yet. Type the total in ringgit.`;
+          return;
+        }
+        const code = answer?.currency ?? '';
+        const minor = answer?.total && isSupportedCurrency(code) ? parseMinor(answer.total, code) : null;
+        if (minor === null || !answer?.total) {
           status.textContent = UNREADABLE;
           return;
         }
+        if (fixed !== null && fixed !== code) {
+          status.textContent = `This receipt is in ${code}, but this bill is in ${fixed}. Type the total in ${fixed}.`;
+          return;
+        }
+        if (currency instanceof HTMLSelectElement && !Array.from(currency.options).some(option => option.value === code)) {
+          status.textContent = `This receipt is in ${code}, which Kaboom can't convert yet. Type the total in ringgit.`;
+          return;
+        }
         if (total) total.value = answer.total;
+        if (currency instanceof HTMLSelectElement) {
+          // The form's own script then fills in the ringgit amount from today's rate.
+          currency.value = code;
+          currency.dispatchEvent(new Event('change', { bubbles: true }));
+        }
         const merchant = answer.merchant?.trim() || null;
         if (description && merchant && (description.value.trim() === '' || description.value === filledDescription)) {
           description.value = merchant;
           filledDescription = merchant;
         }
         status.textContent = merchant
-          ? `Read ${formatAmount(sen)} at ${merchant}. Check it before saving.`
-          : `Read ${formatAmount(sen)}. Check it before saving.`;
+          ? `Read ${formatMinor(minor, code)} at ${merchant}. Check it before saving.`
+          : `Read ${formatMinor(minor, code)}. Check it before saving.`;
       } catch {
         if (run === latest) status.textContent = UNREADABLE;
       }

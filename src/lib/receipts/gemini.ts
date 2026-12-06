@@ -1,6 +1,7 @@
 import { setTimeout as pause } from 'node:timers/promises';
-import { MAX_TOTAL_SEN, parseAmount } from '../money';
-import type { ReceiptReader, ReceiptReading } from './reader';
+import { currencyOf, isSupportedCurrency, MAX_FOREIGN_MINOR, normalizeCurrency, parseMinor, RINGGIT } from '../currency';
+import { MAX_TOTAL_SEN } from '../money';
+import type { ReceiptReader, ReceiptReading, UnsupportedReading } from './reader';
 
 /**
  * Reading receipts with Google Gemini (spec §8.2), in at most 20 seconds; any failure means "type it". When the
@@ -28,21 +29,18 @@ export type GenerateFn = (request: {
 }) => Promise<{ text: string | undefined }>;
 
 const INSTRUCTION = 'Read this receipt. Return the final amount payable (after service charge, SST and any rounding adjustment) as "total", '
-  + 'written as digits with a dot before the cents and no currency, like 1234.50; the currency as "currency" (MYR for Malaysian ringgit, '
-  + 'which receipts print as RM); and the shop\'s name as "merchant". If this isn\'t a receipt or the total can\'t be read, leave "total" empty.';
+  + 'written as digits with a dot before the cents and no currency, like 1234.50; the currency as "currency", its ISO 4217 code, like MYR for '
+  + 'Malaysian ringgit, which receipts print as RM, or CHF; and the shop\'s name as "merchant". If this isn\'t a receipt or the total can\'t be read, leave "total" empty.';
 
 const ANSWER_SCHEMA = {
   type: 'object',
   properties: {
     total: { type: 'string', description: 'The final amount payable, as digits with a dot before the cents and no currency, like 1234.50' },
-    currency: { type: 'string', description: 'The currency code, like MYR' },
+    currency: { type: 'string', description: 'The ISO 4217 currency code, like MYR or CHF' },
     merchant: { type: 'string', description: "The shop's name" },
   },
   required: ['total'],
 };
-
-/** Ringgit as a model may name it: MYR, RM, "Ringgit Malaysia", "MYR (RM)". Anything else is another currency. */
-const RINGGIT = /^(?:RM|MYR)$|\bMYR\b|RINGGIT/;
 
 /** The SDK, loaded on first use so pages that never read a receipt don't pay for it. */
 function sdkGenerate(apiKey: string): GenerateFn {
@@ -73,10 +71,11 @@ function cut(text: string, max: number): string {
 }
 
 /**
- * Turns Gemini's JSON answer into a reading, or null. The total must be a ringgit amount from RM 0.01 to
- * RM 99,999.99 written with a dot; any other currency counts as unreadable, so the person types it.
+ * Turns Gemini's JSON answer into a reading, or null. A missing currency means ringgit. A currency Kaboom has no rate
+ * for is named (without reading the total), and anything that isn't a currency code at all is unreadable. The total is
+ * read the way the Total box reads it, in that currency, and must be at least one smallest unit and under the limit.
  */
-export function parseGeminiAnswer(text: string | undefined): ReceiptReading | null {
+export function parseGeminiAnswer(text: string | undefined): ReceiptReading | UnsupportedReading | null {
   if (!text) return null;
   let answer: unknown;
   try {
@@ -86,18 +85,25 @@ export function parseGeminiAnswer(text: string | undefined): ReceiptReading | nu
   }
   if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) return null;
   const { total, currency, merchant } = answer as Record<string, unknown>;
-  // Asked for "1234.50"; a model may still give a number, or put the currency beside the amount.
-  const written = typeof total === 'number' && Number.isFinite(total) ? total.toFixed(2) : total;
-  if (typeof written !== 'string') return null;
-  const totalSen = parseAmount(written.trim().replace(/^(?:rm|myr)\s*/i, '').replace(/\s*(?:rm|myr)$/i, ''));
-  if (totalSen === null || totalSen < 1 || totalSen > MAX_TOTAL_SEN) return null;
+  let code = RINGGIT;
   if (currency !== undefined && currency !== null) {
     if (typeof currency !== 'string') return null;
-    const code = currency.trim().toUpperCase();
-    if (code !== '' && !RINGGIT.test(code)) return null;
+    if (currency.trim() !== '') {
+      const named = normalizeCurrency(currency);
+      if (named === null) return null;
+      code = named;
+    }
   }
+  if (!isSupportedCurrency(code)) return { unsupportedCurrency: code };
+  // Asked for "1234.50"; a model may still give a number, or put the currency beside the amount.
+  const decimals = currencyOf(code)!.decimals;
+  const written = typeof total === 'number' && Number.isFinite(total) ? (decimals === 0 ? String(total) : total.toFixed(2)) : total;
+  if (typeof written !== 'string') return null;
+  const beside = new RegExp(`^(?:rm|myr|${code})\\s*|\\s*(?:rm|myr|${code})$`, 'gi');
+  const minor = parseMinor(written.trim().replace(beside, ''), code);
+  if (minor === null || minor < 1 || minor > (code === RINGGIT ? MAX_TOTAL_SEN : MAX_FOREIGN_MINOR)) return null;
   const name = typeof merchant === 'string' ? cut(merchant.trim(), MERCHANT_MAX).trim() : '';
-  return { totalSen, merchant: name === '' ? null : name };
+  return { total: minor, currency: code, merchant: name === '' ? null : name };
 }
 
 export function createGeminiReader(opts: {
