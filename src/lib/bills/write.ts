@@ -228,7 +228,13 @@ async function saveMemberEntry(tx: Db, bill: BillContext, participantId: string,
   else await tx.insert(billPeople).values({ id: newId(), billId: bill.billId, participantId, ...entry });
 }
 
-/** Changes an open bill's details. Entries and approvals stay; the total can't drop below any meal (spec §6.8). */
+/**
+ * Changes an open bill's details. Entries and approvals stay; the total can't drop below any meal (spec §6.8).
+ *
+ * On a bill in another currency the total is read in that currency, and the ringgit amount follows it: a ringgit
+ * amount typed with the edit wins, unless it is just the old one sent back unchanged beside a new total, which means
+ * "scale it" (at the bill's own rate, so the rate never has to be looked up again). A currency can't be changed.
+ */
 export async function updateBill(
   db: Db,
   actor: SessionUser,
@@ -239,10 +245,25 @@ export async function updateBill(
     mustManage(bill);
     mustBeOpen(bill);
     const fields: Fields = {};
+    const foreign = bill.currency !== RINGGIT;
+    if (foreign && changes.currency !== undefined && changes.currency !== bill.currency) {
+      throw conflict("A bill's currency can't be changed. Delete it and add it again.");
+    }
     const description = changes.description === undefined ? undefined : checkDescription(changes.description, fields);
-    const totalSen = changes.total === undefined ? undefined : checkTotal(changes.total, bill.currency, fields);
+    const newOwn = changes.total === undefined ? undefined : checkTotal(changes.total, bill.currency, fields);
+    const typedSen = foreign && changes.ringgit !== undefined ? checkRinggit(changes.ringgit, fields) : undefined;
     if (changes.splitMode !== undefined) checkSplitMode(changes.splitMode, fields);
     const photo = changes.photo?.length ? checkPhoto(changes.photo, fields) : null;
+    settled(fields);
+
+    const ownChanged = newOwn !== undefined && newOwn !== bill.ownTotal;
+    // The ringgit amount to store, when it moves.
+    let totalSen: number | undefined;
+    if (!foreign) totalSen = newOwn;
+    else if (typedSen !== undefined && !(ownChanged && typedSen === bill.totalSen)) totalSen = typedSen;
+    else if (ownChanged) totalSen = scaleSen(bill.totalSen, bill.foreignTotal!, newOwn!);
+    if (foreign && ownChanged && totalSen! > MAX_TOTAL_SEN) fields.total = MORE_THAN_RINGGIT;
+    else if (foreign && totalSen !== undefined && totalSen < 1) fields.total = 'That total is too small to turn into ringgit. Type the amount in ringgit.';
     settled(fields);
 
     const before = await billFacts(tx, bill.billId);
@@ -250,21 +271,22 @@ export async function updateBill(
     if (changes.payerParticipantId !== undefined && changes.payerParticipantId !== bill.payerParticipantId) {
       newPayerName = await memberName(tx, bill.eventId, changes.payerParticipantId, 'going');
     }
-    if (totalSen !== undefined && totalSen !== bill.totalSen) {
+    if (ownChanged) {
       // Waiting and approved meals count; a sent-back one doesn't, which is why sending it back is the way out.
       const [largest] = await tx.select().from(billPeople)
-        .where(and(eq(billPeople.billId, bill.billId), inArray(billPeople.status, ['waiting', 'approved']), gt(billPeople.mealSen, totalSen)))
+        .where(and(eq(billPeople.billId, bill.billId), inArray(billPeople.status, ['waiting', 'approved']), gt(billPeople.mealSen, newOwn!)))
         .orderBy(desc(billPeople.mealSen), asc(billPeople.createdAt), asc(billPeople.id))
         .limit(1);
       if (largest) {
         const name = largest.guestName ?? await memberName(tx, bill.eventId, largest.participantId!);
-        throw validation({ total: `${name}'s meal (${formatAmount(largest.mealSen!)}) is more than that. Send it back first.` });
+        throw validation({ total: `${name}'s meal (${formatMinor(largest.mealSen!, bill.currency)}) is more than that. Send it back first.` });
       }
     }
 
     await tx.update(bills).set({
       ...(description === undefined ? {} : { description }),
       ...(totalSen === undefined ? {} : { totalSen }),
+      ...(foreign && newOwn !== undefined ? { foreignTotal: newOwn } : {}),
       ...(changes.splitMode === undefined ? {} : { splitMode: changes.splitMode }),
       ...(changes.payerParticipantId === undefined ? {} : { payerParticipantId: changes.payerParticipantId }),
       updatedAt: new Date(),
@@ -276,7 +298,8 @@ export async function updateBill(
     // What changed, for the Activity of the person editing and the organiser (spec §6.6).
     const edits: { field: string; from?: string; to?: string }[] = [];
     if (description !== undefined && description !== before.billDescription) edits.push({ field: 'description', from: before.billDescription, to: description });
-    if (totalSen !== undefined && totalSen !== bill.totalSen) edits.push({ field: 'total', from: formatAmount(bill.totalSen), to: formatAmount(totalSen) });
+    if (ownChanged) edits.push({ field: 'total', from: formatMinor(bill.ownTotal, bill.currency), to: formatMinor(newOwn!, bill.currency) });
+    if (foreign && totalSen !== undefined && totalSen !== bill.totalSen) edits.push({ field: 'ringgit', from: formatAmount(bill.totalSen), to: formatAmount(totalSen) });
     const splitMode = changes.splitMode as BillContext['splitMode'] | undefined;
     if (splitMode !== undefined && splitMode !== bill.splitMode) edits.push({ field: 'split', from: SPLIT_TEXT[bill.splitMode], to: SPLIT_TEXT[splitMode] });
     if (newPayerName !== undefined) edits.push({ field: 'payer', from: before.payerName, to: newPayerName });

@@ -5,6 +5,7 @@ import { addUser, billFor, eventWithMembers } from './helpers/people';
 import { refusal } from './helpers/rules';
 import { listActivity } from '../../src/lib/activity';
 import { getBillForUser, lastBillCurrency, listBillsForEvent } from '../../src/lib/bills/read';
+import { enterMeal, updateBill } from '../../src/lib/bills/write';
 import { billPeople, bills } from '../../src/lib/db/schema';
 import { newId } from '../../src/lib/ids';
 import { RINGGIT_REQUIRED } from '../../src/lib/messages';
@@ -107,5 +108,79 @@ describe('adding a bill in another currency', () => {
     expect(added.find(row => row.billId === foreign)!.details).toMatchObject({ amountSen: 26730, currency: 'CHF', foreignAmount: 5450 });
     expect(added.find(row => row.billId === ringgit)!.details).not.toHaveProperty('currency');
     expect(added.find(row => row.billId === ringgit)!.details).not.toHaveProperty('foreignAmount');
+  });
+});
+
+describe('editing a bill in another currency', () => {
+  /** A Swiss bill of CHF 54.50 = RM 267.30, with Aina paying and Fariq on the event. */
+  async function swissBill() {
+    const [aina, fariq] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq')];
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq]);
+    const billId = await billFor(t.db, aina, eventId, { currency: 'CHF', total: '54.50', ringgit: '267.30' });
+    const stored = async () => (await t.db.select().from(bills).where(eq(bills.id, billId)))[0];
+    return { aina, fariq, eventId, billId, stored };
+  }
+
+  it('scales the ringgit amount with the total, and a typed one wins', async () => {
+    const { aina, billId, stored } = await swissBill();
+    await updateBill(t.db, aina, billId, { total: '60.00' });
+    expect(await stored()).toMatchObject({ foreignTotal: 6000, totalSen: 29428 });
+    await updateBill(t.db, aina, billId, { total: '54.50', ringgit: '267.30' });
+    expect(await stored()).toMatchObject({ foreignTotal: 5450, totalSen: 26730 });
+    // The form sends back the ringgit amount it showed. Unchanged text beside a changed total means "scale it".
+    await updateBill(t.db, aina, billId, { total: '60.00', ringgit: '267.30' });
+    expect(await stored()).toMatchObject({ foreignTotal: 6000, totalSen: 29428 });
+    await updateBill(t.db, aina, billId, { total: '60.00', ringgit: '300.00' });
+    expect(await stored()).toMatchObject({ foreignTotal: 6000, totalSen: 30000 });
+    await updateBill(t.db, aina, billId, { ringgit: '270.00' });
+    expect(await stored()).toMatchObject({ foreignTotal: 6000, totalSen: 27000 });
+  });
+
+  it('keeps the ringgit amount where it is when only the description changes', async () => {
+    const { aina, billId, stored } = await swissBill();
+    await updateBill(t.db, aina, billId, { description: 'Berghotel', total: '54.50', ringgit: '267.30' });
+    expect(await stored()).toMatchObject({ description: 'Berghotel', foreignTotal: 5450, totalSen: 26730 });
+  });
+
+  it('needs a ringgit amount, and keeps the currency it was added in', async () => {
+    const { aina, billId, stored } = await swissBill();
+    expect((await refusal(updateBill(t.db, aina, billId, { ringgit: '' }))).fields).toMatchObject({ ringgit: RINGGIT_REQUIRED });
+    const changed = await refusal(updateBill(t.db, aina, billId, { currency: 'USD' }));
+    expect(changed).toMatchObject({ kind: 'conflict', message: "A bill's currency can't be changed. Delete it and add it again." });
+    await updateBill(t.db, aina, billId, { currency: 'CHF', description: 'Berghotel' });
+    expect(await stored()).toMatchObject({ currency: 'CHF', description: 'Berghotel' });
+  });
+
+  it('refuses a scaled amount too large for ringgit, beside the total', async () => {
+    const { aina, billId } = await swissBill();
+    expect((await refusal(updateBill(t.db, aina, billId, { total: '9999999.00' }))).fields).toMatchObject({ total: "That's more than RM 99,999.99." });
+  });
+
+  it('ignores a currency and ringgit amount given for a ringgit bill', async () => {
+    const aina = await addUser(t.db, 'Aina');
+    const { eventId } = await eventWithMembers(t.db, aina, []);
+    const billId = await billFor(t.db, aina, eventId);
+    await updateBill(t.db, aina, billId, { currency: 'MYR', ringgit: '1.00', total: '300.00' });
+    const [row] = await t.db.select().from(bills).where(eq(bills.id, billId));
+    expect(row).toMatchObject({ currency: 'MYR', foreignTotal: null, totalSen: 30000 });
+  });
+
+  it("holds the total at the largest meal, in the bill's currency", async () => {
+    const { aina, fariq, billId } = await swissBill();
+    await enterMeal(t.db, fariq, billId, '40.00');
+    expect((await refusal(updateBill(t.db, aina, billId, { total: '30.00' }))).fields.total).toContain('CHF 40.00');
+  });
+
+  it('says what changed in both currencies, and says nothing when nothing did', async () => {
+    const { aina, billId } = await swissBill();
+    await updateBill(t.db, aina, billId, { total: '60.00' });
+    await updateBill(t.db, aina, billId, { total: '60.00', ringgit: '294.28' });
+    const edits = (await listActivity(t.db, aina)).rows.filter(row => row.kind === 'bill_edited' && row.billId === billId);
+    expect(edits).toHaveLength(1);
+    expect(edits[0].details.changes).toEqual([
+      { field: 'total', from: 'CHF 54.50', to: 'CHF 60.00' },
+      { field: 'ringgit', from: 'RM 267.30', to: 'RM 294.28' },
+    ]);
+    expect(edits[0].details.currency).toBe('CHF');
   });
 });
