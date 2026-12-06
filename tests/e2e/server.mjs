@@ -27,6 +27,9 @@ Object.assign(process.env, {
   MAIL_CAPTURE_DIR: MAIL_DIR,
   // Every receipt photo reads as RM 275.50 at "Test Restaurant", so the receipt form can be tested without Google.
   RECEIPT_FAKE_TOTAL: '275.50',
+  // Fixed exchange rates (ringgit per unit) at 4 Dec 2026, so bills in francs and baht can be tested without the real
+  // service. Any other currency has no rate, which is how "no rate" is tested.
+  RATES_FAKE: 'CHF=4.9046,THB=0.13',
   // The secret the daily reminders job must send (spec §6.4).
   CRON_SECRET: 'test-cron-secret',
 });

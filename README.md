@@ -111,7 +111,7 @@ In the Vercel project: **Settings → Environment Variables**. Add each of these
 | `GEMINI_MODEL` | Which Gemini model reads them (optional) | Leave it unset for `gemini-3.5-flash`; see Good to know |
 | `CRON_SECRET` | Lets only Vercel's daily job send payment reminders | Make one: `openssl rand -hex 32`. Mark it **Sensitive**. Vercel sends it with each daily run |
 
-Do **not** set `MAIL_CAPTURE_DIR` or `RECEIPT_FAKE_TOTAL` on Vercel. They are for your own computer and the tests only, and Kaboom refuses to start with either there, so real email and real receipt reading can never be switched off by mistake.
+Do **not** set `MAIL_CAPTURE_DIR`, `RECEIPT_FAKE_TOTAL` or `RATES_FAKE` on Vercel. They are for your own computer and the tests only, and Kaboom refuses to start with any of them there, so real email, real receipt reading and real exchange rates can never be switched off by mistake.
 
 If you later move to your own domain, change `BETTER_AUTH_URL` and the two addresses in step 3 to match.
 
@@ -153,6 +153,7 @@ npm run check
 ## Good to know
 
 - **Email limit.** A Gmail account sends roughly 500 emails a day. That is plenty for friends; a custom domain with an email provider lifts it later without code changes, because Kaboom only needs the five `SMTP_*` / `MAIL_FROM` settings.
+- **Bills in other currencies.** A bill can be in any of 30 currencies; everyone still settles in ringgit. Kaboom suggests the ringgit amount from the European Central Bank's daily rates, through the free Frankfurter service, which needs no key. The payer can change the amount to match what their bank charged. If the service is down, the payer just types the ringgit amount.
 - **The database sleeps.** Neon's free database goes to sleep when nobody is using Kaboom and wakes on the next visit. The first page after a quiet spell can take a second or two longer.
 - **Preview deployments.** Vercel also builds a preview of every branch you push. Only the live site's build updates the database's tables; previews never do. Unless you turn on Neon's preview branches, a preview uses the live database, so try a branch that changes the database on your own computer first.
 - **Vercel's free plan** is for non-commercial use. That suits an app for friends; check Vercel's terms before Kaboom charges money.
