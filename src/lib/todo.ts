@@ -18,7 +18,7 @@ export type TodoItem =
   | { kind: 'invitation'; event: EventTile }
   | ({ kind: 'owe'; payerName: string; amountSen: number } & BillRef)
   | ({ kind: 'confirm'; personKey: string; name: string; amountSen: number } & BillRef)
-  | ({ kind: 'approve'; personKey: string; name: string; mealSen: number } & BillRef)
+  | ({ kind: 'approve'; personKey: string; name: string; mealSen: number; currency: string } & BillRef)
   | ({ kind: 'enter_meal' } & BillRef)
   | ({ kind: 'close' } & BillRef)
   | { kind: 'vote'; eventId: string; eventTitle: string };
@@ -57,7 +57,7 @@ async function mealsToApprove(db: Db, actor: SessionUser) {
   const rows = await db.select({
     billId: bills.id, eventId: bills.eventId, billDescription: bills.description, eventTitle: events.title,
     billPersonId: billPeople.id, participantId: billPeople.participantId, guestName: billPeople.guestName,
-    memberName: user.name, mealSen: billPeople.mealSen,
+    memberName: user.name, mealSen: billPeople.mealSen, currency: bills.currency,
   })
     .from(billPeople)
     .innerJoin(bills, eq(bills.id, billPeople.billId))
@@ -72,7 +72,7 @@ async function mealsToApprove(db: Db, actor: SessionUser) {
     .orderBy(asc(bills.createdAt), asc(bills.id), asc(billPeople.createdAt));
   return rows.map(row => ({
     kind: 'approve' as const, billId: row.billId, eventId: row.eventId, billDescription: row.billDescription, eventTitle: row.eventTitle,
-    personKey: keyOf(row), name: row.memberName ?? row.guestName ?? '', mealSen: row.mealSen ?? 0,
+    personKey: keyOf(row), name: row.memberName ?? row.guestName ?? '', mealSen: row.mealSen ?? 0, currency: row.currency,
   }));
 }
 

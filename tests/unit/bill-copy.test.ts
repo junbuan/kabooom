@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { actionErrorMessage } from '../../src/lib/messages';
-import { billLine, billStatusLine, totalsLine, yourStatusLine, closeHint, personStatusLabel, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
+import { billHeadline, billLine, billRateLine, billStatusLine, billTotalText, totalsLine, yourStatusLine, closeHint, personStatusLabel, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
 import type { BillPosition } from '../../src/lib/bills/read';
 
 describe('positionLine', () => {
@@ -27,8 +27,8 @@ describe('positionLine', () => {
 
 describe('bill lines', () => {
   it('writes a bill and its status as the lists show them', () => {
-    expect(billLine({ description: 'Haidilao SS15', totalSen: 27550, payerName: 'Aina', splitMode: 'by_meal' })).toBe('Haidilao SS15 · RM 275.50 · paid by Aina');
-    expect(billLine({ description: 'Grab', totalSen: 3000, payerName: 'Fariq', splitMode: 'equal' })).toBe('Grab · RM 30.00 · paid by Fariq · equally');
+    expect(billLine({ description: 'Haidilao SS15', totalSen: 27550, currency: 'MYR', foreignTotal: null, payerName: 'Aina', splitMode: 'by_meal' })).toBe('Haidilao SS15 · RM 275.50 · paid by Aina');
+    expect(billLine({ description: 'Grab', totalSen: 3000, currency: 'MYR', foreignTotal: null, payerName: 'Fariq', splitMode: 'equal' })).toBe('Grab · RM 30.00 · paid by Fariq · equally');
     expect(billStatusLine({ status: 'open', position: { kind: 'enter_meal' } })).toBe('Open · Enter your meal');
     expect(billStatusLine({ status: 'closed', position: { kind: 'owe', amountSen: 5989, payerName: 'Aina' } })).toBe('Closed · You owe Aina RM 59.89');
   });
@@ -117,4 +117,28 @@ describe('your own status on a bill', () => {
     [{ status: 'not_on_bill', note: null }, 'equal', "You're not on this bill."],
     [{ status: 'not_entered', note: null }, 'equal', "You're on this bill"],
   ])('%j on %s reads %s', (you, split, line) => expect(yourStatusLine(you as never, split as never)).toBe(line));
+});
+
+describe('bills in other currencies', () => {
+  const swiss = { description: 'Berghotel', totalSen: 26730, currency: 'CHF', foreignTotal: 5450, payerName: 'Aina', splitMode: 'equal' } as const;
+  const ringgit = { description: 'Haidilao SS15', totalSen: 27550, currency: 'MYR', foreignTotal: null, payerName: 'Aina', splitMode: 'by_meal' } as const;
+
+  it('shows the bill\'s own amount with the ringgit one beside it', () => {
+    expect(billLine(swiss)).toBe('Berghotel · CHF 54.50 (RM 267.30) · paid by Aina · equally');
+    expect(billLine(ringgit)).toBe('Haidilao SS15 · RM 275.50 · paid by Aina');
+    expect(billTotalText(swiss)).toBe('CHF 54.50 (RM 267.30)');
+    expect(billTotalText(ringgit)).toBe('RM 275.50');
+    expect(billHeadline(swiss)).toBe('CHF 54.50 · RM 267.30');
+    expect(billHeadline(ringgit)).toBe('RM 275.50');
+  });
+
+  it('says the rate a bill was settled at, only for a bill in another currency', () => {
+    expect(billRateLine(swiss)).toBe('1 CHF = RM 4.9046');
+    expect(billRateLine(ringgit)).toBeNull();
+  });
+
+  it("words a share from the meal in the bill's currency, and a ringgit share as before", () => {
+    expect(shareDetail(2000, 9809, 'CHF')).toBe('from your meal of CHF 20.00');
+    expect(shareDetail(4000, 4320)).toBe('(meal RM 40.00 + RM 3.20 of the rest)');
+  });
 });

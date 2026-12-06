@@ -147,6 +147,40 @@ describe('activityText', () => {
   });
 });
 
+describe('lines about a bill in another currency', () => {
+  const swiss = { billDescription: 'Berghotel', eventTitle: 'Swiss trip', currency: 'CHF' };
+
+  it('shows the bill added in both amounts, and the edit in both', () => {
+    expect(activityText(row('bill_added', AINA, { ...swiss, amountSen: 26730, foreignAmount: 5450 }), MEI)).toBe('Aina added Berghotel (CHF 54.50 · RM 267.30) to Swiss trip.');
+    expect(activityText(row('bill_edited', AINA, { ...swiss, changes: [
+      { field: 'total', from: 'CHF 54.50', to: 'CHF 60.00' },
+      { field: 'ringgit', from: 'RM 267.30', to: 'RM 294.28' },
+    ] }), MEI)).toBe('Aina changed Berghotel: total CHF 54.50 → CHF 60.00; in ringgit RM 267.30 → RM 294.28.');
+  });
+
+  it("shows meals in the bill's currency", () => {
+    expect(activityText(row('meal_entered', FARIQ, { ...swiss, amountSen: 2000 }), FARIQ)).toBe('You entered CHF 20.00 for your meal on Berghotel.');
+    expect(activityText(row('meal_entered', FARIQ, { ...swiss, amountSen: 2000 }), AINA)).toBe('Fariq entered a meal of CHF 20.00 on Berghotel.');
+    expect(activityText(row('meal_approved', AINA, { ...swiss, ...fariqAsSubject, amountSen: 2000 }), FARIQ)).toBe('Aina approved your meal on Berghotel: CHF 20.00.');
+    expect(activityText(row('guest_added', AINA, { ...swiss, subjectName: 'Dan', subjectUserId: null, amountSen: 2000 }), AINA)).toBe('You added Dan to Berghotel with CHF 20.00.');
+  });
+
+  it('keeps money that moves in ringgit', () => {
+    expect(activityText(row('said_paid', FARIQ, { ...swiss, amountSen: 9809 }), FARIQ)).toBe('You told Aina you paid RM 98.09 for Berghotel.');
+    expect(activityText(row('payment_confirmed', AINA, { ...swiss, ...fariqAsSubject, amountSen: 9809 }), AINA)).toBe("You confirmed Fariq's RM 98.09 for Berghotel.");
+    expect(activityText(row('bill_closed', AINA, { ...swiss, owingCount: 2, owingSen: 16921 }), AINA)).toBe('You closed Berghotel: 2 people owe RM 169.21.');
+  });
+
+  it('reads a line with no currency as ringgit', () => {
+    expect(activityText(row('bill_added', AINA, { amountSen: 27550 }), MEI)).toBe('Aina added Haidilao SS15 (RM 275.50) to Steamboat Night.');
+    expect(activityText(row('meal_entered', FARIQ, { amountSen: 2000 }), FARIQ)).toBe('You entered RM 20.00 for your meal on Haidilao SS15.');
+  });
+
+  it('does not fail on a currency Kaboom no longer lists', () => {
+    expect(activityText(row('meal_entered', FARIQ, { currency: 'XYZ', amountSen: 2000 }), FARIQ)).toBe('You entered RM 20.00 for your meal on Haidilao SS15.');
+  });
+});
+
 describe('activityHref', () => {
   it('links to the bill, or to the event once the bill is gone, or nowhere', () => {
     expect(activityHref(row('bill_added', AINA, {}))).toBe('/events/e1/bills/b1');
@@ -171,7 +205,8 @@ describe('todoText', () => {
   it('words each kind of to-do', () => {
     expect(todoText({ kind: 'owe', ...bill, payerName: 'Aina', amountSen: 5989 })).toBe('You owe Aina RM 59.89 for Haidilao SS15 (Steamboat Night)');
     expect(todoText({ kind: 'confirm', ...bill, personKey: 'member:p1', name: 'Fariq', amountSen: 5989 })).toBe('Fariq marked RM 59.89 for Haidilao SS15 as paid to you');
-    expect(todoText({ kind: 'approve', ...bill, personKey: 'member:p1', name: 'Fariq', mealSen: 5000 })).toBe('Fariq entered RM 50.00 on Haidilao SS15');
+    expect(todoText({ kind: 'approve', ...bill, personKey: 'member:p1', name: 'Fariq', mealSen: 5000, currency: 'MYR' })).toBe('Fariq entered RM 50.00 on Haidilao SS15');
+    expect(todoText({ kind: 'approve', ...bill, personKey: 'member:p1', name: 'Fariq', mealSen: 2000, currency: 'CHF' })).toBe('Fariq entered CHF 20.00 on Haidilao SS15');
     expect(todoText({ kind: 'enter_meal', ...bill })).toBe('Enter your meal on Haidilao SS15');
     expect(todoText({ kind: 'close', ...bill })).toBe('Haidilao SS15 is ready to close');
     expect(todoText({ kind: 'vote', eventId: 'e1', eventTitle: 'Steamboat Night' })).toBe('Tick the dates you can make for Steamboat Night');

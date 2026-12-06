@@ -1,3 +1,4 @@
+import { formatMinor, impliedRate, rateText, RINGGIT } from '../currency';
 import { formatAmount } from '../money';
 import type { BillPosition, BillSummary, BillView, CloseBlocker, PaymentStatus, PersonStatus } from './read';
 
@@ -26,9 +27,27 @@ export function positionLine(position: BillPosition): string {
   }
 }
 
+type Priced = Pick<BillSummary, 'totalSen' | 'currency' | 'foreignTotal'>;
+
+/** A bill's total as a list says it: "RM 275.50", or its own amount first for another currency: "CHF 54.50 (RM 267.30)". */
+export function billTotalText(bill: Priced): string {
+  return bill.foreignTotal === null ? formatAmount(bill.totalSen) : `${formatMinor(bill.foreignTotal, bill.currency)} (${formatAmount(bill.totalSen)})`;
+}
+
+/** A bill's total as the top of its page says it: "RM 275.50", or "CHF 54.50 · RM 267.30". */
+export function billHeadline(bill: Priced): string {
+  return bill.foreignTotal === null ? formatAmount(bill.totalSen) : `${formatMinor(bill.foreignTotal, bill.currency)} · ${formatAmount(bill.totalSen)}`;
+}
+
+/** The rate a bill in another currency was settled at, worked out from its two amounts: "1 CHF = RM 4.9046"; null for ringgit. */
+export function billRateLine(bill: Priced): string | null {
+  if (bill.foreignTotal === null) return null;
+  return rateText(bill.currency, impliedRate(bill.totalSen, bill.foreignTotal, bill.currency));
+}
+
 /** A bill as the lists name it: "Haidilao SS15 · RM 275.50 · paid by Aina", plus " · equally" for an equal split. */
-export function billLine(bill: Pick<BillSummary, 'description' | 'totalSen' | 'payerName' | 'splitMode'>): string {
-  return `${bill.description} · ${formatAmount(bill.totalSen)} · paid by ${bill.payerName}${bill.splitMode === 'equal' ? ' · equally' : ''}`;
+export function billLine(bill: Priced & Pick<BillSummary, 'description' | 'payerName' | 'splitMode'>): string {
+  return `${bill.description} · ${billTotalText(bill)} · paid by ${bill.payerName}${bill.splitMode === 'equal' ? ' · equally' : ''}`;
 }
 
 /** A bill's state and where you stand on it: "Open · Enter your meal", "Closed · You owe Aina RM 59.89". */
@@ -77,12 +96,16 @@ export function closeHint(
   return null;
 }
 
-/** How a by-meal share came about: the meal, plus its part of what was left over (or less its part of a discount). */
-export function shareDetail(mealSen: number, shareSen: number): string {
-  const rest = shareSen - mealSen;
+/**
+ * How a by-meal share came about. In ringgit: the meal, plus its part of what was left over (or less its part of a
+ * discount). In another currency the meal is in that currency and the share isn't, so only the meal is named.
+ */
+export function shareDetail(mealMinor: number, shareSen: number, currency = RINGGIT): string {
+  if (currency !== RINGGIT) return `from your meal of ${formatMinor(mealMinor, currency)}`;
+  const rest = shareSen - mealMinor;
   return rest >= 0
-    ? `(meal ${formatAmount(mealSen)} + ${formatAmount(rest)} of the rest)`
-    : `(meal ${formatAmount(mealSen)} less ${formatAmount(-rest)} of the discount)`;
+    ? `(meal ${formatAmount(mealMinor)} + ${formatAmount(rest)} of the rest)`
+    : `(meal ${formatAmount(mealMinor)} less ${formatAmount(-rest)} of the discount)`;
 }
 
 /** Where the viewer's own share of a closed bill stands; null while it is owed (the page shows I've paid). */

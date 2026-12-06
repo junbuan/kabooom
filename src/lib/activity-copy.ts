@@ -1,4 +1,5 @@
 import type { ActivityDetails, ActivityRow } from './activity';
+import { formatMinor, isSupportedCurrency } from './currency';
 import { formatEventWhen, formatTime, startOfMalaysiaDay } from './datetime';
 import type { Answer, AnswerState } from './events';
 import { formatAmount } from './money';
@@ -12,10 +13,15 @@ import type { TodoItem } from './todo';
 const ANSWER: Record<Answer, string> = { going: 'Going', maybe: 'Maybe', declined: "Can't go" };
 const answerText = (answer: AnswerState | undefined) => (answer && answer !== 'invited' ? ANSWER[answer] : '');
 const money = (sen: number | undefined) => formatAmount(sen ?? 0);
+/**
+ * A meal's amount in the bill's own currency. A line with no currency (written before bills had one) reads as ringgit,
+ * and so does one naming a currency Kaboom no longer lists, rather than failing to show the page.
+ */
+const own = (d: ActivityDetails) => (d.currency && isSupportedCurrency(d.currency) ? formatMinor(d.amountSen ?? 0, d.currency) : money(d.amountSen));
 const possessive = (name: string) => `${name}'s`;
 
 /** What a change's field is called in a line. */
-const FIELD: Record<string, string> = { title: 'name', description: 'name', when: 'date', place: 'place', total: 'total', split: 'split', payer: 'paid by' };
+const FIELD: Record<string, string> = { title: 'name', description: 'name', when: 'date', place: 'place', total: 'total', split: 'split', payer: 'paid by', ringgit: 'in ringgit' };
 
 function changesText(changes: ActivityDetails['changes']): string {
   return (changes ?? []).map(change => {
@@ -68,22 +74,26 @@ export function activityText(row: ActivityRow, viewerId: string): string {
       return `${actor} removed ${d.when} from the date vote for ${event}.`;
     case 'date_picked':
       return `${actor} set the date of ${event} to ${d.when}.`;
-    case 'bill_added':
-      return `${actor} added ${bill} (${money(d.amountSen)}) to ${event}.`;
+    case 'bill_added': {
+      const both = d.currency && d.foreignAmount !== undefined && isSupportedCurrency(d.currency)
+        ? `${formatMinor(d.foreignAmount, d.currency)} · ${money(d.amountSen)}`
+        : money(d.amountSen);
+      return `${actor} added ${bill} (${both}) to ${event}.`;
+    }
     case 'bill_edited':
       return `${actor} changed ${bill}: ${changesText(d.changes)}.`;
     case 'bill_deleted':
       return `${actor} deleted ${bill} from ${event}.`;
     case 'meal_entered':
-      return byYou ? `You entered ${money(d.amountSen)} for your meal on ${bill}.` : `${actor} entered a meal of ${money(d.amountSen)} on ${bill}.`;
+      return byYou ? `You entered ${own(d)} for your meal on ${bill}.` : `${actor} entered a meal of ${own(d)} on ${bill}.`;
     case 'meal_entered_for':
-      return `${actor} entered ${whose} meal on ${bill}: ${money(d.amountSen)}.`;
+      return `${actor} entered ${whose} meal on ${bill}: ${own(d)}.`;
     case 'meal_approved':
-      return `${actor} approved ${whose} meal on ${bill}: ${money(d.amountSen)}.`;
+      return `${actor} approved ${whose} meal on ${bill}: ${own(d)}.`;
     case 'meal_sent_back':
       return `${actor} sent ${whose} meal on ${bill} back${d.note ? `: "${d.note}"` : '.'}`;
     case 'guest_added':
-      return `${actor} added ${subject} to ${bill} with ${money(d.amountSen)}.`;
+      return `${actor} added ${subject} to ${bill} with ${own(d)}.`;
     case 'removed_from_bill':
       return `${actor} marked ${self && byYou ? 'yourself' : aboutYou ? 'you' : subject} as not on ${bill}.`;
     case 'put_back':
@@ -155,7 +165,7 @@ export function todoText(item: TodoItem): string {
     case 'confirm':
       return `${item.name} marked ${money(item.amountSen)} for ${item.billDescription} as paid to you`;
     case 'approve':
-      return `${item.name} entered ${money(item.mealSen)} on ${item.billDescription}`;
+      return `${item.name} entered ${formatMinor(item.mealSen, item.currency)} on ${item.billDescription}`;
     case 'enter_meal':
       return `Enter your meal on ${item.billDescription}`;
     case 'close':
