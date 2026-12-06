@@ -71,10 +71,6 @@ export const events = pgTable('events', {
   id: text('id').primaryKey(),
   hostId: text('host_id').notNull().references(() => user.id),
   title: text('title').notNull(),
-  // Unused, like drive_url and cancelled_at: nothing reads or writes them. They go in a later migration, once no
-  // deployment still running reads them (every query names all of a table's columns, so dropping them in the same
-  // deploy would break the previous one while the new one goes live).
-  category: text('category').notNull().default('other'),
   description: text('description').notNull().default(''),
   location: text('location').notNull(),
   startsAt: at('starts_at').notNull(),
@@ -84,8 +80,6 @@ export const events = pgTable('events', {
   // The shareable invite link's secret (spec §6.7): 32 random hex characters from Postgres, for every event,
   // including the ones that existed before. Resetting the link sets it back to the default, drawing a new one.
   joinToken: text('join_token').notNull().unique().default(sql`replace(gen_random_uuid()::text, '-', '')`),
-  driveUrl: text('drive_url'),
-  cancelledAt: at('cancelled_at'),
   createdAt: at('created_at').notNull().defaultNow(),
   updatedAt: at('updated_at').notNull().defaultNow(),
 }, t => [index('events_host_id_idx').on(t.hostId), index('events_starts_at_idx').on(t.startsAt)]);
