@@ -2,6 +2,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { recordActivity, type ActivityDetails, type ActivityKind } from '../activity';
 import type { Db } from '../db/client';
 import { bills, events, participants, user } from '../db/schema';
+import { RINGGIT } from '../currency';
 import { notFound } from '../errors';
 import type { SessionUser } from '../session';
 
@@ -9,6 +10,8 @@ import type { SessionUser } from '../session';
 
 export interface BillFacts {
   billDescription: string;
+  /** The bill's currency code, `'MYR'` for ringgit. */
+  currency: string;
   eventTitle: string;
   /** The event's organiser. */
   hostUserId: string;
@@ -20,7 +23,7 @@ export interface BillFacts {
 /** What every line about a bill needs to say, read inside the bill's transaction. */
 export async function billFacts(tx: Db, billId: string): Promise<BillFacts> {
   const [row] = await tx.select({
-    billDescription: bills.description, eventTitle: events.title, hostUserId: events.hostId,
+    billDescription: bills.description, currency: bills.currency, eventTitle: events.title, hostUserId: events.hostId,
     payerUserId: participants.userId, payerName: user.name,
   })
     .from(bills)
@@ -70,7 +73,9 @@ export async function recordBillActivity(
     actorUserId: actor.id,
     details: {
       actorName: actor.name, eventTitle: facts.eventTitle, billDescription: facts.billDescription,
-      payerName: facts.payerName, payerUserId: facts.payerUserId, ...details,
+      payerName: facts.payerName, payerUserId: facts.payerUserId,
+      // Only another currency is written, so a ringgit bill's lines stay exactly as they were.
+      ...(facts.currency === RINGGIT ? {} : { currency: facts.currency }), ...details,
     },
     to: [actor.id, ...to(facts)],
     perRecipient: opts.perRecipient,

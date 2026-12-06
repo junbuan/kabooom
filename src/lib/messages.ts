@@ -2,6 +2,9 @@
 
 export const SOMETHING_WRONG = 'Something went wrong. Try again.';
 export const PHOTO_REFUSED = "That photo can't be used. Try another.";
+/** Shown on a bill in another currency when today's rate could not be looked up (the payer types the ringgit amount). */
+export const RATE_UNAVAILABLE = "Couldn't look up today's rate. Type the amount in ringgit.";
+export const RINGGIT_REQUIRED = 'Enter the amount in ringgit.';
 
 const SAYABLE = new Set(['BAD_REQUEST', 'CONFLICT', 'TOO_MANY_REQUESTS']);
 

@@ -2,7 +2,8 @@ import { and, asc, count, desc, eq, gt, inArray, isNotNull } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { billPeople, billPhotos, bills, events, participants } from '../db/schema';
 import { conflict, forbidden, limitExceeded, notFound, validation } from '../errors';
-import { PHOTO_REFUSED } from '../messages';
+import { currencyOf, formatMinor, isSupportedCurrency, MAX_FOREIGN_MINOR, parseMinor, RINGGIT, scaleSen } from '../currency';
+import { PHOTO_REFUSED, RINGGIT_REQUIRED } from '../messages';
 import { requireMember } from '../events';
 import { newId } from '../ids';
 import { formatAmount, MAX_TOTAL_SEN, parseAmount } from '../money';
@@ -25,8 +26,15 @@ const SPLIT_MODES = ['by_meal', 'equal'] as const;
 
 export interface BillInput {
   description: string;
-  /** As typed, like "275.50" or "RM 1,234.50". */
+  /** As typed, like "275.50" or "RM 1,234.50"; in the bill's currency when it has another. */
   total: string;
+  /** The bill's currency code. Ringgit (`'MYR'`) when left out. */
+  currency?: string;
+  /**
+   * The ringgit amount for a bill in another currency, as typed ("267.30"): what everyone settles in. A ringgit bill
+   * ignores it. The forms fill it from today's rate when it was left empty.
+   */
+  ringgit?: string;
   splitMode: 'by_meal' | 'equal';
   /** Who paid. The person adding the bill unless the organiser names another member. */
   payerParticipantId?: string;
@@ -45,11 +53,48 @@ function checkDescription(text: string, fields: Fields): string {
   return description;
 }
 
-function checkTotal(text: string, fields: Fields): number {
+const WHOLE_NUMBER_TOTAL = 'Enter the total as a whole number, like 1,000.';
+const MORE_THAN_RINGGIT = `That's more than ${formatMinor(MAX_TOTAL_SEN, RINGGIT)}.`;
+
+/** A total typed in `currency`, in that currency's smallest unit. The caller has checked the currency is supported. */
+function checkTotal(text: string, currency: string, fields: Fields): number {
+  const minor = parseMinor(text, currency);
+  const max = currency === RINGGIT ? MAX_TOTAL_SEN : MAX_FOREIGN_MINOR;
+  if (minor === null || minor < 1) {
+    fields.total = currency === RINGGIT ? 'Enter the total, like 275.50.' : currencyOf(currency)!.decimals === 0 ? WHOLE_NUMBER_TOTAL : 'Enter the total, like 54.50.';
+  } else if (minor > max) {
+    fields.total = `That's more than ${formatMinor(max, currency)}.`;
+  }
+  return minor ?? 0;
+}
+
+/** The ringgit amount of a bill in another currency, in sen. Blank is its own message: it is what the rate fills in. */
+function checkRinggit(text: string, fields: Fields): number {
+  if (text.trim() === '') {
+    fields.ringgit = RINGGIT_REQUIRED;
+    return 0;
+  }
   const sen = parseAmount(text);
-  if (sen === null || sen < 1) fields.total = 'Enter the total, like 275.50.';
-  else if (sen > MAX_TOTAL_SEN) fields.total = "That's more than RM 99,999.99.";
+  if (sen === null || sen < 1) fields.ringgit = 'Enter the amount in ringgit, like 267.30.';
+  else if (sen > MAX_TOTAL_SEN) fields.ringgit = MORE_THAN_RINGGIT;
   return sen ?? 0;
+}
+
+/**
+ * A bill's money as the form gives it: its currency, the ringgit amount everyone settles in, and the total in the
+ * currency (null for ringgit). With `ringgitRequired` false, a blank ringgit amount is left for the caller to fill in
+ * from the rate; one that is typed is still checked.
+ */
+function checkMoney(input: { total: string; currency?: string; ringgit?: string }, fields: Fields, ringgitRequired: boolean): { currency: string; totalSen: number; foreignTotal: number | null } {
+  const currency = input.currency ?? RINGGIT;
+  if (!isSupportedCurrency(currency)) {
+    fields.currency = 'Choose a currency.';
+    return { currency, totalSen: 0, foreignTotal: null };
+  }
+  const total = checkTotal(input.total, currency, fields);
+  if (currency === RINGGIT) return { currency, totalSen: total, foreignTotal: null };
+  const typed = input.ringgit ?? '';
+  return { currency, totalSen: typed.trim() === '' && !ringgitRequired ? 0 : checkRinggit(typed, fields), foreignTotal: total };
 }
 
 function checkSplitMode(mode: string, fields: Fields): void {
@@ -77,10 +122,13 @@ function checkMeal(text: string, totalSen: number, fields: Fields): number {
  * The checks on a bill's own fields, which don't depend on anything stored. The add and edit forms run
  * them too, so each message can show beside its field; the rules always check again.
  */
-export function checkBillFields(input: { description: string; total: string; splitMode: string; photo: Uint8Array | null }): Record<string, string> {
+export function checkBillFields(
+  input: { description: string; total: string; splitMode: string; photo: Uint8Array | null; currency?: string; ringgit?: string },
+  opts: { ringgitRequired?: boolean } = {},
+): Record<string, string> {
   const fields: Fields = {};
   checkDescription(input.description, fields);
-  checkTotal(input.total, fields);
+  checkMoney(input, fields, opts.ringgitRequired ?? true);
   checkSplitMode(input.splitMode, fields);
   if (input.photo?.length) checkPhoto(input.photo, fields);
   return fields;
@@ -109,7 +157,7 @@ export async function addBill(db: Db, actor: SessionUser, eventId: string, input
     const me = await requireMember(tx, actor, eventId);
     const fields: Fields = {};
     const description = checkDescription(input.description, fields);
-    const totalSen = checkTotal(input.total, fields);
+    const { currency, totalSen, foreignTotal } = checkMoney(input, fields, true);
     checkSplitMode(input.splitMode, fields);
     const photo = input.photo?.length ? checkPhoto(input.photo, fields) : null;
     settled(fields);
@@ -128,10 +176,10 @@ export async function addBill(db: Db, actor: SessionUser, eventId: string, input
 
     const id = newId();
     await tx.insert(bills).values({
-      id, eventId, payerParticipantId: payer, createdByParticipantId: me.participantId, description, totalSen, splitMode: input.splitMode,
+      id, eventId, payerParticipantId: payer, createdByParticipantId: me.participantId, description, totalSen, currency, foreignTotal, splitMode: input.splitMode,
     });
     if (photo) await savePhoto(tx, id, photo);
-    await recordBillActivity(tx, actor, { billId: id, eventId }, 'bill_added', { amountSen: totalSen }, facts => [facts.hostUserId]);
+    await recordBillActivity(tx, actor, { billId: id, eventId }, 'bill_added', { amountSen: totalSen, ...(foreignTotal === null ? {} : { foreignAmount: foreignTotal }) }, facts => [facts.hostUserId]);
     return { id };
   });
 }
@@ -192,7 +240,7 @@ export async function updateBill(
     mustBeOpen(bill);
     const fields: Fields = {};
     const description = changes.description === undefined ? undefined : checkDescription(changes.description, fields);
-    const totalSen = changes.total === undefined ? undefined : checkTotal(changes.total, fields);
+    const totalSen = changes.total === undefined ? undefined : checkTotal(changes.total, bill.currency, fields);
     if (changes.splitMode !== undefined) checkSplitMode(changes.splitMode, fields);
     const photo = changes.photo?.length ? checkPhoto(changes.photo, fields) : null;
     settled(fields);

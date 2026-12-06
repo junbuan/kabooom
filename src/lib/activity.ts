@@ -33,6 +33,10 @@ export interface ActivityDetails {
   /** On a bill's lines: the payer's account, so a line can tell the payer's own steps from the organiser's. */
   payerUserId?: string | null;
   amountSen?: number;
+  /** On a bill's lines, when the bill isn't in ringgit: its currency code. Absent for ringgit, so old lines read as ringgit. */
+  currency?: string;
+  /** On a line about a bill in another currency, the total in that currency's smallest unit; `amountSen` stays ringgit. */
+  foreignAmount?: number;
   answer?: Answer;
   /** The answer before; 'invited' for a first answer. */
   previous?: AnswerState;
