@@ -94,7 +94,7 @@ Rates come from the **Frankfurter** service (free, no key; it republishes the Eu
 
 ```
 Total        [CHF ▾] [54.50]
-In ringgit   RM [268.46]
+In ringgit   RM [267.30]
              Today's rate: 1 CHF = RM 4.9046 (European Central Bank, 4 Dec).
              Change it to what your bank charged.
 ```
@@ -125,11 +125,11 @@ In ringgit   RM [268.46]
 
 ### 6.6 What people see
 
-- **Lists** (event page, Home, History): "Berghotel · CHF 54.50 (RM 268.46) · paid by Aina".
-- **The bill page:** "CHF 54.50 · RM 268.46", with "1 CHF = RM 4.9046" under it, worked out from the two amounts (for a currency worth under RM 0.01 a unit, per 100 or per 1,000 units, so the figure is readable).
+- **Lists** (event page, Home, History): "Berghotel · CHF 54.50 (RM 267.30) · paid by Aina".
+- **The bill page:** "CHF 54.50 · RM 267.30", with "1 CHF = RM 4.9046" under it, worked out from the two amounts (for a currency worth under RM 0.01 a unit, per 100 or per 1,000 units, so the figure is readable).
 - **Activity** (no new kinds; their details gain the currency):
-  - bill added: "Aina added Berghotel (CHF 54.50 · RM 268.46) to Swiss trip."
-  - bill edited: "total CHF 54.50 → CHF 60.00; in ringgit RM 268.46 → RM 295.00"
+  - bill added: "Aina added Berghotel (CHF 54.50 · RM 267.30) to Swiss trip."
+  - bill edited: "total CHF 54.50 → CHF 60.00; in ringgit RM 267.30 → RM 294.28"
   - meals: "You entered CHF 20.00 for your meal on Berghotel."
   - payments and reminders: in ringgit, as now.
   - Lines written before this ships have no currency and read as ringgit, which is what they were.
@@ -149,7 +149,7 @@ In ringgit   RM [268.46]
 |---|---|
 | Add and edit bill | "In ringgit" · "Today's rate: 1 CHF = RM 4.9046 (European Central Bank, 4 Dec). Change it to what your bank charged." · "Couldn't look up today's rate. Type the amount in ringgit." |
 | Meals | "Your meal (CHF)" |
-| Bill page | "CHF 54.50 · RM 268.46" · "1 CHF = RM 4.9046" · "Your share RM 98.09 · from your meal of CHF 20.00" |
+| Bill page | "CHF 54.50 · RM 267.30" · "1 CHF = RM 4.9046" · "Your share RM 98.09 · from your meal of CHF 20.00" |
 | Receipt | "This receipt is in NOK, which Kaboom can't convert yet. Type the total in ringgit." |
 | Activity | the lines in §6.6 |
 
