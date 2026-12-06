@@ -154,9 +154,10 @@ describe('editing a bill in another currency', () => {
     expect(await stored()).toMatchObject({ currency: 'CHF', description: 'Berghotel' });
   });
 
-  it('refuses a scaled amount too large for ringgit, beside the total', async () => {
+  it('refuses a scaled amount too large for ringgit, in words that stand alone', async () => {
+    // The edit form shows a message only the rule raised at the top of the form, so it names what it is about.
     const { aina, billId } = await swissBill();
-    expect((await refusal(updateBill(t.db, aina, billId, { total: '9999999.00' }))).fields).toMatchObject({ total: "That's more than RM 99,999.99." });
+    expect((await refusal(updateBill(t.db, aina, billId, { total: '9999999.00' }))).fields).toMatchObject({ total: 'That total is more than RM 99,999.99 in ringgit.' });
   });
 
   it('ignores a currency and ringgit amount given for a ringgit bill', async () => {

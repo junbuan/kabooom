@@ -46,7 +46,7 @@ Open http://localhost:4321.
 
 The Google button only appears when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set, so you can ignore Google on your own computer.
 
-**Receipt photos locally.** Without a Gemini key, the Add a bill form just asks for the total. To try the receipt reading without Google, add `RECEIPT_FAKE_TOTAL=275.50` to `.env`: every photo then reads as RM 275.50 at "Test Restaurant". Add `RECEIPT_FAKE_CURRENCY=CHF` as well to have those photos read as francs instead (with `RATES_FAKE` below it fills the ringgit amount too). Never set them on Vercel: Kaboom refuses to start with `RECEIPT_FAKE_TOTAL` there, and the currency does nothing without it.
+**Receipt photos locally.** Without a Gemini key, the Add a bill form just asks for the total. To try the receipt reading without Google, add `RECEIPT_FAKE_TOTAL=275.50` to `.env`: every photo then reads as RM 275.50 at "Test Restaurant". Add `RECEIPT_FAKE_CURRENCY=CHF` as well to have those photos read as francs instead (with `RATES_FAKE` below it fills the ringgit amount too). Never set them on Vercel: Kaboom refuses to read receipts there while `RECEIPT_FAKE_TOTAL` is set, and the currency does nothing without it.
 
 ## Put it online
 
@@ -111,7 +111,7 @@ In the Vercel project: **Settings → Environment Variables**. Add each of these
 | `GEMINI_MODEL` | Which Gemini model reads them (optional) | Leave it unset for `gemini-3.5-flash`; see Good to know |
 | `CRON_SECRET` | Lets only Vercel's daily job send payment reminders | Make one: `openssl rand -hex 32`. Mark it **Sensitive**. Vercel sends it with each daily run |
 
-Do **not** set `MAIL_CAPTURE_DIR`, `RECEIPT_FAKE_TOTAL` or `RATES_FAKE` on Vercel (or `RECEIPT_FAKE_CURRENCY`, which only works with the first). They are for your own computer and the tests only, and Kaboom refuses to start with any of them there, so real email, real receipt reading and real exchange rates can never be switched off by mistake.
+Do **not** set `MAIL_CAPTURE_DIR`, `RECEIPT_FAKE_TOTAL` or `RATES_FAKE` on Vercel (or `RECEIPT_FAKE_CURRENCY`, which only works with the first). They are for your own computer and the tests only, and Kaboom refuses to run with any of them there: the first email it sends, receipt it reads or exchange rate it looks up fails with an error instead of using the fake, so real email, real receipt reading and real exchange rates can never be switched off by mistake.
 
 If you later move to your own domain, change `BETTER_AUTH_URL` and the two addresses in step 3 to match.
 

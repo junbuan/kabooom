@@ -5,7 +5,7 @@ import Field from './Field.astro';
 
 // The Add a bill and Edit bill form. With a receipt reader set up, choosing a photo fills in Total and
 // What it was (scripts/receipt.ts); without scripts it still works as a plain form. A bill can be in another
-// currency: its total is typed in that currency, and "In ringgit" is what everyone settles in (scripts/rate.ts
+// currency: its total is typed in that currency, and "In ringgit" is what everyone settles in (scripts/currency-form.ts
 // fills it from today's rate; without scripts it is left empty and the server fills it in).
 type FieldName = 'description' | 'total' | 'photo' | 'splitMode' | 'currency' | 'ringgit';
 

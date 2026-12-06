@@ -3,7 +3,7 @@ import type { Db } from '../db/client';
 import { billPeople, billPhotos, bills, events, participants } from '../db/schema';
 import { conflict, forbidden, limitExceeded, notFound, validation } from '../errors';
 import { currencyOf, formatMinor, isSupportedCurrency, MAX_FOREIGN_MINOR, parseMinor, RINGGIT, scaleSen } from '../currency';
-import { PHOTO_REFUSED, RINGGIT_REQUIRED } from '../messages';
+import { PHOTO_REFUSED, RINGGIT_REQUIRED, TOTAL_TOO_LARGE_FOR_RINGGIT, TOTAL_TOO_SMALL_FOR_RINGGIT } from '../messages';
 import { requireMember } from '../events';
 import { newId } from '../ids';
 import { formatAmount, MAX_TOTAL_SEN, parseAmount } from '../money';
@@ -263,8 +263,8 @@ export async function updateBill(
     if (!foreign) totalSen = newOwn;
     else if (typedSen !== undefined && !(ownChanged && typedSen === bill.totalSen)) totalSen = typedSen;
     else if (ownChanged) totalSen = scaleSen(bill.totalSen, bill.foreignTotal!, newOwn!);
-    if (foreign && ownChanged && totalSen! > MAX_TOTAL_SEN) fields.total = MORE_THAN_RINGGIT;
-    else if (foreign && totalSen !== undefined && totalSen < 1) fields.total = 'That total is too small to turn into ringgit. Type the amount in ringgit.';
+    if (foreign && ownChanged && totalSen! > MAX_TOTAL_SEN) fields.total = TOTAL_TOO_LARGE_FOR_RINGGIT;
+    else if (foreign && totalSen !== undefined && totalSen < 1) fields.total = TOTAL_TOO_SMALL_FOR_RINGGIT;
     settled(fields);
 
     const before = await billFacts(tx, bill.billId);

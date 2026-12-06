@@ -7,17 +7,21 @@
  * everyone gets the whole sen below their exact share, and the sen still missing go one each to the
  * largest remainders; ties go to the larger meal, then to whoever is listed first.
  *
- * Integers only: total × meal is at most 10^14, which a double holds exactly.
+ * Integers only. A meal on a bill in another currency can be up to 999,999,999 and a total up to 9,999,999 sen, so
+ * total × meal can pass what a double holds exactly (2^53): the product and its remainder are worked out as BigInt.
+ * Everything that comes back out (each share is at most the total, each remainder less than the sum of the meals) is
+ * small enough for a number.
  */
 export function splitByMeal(totalSen: number, people: { key: string; mealSen: number }[]): Map<string, number> {
   if (people.length === 0) throw new Error('Nobody to split the bill between.');
   const meals = people.reduce((sum, p) => sum + p.mealSen, 0);
   if (meals <= 0) throw new Error('Every meal is zero, so there is nothing to split by.');
 
+  const divisor = BigInt(meals);
   const parts = people.map((p, index) => {
-    const product = totalSen * p.mealSen;
-    const remainder = product % meals;
-    return { key: p.key, meal: p.mealSen, index, share: (product - remainder) / meals, remainder };
+    const product = BigInt(totalSen) * BigInt(p.mealSen);
+    const remainder = product % divisor;
+    return { key: p.key, meal: p.mealSen, index, share: Number((product - remainder) / divisor), remainder: Number(remainder) };
   });
   let spare = totalSen - parts.reduce((sum, p) => sum + p.share, 0);
   [...parts]

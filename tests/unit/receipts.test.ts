@@ -43,6 +43,9 @@ describe('parseGeminiAnswer', () => {
     // A currency Kaboom has no rate for is named, so the person is told rather than left guessing.
     ['{"total":"100000","currency":"VND"}', { unsupportedCurrency: 'VND' }],
     ['{"total":"not an amount","currency":"vnd"}', { unsupportedCurrency: 'VND' }],
+    // No total at all (a photo that isn't a receipt) is unreadable, whatever currency the model guessed.
+    ['{"total":"","currency":"VND"}', null], ['{"currency":"VND"}', null], ['{"total":null,"currency":"VND"}', null], ['{"total":"  ","currency":"VND"}', null],
+    ['{"total":250000,"currency":"VND"}', { unsupportedCurrency: 'VND' }],
     ['{"total":"5","currency":"S$"}', null], ['{"total":"5","currency":7}', null],
     ['{}', null], ['[]', null], ['null', null], ['not json', null], ['', null], [undefined, null],
   ])('parseGeminiAnswer(%j)', (text, reading) => expect(parseGeminiAnswer(text as string | undefined)).toEqual(reading));

@@ -73,16 +73,26 @@ describe('ringgitFor', () => {
   const down: RateService = { getRate: async () => null };
 
   it('gives the ringgit amount for a total, as an amount box takes it', async () => {
-    expect(await ringgitFor(service, '54.50', 'CHF')).toBe('267.30');
+    expect(await ringgitFor(service, '54.50', 'CHF')).toEqual({ ringgit: '267.30' });
     const yen: RateService = { getRate: async () => ({ rate: 0.026005, date: '2026-12-04' }) };
-    expect(await ringgitFor(yen, '10,000', 'JPY')).toBe('260.05');
+    expect(await ringgitFor(yen, '10,000', 'JPY')).toEqual({ ringgit: '260.05' });
   });
 
-  it("gives nothing when the total can't be read, or there is no rate", async () => {
-    expect(await ringgitFor(service, 'abc', 'CHF')).toBeNull();
-    expect(await ringgitFor(service, '', 'CHF')).toBeNull();
-    expect(await ringgitFor(service, '54.50', 'XYZ')).toBeNull();
-    expect(await ringgitFor(down, '54.50', 'CHF')).toBeNull();
+  it("says there is no rate when the total can't be read, the currency isn't listed, or the service has none", async () => {
+    expect(await ringgitFor(service, 'abc', 'CHF')).toEqual({ problem: 'no_rate' });
+    expect(await ringgitFor(service, '', 'CHF')).toEqual({ problem: 'no_rate' });
+    expect(await ringgitFor(service, '54.50', 'XYZ')).toEqual({ problem: 'no_rate' });
+    expect(await ringgitFor(down, '54.50', 'CHF')).toEqual({ problem: 'no_rate' });
+  });
+
+  it('says so when a rate was found but the total comes to less than a sen, or more than a bill can be', async () => {
+    const rupiah: RateService = { getRate: async () => ({ rate: 0.00028, date: '2026-12-04' }) };
+    expect(await ringgitFor(rupiah, '10', 'IDR')).toEqual({ problem: 'too_small' });
+    expect(await ringgitFor(service, '25000.00', 'CHF')).toEqual({ problem: 'too_large' });
+    // RM 99,999.99 is the most a bill can be.
+    const exact: RateService = { getRate: async () => ({ rate: 1, date: '2026-12-04' }) };
+    expect(await ringgitFor(exact, '99999.99', 'CHF')).toEqual({ ringgit: '99999.99' });
+    expect(await ringgitFor(exact, '100000.00', 'CHF')).toEqual({ problem: 'too_large' });
   });
 });
 

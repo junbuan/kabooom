@@ -5,7 +5,7 @@ import { getDb } from '../lib/db/client';
 import { bills } from '../lib/db/schema';
 import { siteUrl } from '../lib/env';
 import { getMailer } from '../lib/mail/mailer';
-import { RATE_UNAVAILABLE } from '../lib/messages';
+import { RATE_UNAVAILABLE, TOTAL_TOO_LARGE_FOR_RINGGIT, TOTAL_TOO_SMALL_FOR_RINGGIT } from '../lib/messages';
 import { getRates, ringgitFor } from '../lib/rates';
 import { remindNow } from '../lib/reminders';
 import { isSupportedCurrency, RINGGIT } from '../lib/currency';
@@ -50,7 +50,13 @@ async function fieldIssues(
   }, { ringgitRequired: opts.ringgitRequired });
   const currency = input.currency ?? RINGGIT;
   if (opts.lookUpRate && currency !== RINGGIT && isSupportedCurrency(currency) && !fields.total && !fields.ringgit && !input.ringgit?.trim()) {
-    if (await ringgitFor(getRates(), input.total ?? '', currency) === null) fields.ringgit = RATE_UNAVAILABLE;
+    const found = await ringgitFor(getRates(), input.total ?? '', currency);
+    // No rate is said beside the ringgit box, where the person types the amount. A total the rate turns into nothing, or
+    // into too much, is the total's fault, and the person left the ringgit box empty.
+    if ('problem' in found) {
+      if (found.problem === 'no_rate') fields.ringgit = RATE_UNAVAILABLE;
+      else fields.total = found.problem === 'too_small' ? TOTAL_TOO_SMALL_FOR_RINGGIT : TOTAL_TOO_LARGE_FOR_RINGGIT;
+    }
   }
   return Object.entries(fields).map(([field, message]) => ({ code: 'custom' as const, path: [field], message }));
 }
@@ -90,7 +96,8 @@ export const billActions = {
       const photo = await fileBytes(input.photo);
       const currency = input.currency ?? RINGGIT;
       // Typed, or today's rate. (A rate that has just gone leaves it empty, and the rule says so beside the box.)
-      const ringgit = input.ringgit?.trim() || (currency === RINGGIT ? '' : (await ringgitFor(getRates(), input.total ?? '', currency)) ?? '');
+      const filled = (input.ringgit?.trim() || currency === RINGGIT) ? null : await ringgitFor(getRates(), input.total ?? '', currency);
+      const ringgit = input.ringgit?.trim() || (filled && 'ringgit' in filled ? filled.ringgit : '');
       const { id: billId } = await runRule(() => addBill(getDb(), actor, input.eventId, {
         description: input.description ?? '',
         total: input.total ?? '',

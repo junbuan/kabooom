@@ -20,6 +20,12 @@ describe('splitByMeal', () => {
     expect(asObject(splitByMeal(100, [{ key: 'a', mealSen: 1 }, { key: 'b', mealSen: 2 }]))).toEqual({ a: 33, b: 67 });
     expect(asObject(splitByMeal(100, [{ key: 'a', mealSen: 1 }, { key: 'b', mealSen: 1 }, { key: 'c', mealSen: 1 }]))).toEqual({ a: 34, b: 33, c: 33 });
   });
+  it('stays exact when a meal times the total is more than a double can hold', () => {
+    // A meal in a currency with no cents can be up to 999,999,999 on a bill of up to RM 99,999.99: the product passes 2^53.
+    expect(asObject(splitByMeal(9999999, [{ key: 'a', mealSen: 999999999 }, { key: 'b', mealSen: 999999998 }]))).toEqual({ a: 5000000, b: 4999999 });
+    expect(asObject(splitByMeal(9999999, [{ key: 'a', mealSen: 999999999 }, { key: 'b', mealSen: 999999997 }, { key: 'c', mealSen: 3 }]))).toEqual({ a: 5000000, b: 4999999, c: 0 });
+    expect(asObject(splitByMeal(9999998, [{ key: 'a', mealSen: 999999999 }, { key: 'b', mealSen: 999999996 }]))).toEqual({ a: 4999999, b: 4999999 });
+  });
   it('refuses a bill where every meal is zero, and an empty list', () => {
     expect(() => splitByMeal(1000, [{ key: 'a', mealSen: 0 }])).toThrow();
     expect(() => splitByMeal(1000, [])).toThrow();

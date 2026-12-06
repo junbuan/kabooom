@@ -94,7 +94,9 @@ export function parseGeminiAnswer(text: string | undefined): ReceiptReading | Un
       code = named;
     }
   }
-  if (!isSupportedCurrency(code)) return { unsupportedCurrency: code };
+  // A photo that isn't a receipt has no total, whatever currency the model guessed: that is unreadable, not "can't convert".
+  const hasTotal = (typeof total === 'string' && total.trim() !== '') || (typeof total === 'number' && Number.isFinite(total));
+  if (!isSupportedCurrency(code)) return hasTotal ? { unsupportedCurrency: code } : null;
   // Asked for "1234.50"; a model may still give a number, or put the currency beside the amount.
   const decimals = currencyOf(code)!.decimals;
   const written = typeof total === 'number' && Number.isFinite(total) ? (decimals === 0 ? String(total) : total.toFixed(2)) : total;

@@ -66,6 +66,23 @@ test.describe('adding a bill in another currency', () => {
     await expect(page.getByLabel('In ringgit')).toBeHidden();
   });
 
+  test('without JavaScript, a total that comes to too much or too little ringgit is refused beside the total', async ({ browser, page }) => {
+    const plain = await withoutScripts(browser, page);
+    await plain.getByLabel('What it was').fill('Chalet');
+    await plain.getByLabel('Currency').selectOption('CHF');
+    await plain.getByLabel('Total').fill('25000.00');
+    await plain.getByRole('button', { name: 'Save bill' }).click();
+    await expect(plain.locator('#field-total-error')).toHaveText('That total is more than RM 99,999.99 in ringgit.');
+    await expect(plain.getByLabel('Total')).toHaveValue('25000.00');
+
+    // A rate is there, but a hundredth of a baht is under a sen: that is not "no rate".
+    await plain.getByLabel('Currency').selectOption('THB');
+    await plain.getByLabel('Total').fill('0.01');
+    await plain.getByRole('button', { name: 'Save bill' }).click();
+    await expect(plain.locator('#field-total-error')).toHaveText('That total is too small to turn into ringgit. Type the amount in ringgit.');
+    await expect(plain.getByText(RATE_UNAVAILABLE)).toBeHidden();
+  });
+
   test('without a rate, the form keeps what was typed', async ({ browser, page }) => {
     const plain = await withoutScripts(browser, page);
     await plain.getByLabel('What it was').fill('Fjord lunch');

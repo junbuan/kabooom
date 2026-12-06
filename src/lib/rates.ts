@@ -1,5 +1,6 @@
 import { convertToSen, isSupportedCurrency, parseMinor, plainMinor, RINGGIT } from './currency';
 import { env } from './env';
+import { MAX_TOTAL_SEN } from './money';
 
 /**
  * Today's exchange rate for a bill in another currency (spec §6.2). Asked of the Frankfurter service, which
@@ -93,15 +94,20 @@ export function getRates(): RateService {
 }
 
 /**
- * The ringgit amount for a total typed in `code`, as an amount box takes it ("267.30"), or null when the total can't
- * be read or there is no rate for it.
+ * What a total typed in `code` comes to in ringgit: the amount as an amount box takes it ("267.30"), or why there isn't
+ * one. `no_rate` is for a total that can't be read, a currency that isn't listed, and a service with no rate; a rate
+ * that was found can still give `too_small` (under a sen) or `too_large` (more than a bill can be).
  */
-export async function ringgitFor(rates: RateService, total: string, code: string): Promise<string | null> {
-  if (!isSupportedCurrency(code)) return null;
+export type RinggitLookup = { ringgit: string } | { problem: 'no_rate' | 'too_small' | 'too_large' };
+
+export async function ringgitFor(rates: RateService, total: string, code: string): Promise<RinggitLookup> {
+  if (!isSupportedCurrency(code)) return { problem: 'no_rate' };
   const minor = parseMinor(total, code);
-  if (minor === null || minor < 1) return null;
+  if (minor === null || minor < 1) return { problem: 'no_rate' };
   const found = await rates.getRate(code);
-  if (!found) return null;
+  if (!found) return { problem: 'no_rate' };
   const sen = convertToSen(minor, code, found.rate);
-  return sen < 1 ? null : plainMinor(sen, RINGGIT);
+  if (sen < 1) return { problem: 'too_small' };
+  if (sen > MAX_TOTAL_SEN) return { problem: 'too_large' };
+  return { ringgit: plainMinor(sen, RINGGIT) };
 }
