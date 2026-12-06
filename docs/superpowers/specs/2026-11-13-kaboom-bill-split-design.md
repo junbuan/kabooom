@@ -248,7 +248,7 @@ All amounts are whole numbers of sen. The total is at most 9,999,999 sen, so eve
 | Ask Gemini | Send the image with an instruction to return JSON: the final amount payable (after service charge, SST and rounding adjustment), the currency, and the shop name. Use the API's JSON-schema output mode |
 | Check the answer | The currency must be MYR or missing, and the total must parse to a valid amount (§7). Anything else counts as unreadable |
 | Time limit | Give up after 20 seconds |
-| Failure | No key, Google refuses (quota, 429), a timeout, or an unreadable answer: the reading is empty and the form says to type the total. No automatic retry |
+| Failure | No key, Google refuses (quota, 429), a timeout, or an unreadable answer: the reading is empty and the form says to type the total. The one retry (added 2026-11-18, the owner's call): when the model is overloaded (Google says it's busy, 503, or the first try gives no answer in 8 seconds), `gemini-3.5-flash-lite` is asked at once, then the main model again after a pause, all within the same time limit |
 | Store | Nothing. The scan is stateless (§4) |
 
 ### 8.3 Configuration

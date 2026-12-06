@@ -1,10 +1,24 @@
+import { setTimeout as pause } from 'node:timers/promises';
 import { MAX_TOTAL_SEN, parseAmount } from '../money';
 import type { ReceiptReader, ReceiptReading } from './reader';
 
-/** Reading receipts with Google Gemini (spec §8.2). One try, at most 20 seconds; any failure means "type it". */
+/**
+ * Reading receipts with Google Gemini (spec §8.2), in at most 20 seconds; any failure means "type it". When the
+ * model is overloaded (Google says it's busy, or it's too slow to answer), the lighter model is asked at once,
+ * then the main one again after a pause. Nothing else is retried.
+ */
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash';
+/** Asked when the main model is overloaded. */
+export const FALLBACK_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 export const READ_TIMEOUT_MS = 20_000;
+/**
+ * The first try's share of the time. An overloaded model can take 13 seconds to say it's busy, or never answer;
+ * a reading usually takes a few seconds, so past this the lighter model gets the rest of the time instead.
+ */
+export const FIRST_TRY_MS = 8_000;
+/** How long to wait before asking a model that was busy again. */
+export const BUSY_PAUSE_MS = 1_000;
 const MERCHANT_MAX = 80;
 
 export type GenerateFn = (request: {
@@ -14,13 +28,21 @@ export type GenerateFn = (request: {
 }) => Promise<{ text: string | undefined }>;
 
 const INSTRUCTION = 'Read this receipt. Return the final amount payable (after service charge, SST and any rounding adjustment) as "total", '
-  + 'exactly as printed, the currency as "currency" (MYR or RM for Malaysian ringgit), and the shop\'s name as "merchant".';
+  + 'written as digits with a dot before the cents and no currency, like 1234.50; the currency as "currency" (MYR for Malaysian ringgit, '
+  + 'which receipts print as RM); and the shop\'s name as "merchant". If this isn\'t a receipt or the total can\'t be read, leave "total" empty.';
 
 const ANSWER_SCHEMA = {
   type: 'object',
-  properties: { total: { type: 'string' }, currency: { type: 'string' }, merchant: { type: 'string' } },
+  properties: {
+    total: { type: 'string', description: 'The final amount payable, as digits with a dot before the cents and no currency, like 1234.50' },
+    currency: { type: 'string', description: 'The currency code, like MYR' },
+    merchant: { type: 'string', description: "The shop's name" },
+  },
   required: ['total'],
 };
+
+/** Ringgit as a model may name it: MYR, RM, "Ringgit Malaysia", "MYR (RM)". Anything else is another currency. */
+const RINGGIT = /^(?:RM|MYR)$|\bMYR\b|RINGGIT/;
 
 /** The SDK, loaded on first use so pages that never read a receipt don't pay for it. */
 function sdkGenerate(apiKey: string): GenerateFn {
@@ -30,6 +52,18 @@ function sdkGenerate(apiKey: string): GenerateFn {
     return (await client).models.generateContent(request as never);
   };
 }
+
+/**
+ * Google's "this model is experiencing high demand, try again later" (503 UNAVAILABLE): the one failure worth
+ * another try. A daily limit (429), a bad request or a refused key would only fail again, or use up the quota.
+ */
+function isBusy(error: unknown): boolean {
+  const status = typeof error === 'object' && error !== null ? (error as { status?: unknown }).status : undefined;
+  if (typeof status === 'number') return status === 503;
+  return error instanceof Error && /"code":\s*503\b|"status":\s*"UNAVAILABLE"/.test(error.message);
+}
+
+const reason = (error: unknown) => (error instanceof Error ? error.message : error);
 
 /** Cuts text to `max` UTF-16 units without leaving half of an emoji behind. */
 function cut(text: string, max: number): string {
@@ -52,47 +86,84 @@ export function parseGeminiAnswer(text: string | undefined): ReceiptReading | nu
   }
   if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) return null;
   const { total, currency, merchant } = answer as Record<string, unknown>;
-  if (typeof total !== 'string') return null;
-  const totalSen = parseAmount(total);
+  // Asked for "1234.50"; a model may still give a number, or put the currency beside the amount.
+  const written = typeof total === 'number' && Number.isFinite(total) ? total.toFixed(2) : total;
+  if (typeof written !== 'string') return null;
+  const totalSen = parseAmount(written.trim().replace(/^(?:rm|myr)\s*/i, '').replace(/\s*(?:rm|myr)$/i, ''));
   if (totalSen === null || totalSen < 1 || totalSen > MAX_TOTAL_SEN) return null;
   if (currency !== undefined && currency !== null) {
     if (typeof currency !== 'string') return null;
     const code = currency.trim().toUpperCase();
-    if (code !== '' && code !== 'MYR' && code !== 'RM') return null;
+    if (code !== '' && !RINGGIT.test(code)) return null;
   }
   const name = typeof merchant === 'string' ? cut(merchant.trim(), MERCHANT_MAX).trim() : '';
   return { totalSen, merchant: name === '' ? null : name };
 }
 
-export function createGeminiReader(opts: { apiKey: string; model?: string; timeoutMs?: number; generate?: GenerateFn }): ReceiptReader & { readonly model: string } {
+export function createGeminiReader(opts: {
+  apiKey: string; model?: string; timeoutMs?: number; firstTryMs?: number; busyPauseMs?: number; generate?: GenerateFn;
+}): ReceiptReader & { readonly model: string } {
   const model = opts.model || DEFAULT_GEMINI_MODEL;
   const timeoutMs = opts.timeoutMs ?? READ_TIMEOUT_MS;
+  const firstTryMs = opts.firstTryMs ?? FIRST_TRY_MS;
+  const busyPauseMs = opts.busyPauseMs ?? BUSY_PAUSE_MS;
   const generate = opts.generate ?? sdkGenerate(opts.apiKey);
+  // While the model is overloaded: the lighter one at once, then the model again (twice, if it is the lighter one).
+  const tries = model === FALLBACK_GEMINI_MODEL ? [model, model] : [model, FALLBACK_GEMINI_MODEL, model];
   return {
     kind: 'gemini',
     model,
     async read(photo) {
-      const abortSignal = AbortSignal.timeout(timeoutMs);
-      // The SDK stops on the signal; this also stops waiting if a request ignores it.
-      const timedOut = new Promise<never>((_, reject) => abortSignal.addEventListener('abort', () => reject(abortSignal.reason), { once: true }));
-      try {
-        const response = await Promise.race([
-          generate({
-            model,
-            contents: [{
-              role: 'user',
-              parts: [{ inlineData: { mimeType: photo.contentType, data: Buffer.from(photo.bytes).toString('base64') } }, { text: INSTRUCTION }],
-            }],
-            config: { responseMimeType: 'application/json', responseJsonSchema: ANSWER_SCHEMA, abortSignal },
-          }),
-          timedOut,
-        ]);
-        return parseGeminiAnswer(response.text);
-      } catch (error) {
-        // Google's daily limit (429), no answer in time, or anything else: the person types the total. Never retried.
-        console.warn('Reading a receipt failed:', error instanceof Error ? error.message : error);
-        return null;
+      // One time limit for every try and pause together.
+      const overall = AbortSignal.timeout(timeoutMs);
+      const data = Buffer.from(photo.bytes).toString('base64');
+      for (const [i, tryModel] of tries.entries()) {
+        // Each try stops at the overall limit, and the first also at its own share of it, so a model too slow to
+        // answer leaves time for the next. The SDK stops on the signal; racing it also stops waiting on a request
+        // that ignores it.
+        const thisTry = new AbortController();
+        const stopTry = () => thisTry.abort(overall.reason);
+        overall.addEventListener('abort', stopTry, { once: true });
+        const share = i === 0 ? setTimeout(() => thisTry.abort(new Error(`${tryModel} gave no answer in ${firstTryMs} ms`)), firstTryMs) : undefined;
+        const stopped = new Promise<never>((_, reject) => thisTry.signal.addEventListener('abort', () => reject(thisTry.signal.reason), { once: true }));
+        try {
+          if (overall.aborted) throw overall.reason;
+          const response = await Promise.race([
+            generate({
+              model: tryModel,
+              contents: [{ role: 'user', parts: [{ inlineData: { mimeType: photo.contentType, data } }, { text: INSTRUCTION }] }],
+              config: { responseMimeType: 'application/json', responseJsonSchema: ANSWER_SCHEMA, abortSignal: thisTry.signal },
+            }),
+            stopped,
+          ]);
+          // An answer that can't be used wouldn't read any better a second time. What it said is logged, to find out why.
+          const reading = parseGeminiAnswer(response.text);
+          if (!reading) console.warn(`Reading a receipt: ${tryModel} answered, but not with a total Kaboom can use:`, cut(response.text ?? '(nothing)', 300));
+          return reading;
+        } catch (error) {
+          const slow = thisTry.signal.aborted && !overall.aborted;
+          const next = tries[i + 1];
+          // Google's daily limit (429), no answer in time, or anything else: the person types the total.
+          if (!next || overall.aborted || !(slow || isBusy(error))) {
+            console.warn('Reading a receipt failed:', reason(error));
+            return null;
+          }
+          console.warn(`Reading a receipt: ${tryModel} is ${slow ? 'too slow' : 'busy'}, so asking ${next}.`);
+          // A model already asked gets a moment to recover; a different one is asked at once.
+          if (tries.slice(0, i + 1).includes(next)) {
+            try {
+              await pause(busyPauseMs, undefined, { signal: overall });
+            } catch (stoppedWaiting) {
+              console.warn('Reading a receipt failed:', reason(stoppedWaiting));
+              return null;
+            }
+          }
+        } finally {
+          clearTimeout(share);
+          overall.removeEventListener('abort', stopTry);
+        }
       }
+      return null;
     },
   };
 }

@@ -1,11 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createGeminiReader, DEFAULT_GEMINI_MODEL, parseGeminiAnswer, type GenerateFn } from '../../src/lib/receipts/gemini';
+import { createGeminiReader, DEFAULT_GEMINI_MODEL, FALLBACK_GEMINI_MODEL, parseGeminiAnswer, type GenerateFn } from '../../src/lib/receipts/gemini';
 import { createFakeReader } from '../../src/lib/receipts/fake';
 import { selectReceiptReader } from '../../src/lib/receipts/reader';
 
 const photo = { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 250]), contentType: 'image/jpeg' };
 const INSTRUCTION = 'Read this receipt. Return the final amount payable (after service charge, SST and any rounding adjustment) as "total", '
-  + 'exactly as printed, the currency as "currency" (MYR or RM for Malaysian ringgit), and the shop\'s name as "merchant".';
+  + 'written as digits with a dot before the cents and no currency, like 1234.50; the currency as "currency" (MYR for Malaysian ringgit, '
+  + 'which receipts print as RM); and the shop\'s name as "merchant". If this isn\'t a receipt or the total can\'t be read, leave "total" empty.';
 const answering = (text: string | undefined) => vi.fn<GenerateFn>(async () => ({ text }));
 
 describe('parseGeminiAnswer', () => {
@@ -15,6 +16,11 @@ describe('parseGeminiAnswer', () => {
     ['{"total":"275.50","merchant":"   "}', { totalSen: 27550, merchant: null }],
     ['{"total":"275.50","currency":"myr","merchant":" Kedai Kopi "}', { totalSen: 27550, merchant: 'Kedai Kopi' }],
     ['{"total":"48.00","currency":"SGD"}', null],
+    // As models write them: a currency next to the amount, a number, or the currency spelled out.
+    ['{"total":"MYR 45.60","currency":"MYR"}', { totalSen: 4560, merchant: null }], ['{"total":"45.60 MYR"}', { totalSen: 4560, merchant: null }],
+    ['{"total":"45.60RM"}', { totalSen: 4560, merchant: null }], ['{"total":45.6}', { totalSen: 4560, merchant: null }], ['{"total":-5}', null],
+    ['{"total":"45.60","currency":"Ringgit Malaysia"}', { totalSen: 4560, merchant: null }],
+    ['{"total":"45.60","currency":"MYR (RM)"}', { totalSen: 4560, merchant: null }], ['{"total":"45.60","currency":"S$"}', null],
     ['{"total":"0"}', null], ['{"total":"12,50"}', { totalSen: 1250, merchant: null }], ['{"total":"100000.00"}', null], ['{"total":"-5.00"}', null],
     ['{}', null], ['[]', null], ['null', null], ['not json', null], ['', null], [undefined, null],
   ])('parseGeminiAnswer(%j)', (text, reading) => expect(parseGeminiAnswer(text as string | undefined)).toEqual(reading));
@@ -40,7 +46,11 @@ describe('the Gemini reader', () => {
     expect(request.config.responseMimeType).toBe('application/json');
     expect(request.config.responseJsonSchema).toEqual({
       type: 'object',
-      properties: { total: { type: 'string' }, currency: { type: 'string' }, merchant: { type: 'string' } },
+      properties: {
+        total: { type: 'string', description: 'The final amount payable, as digits with a dot before the cents and no currency, like 1234.50' },
+        currency: { type: 'string', description: 'The currency code, like MYR' },
+        merchant: { type: 'string', description: "The shop's name" },
+      },
       required: ['total'],
     });
     expect(request.config.abortSignal).toBeInstanceOf(AbortSignal);
@@ -67,6 +77,82 @@ describe('the Gemini reader', () => {
 
     expect(await createGeminiReader({ apiKey: 'k', generate: answering('Sorry, I cannot read this.') }).read(photo)).toBeNull();
     expect(await createGeminiReader({ apiKey: 'k', generate: answering(undefined) }).read(photo)).toBeNull();
+  });
+
+  it("logs what Gemini answered when it can't be used, so the reason can be found", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(await createGeminiReader({ apiKey: 'k', generate: answering('{"total":"about forty"}') }).read(photo)).toBeNull();
+      expect(warn).toHaveBeenCalledWith('Reading a receipt: gemini-3.5-flash answered, but not with a total Kaboom can use:', '{"total":"about forty"}');
+      expect(await createGeminiReader({ apiKey: 'k', generate: answering(undefined) }).read(photo)).toBeNull();
+      expect(warn).toHaveBeenLastCalledWith('Reading a receipt: gemini-3.5-flash answered, but not with a total Kaboom can use:', '(nothing)');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  describe('when Google says the model is busy', () => {
+    const busy = () => Object.assign(new Error('{"error":{"code":503,"status":"UNAVAILABLE"}}'), { status: 503 });
+    /** Busy for the first `times` tries, then answers. */
+    const busyThen = (times: number, text = '{"total":"42.00"}') => {
+      let calls = 0;
+      return vi.fn<GenerateFn>(async () => { if (calls++ < times) throw busy(); return { text }; });
+    };
+    const models = (generate: ReturnType<typeof busyThen>) => generate.mock.calls.map(call => call[0].model);
+
+    it('asks the lighter model at once', async () => {
+      const generate = busyThen(1);
+      expect(await createGeminiReader({ apiKey: 'k', generate, busyPauseMs: 1 }).read(photo)).toEqual({ totalSen: 4200, merchant: null });
+      expect(models(generate)).toEqual([DEFAULT_GEMINI_MODEL, FALLBACK_GEMINI_MODEL]);
+    });
+
+    it('then the main model again after a pause, and then gives up', async () => {
+      const generate = busyThen(2);
+      expect(await createGeminiReader({ apiKey: 'k', generate, busyPauseMs: 1 }).read(photo)).toEqual({ totalSen: 4200, merchant: null });
+      expect(models(generate)).toEqual([DEFAULT_GEMINI_MODEL, FALLBACK_GEMINI_MODEL, DEFAULT_GEMINI_MODEL]);
+      const alwaysBusy = busyThen(99);
+      expect(await createGeminiReader({ apiKey: 'k', generate: alwaysBusy, busyPauseMs: 1 }).read(photo)).toBeNull();
+      expect(alwaysBusy).toHaveBeenCalledTimes(3);
+    });
+
+    it('asks the lighter model when the main one is too slow, leaving it the rest of the time', async () => {
+      // Seen live: an overloaded model can take 13 seconds to say it's busy, or never answer at all.
+      const generate = vi.fn<GenerateFn>(({ model }) =>
+        (model === DEFAULT_GEMINI_MODEL ? new Promise(() => {}) : Promise.resolve({ text: '{"total":"42.00"}' })));
+      expect(await createGeminiReader({ apiKey: 'k', generate, firstTryMs: 30, timeoutMs: 2000, busyPauseMs: 1 }).read(photo))
+        .toEqual({ totalSen: 4200, merchant: null });
+      expect(models(generate)).toEqual([DEFAULT_GEMINI_MODEL, FALLBACK_GEMINI_MODEL]);
+    });
+
+    it('with GEMINI_MODEL already the lighter model, tries it twice', async () => {
+      const alwaysBusy = busyThen(99);
+      expect(await createGeminiReader({ apiKey: 'k', model: FALLBACK_GEMINI_MODEL, generate: alwaysBusy, busyPauseMs: 1 }).read(photo)).toBeNull();
+      expect(models(alwaysBusy)).toEqual([FALLBACK_GEMINI_MODEL, FALLBACK_GEMINI_MODEL]);
+    });
+
+    it('never retries a daily limit, a bad request, or an answer it could not read', async () => {
+      for (const status of [429, 400, 403]) {
+        const refused = vi.fn<GenerateFn>(async () => { throw Object.assign(new Error('no'), { status }); });
+        expect(await createGeminiReader({ apiKey: 'k', generate: refused, busyPauseMs: 1 }).read(photo)).toBeNull();
+        expect(refused).toHaveBeenCalledTimes(1);
+      }
+      const unreadable = answering('{"total":"about forty"}');
+      expect(await createGeminiReader({ apiKey: 'k', generate: unreadable, busyPauseMs: 1 }).read(photo)).toBeNull();
+      expect(unreadable).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps every try inside the one time limit', async () => {
+      const started = Date.now();
+      // Busy, the lighter model busy too, then a pause far longer than the limit: the limit wins.
+      const generate = busyThen(99);
+      expect(await createGeminiReader({ apiKey: 'k', generate, timeoutMs: 50, busyPauseMs: 60_000 }).read(photo)).toBeNull();
+      expect(generate).toHaveBeenCalledTimes(2);
+      // Busy, then a try that never answers: the limit wins again.
+      let calls = 0;
+      const hangs = vi.fn<GenerateFn>(() => (calls++ === 0 ? Promise.reject(busy()) : new Promise(() => {})));
+      expect(await createGeminiReader({ apiKey: 'k', generate: hangs, timeoutMs: 50, busyPauseMs: 1 }).read(photo)).toBeNull();
+      expect(Date.now() - started).toBeLessThan(2000);
+    });
   });
 });
 
