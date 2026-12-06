@@ -248,6 +248,10 @@
 /* A bill's page and its add and edit forms. */
 .bill-form-page { display: grid; gap: 12px; }
 .bill-form { margin-top: 12px; }
+/* Total and Currency side by side where there is room, one above the other on a phone. */
+.field-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; align-items: start; }
+.field .field-label { font-size: 0.875rem; font-weight: 600; color: var(--ink); }
+.field-static { margin: 0; min-height: 44px; display: flex; align-items: center; color: var(--ink); }
 .bill-page { display: grid; gap: 28px; max-width: 760px; }
 .bill-head { display: grid; gap: 8px; }
 .bill-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 20px; }

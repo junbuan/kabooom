@@ -1,9 +1,13 @@
 ---
+import type { Currency } from '../lib/currency';
+import { RINGGIT } from '../lib/currency';
 import Field from './Field.astro';
 
 // The Add a bill and Edit bill form. With a receipt reader set up, choosing a photo fills in Total and
-// What it was (scripts/receipt.ts); without scripts it still works as a plain form.
-type FieldName = 'description' | 'total' | 'photo' | 'splitMode';
+// What it was (scripts/receipt.ts); without scripts it still works as a plain form. A bill can be in another
+// currency: its total is typed in that currency, and "In ringgit" is what everyone settles in (scripts/rate.ts
+// fills it from today's rate; without scripts it is left empty and the server fills it in).
+type FieldName = 'description' | 'total' | 'photo' | 'splitMode' | 'currency' | 'ringgit';
 
 interface Props {
   /** The action's query string, such as `?_action=bills.add`. */
@@ -12,7 +16,12 @@ interface Props {
   /** Set when editing. */
   billId?: string;
   scanUrl: string | null;
-  values: { description: string; total: string; splitMode: 'by_meal' | 'equal'; payerParticipantId: string };
+  values: { description: string; total: string; splitMode: 'by_meal' | 'equal'; payerParticipantId: string; currency: string; ringgit: string };
+  currencies: readonly Currency[];
+  /** Editing: the currency is shown as text and sent as it was, because a bill's currency can't change. */
+  fixedCurrency?: boolean;
+  /** Under the ringgit box: this bill's own rate, when editing a bill in another currency. */
+  rateHint?: string | null;
   errors: Partial<Record<FieldName, string>>;
   formError?: string;
   /** Who can be picked as the payer; null hides the choice. */
@@ -21,10 +30,15 @@ interface Props {
   submitLabel: string;
 }
 
-const { action, eventId, billId, scanUrl, values, errors, formError, payers, hasPhoto = false, submitLabel } = Astro.props;
+const { action, eventId, billId, scanUrl, values, errors, formError, payers, hasPhoto = false, submitLabel, currencies, fixedCurrency = false, rateHint = null } = Astro.props;
+const fixedName = currencies.find(currency => currency.code === values.currency);
+// A ringgit bill has no ringgit box to edit: its total is the ringgit amount.
+const showRinggit = !(fixedCurrency && values.currency === RINGGIT);
+const ringgitHint = rateHint ?? "Only for a bill in another currency. Left empty, Kaboom uses today's rate.";
+const ringgitDescribedBy = ['field-ringgit-hint', errors.ringgit ? 'field-ringgit-error' : null].filter(Boolean).join(' ');
 const photoHelp = [scanUrl ? 'photo-hint' : null, errors.photo ? 'field-photo-error' : null].filter(Boolean).join(' ') || undefined;
 ---
-<form class="auth-form bill-form" method="POST" action={action} enctype="multipart/form-data" data-receipt data-event-id={eventId} data-scan-url={scanUrl ?? undefined}>
+<form class="auth-form bill-form" method="POST" action={action} enctype="multipart/form-data" data-currency-form data-receipt data-event-id={eventId} data-scan-url={scanUrl ?? undefined}>
   {billId ? <input type="hidden" name="billId" value={billId} /> : <input type="hidden" name="eventId" value={eventId} />}
   <p class="auth-error" role="alert">{formError}</p>
   <div class="field">
@@ -36,7 +50,32 @@ const photoHelp = [scanUrl ? 'photo-hint' : null, errors.photo ? 'field-photo-er
   </div>
   <p class="receipt-status" role="status" data-receipt-status></p>
   <Field label="What it was" name="description" value={values.description} maxlength="80" required error={errors.description} />
-  <Field label="Total" name="total" value={values.total} inputmode="decimal" autocomplete="off" placeholder="0.00" required error={errors.total} />
+  <div class="field-pair">
+    <Field label="Total" name="total" value={values.total} inputmode="decimal" autocomplete="off" placeholder="0.00" required error={errors.total} />
+    {fixedCurrency ? (
+      <div class="field">
+        <span class="field-label">Currency</span>
+        <p class="field-static">{fixedName ? `${fixedName.code} · ${fixedName.name}` : values.currency}</p>
+        <input type="hidden" name="currency" value={values.currency} />
+      </div>
+    ) : (
+      <div class="field">
+        <label for="field-currency">Currency</label>
+        <select id="field-currency" name="currency" aria-invalid={errors.currency ? 'true' : undefined} aria-describedby={errors.currency ? 'field-currency-error' : undefined}>
+          {currencies.map(currency => <option value={currency.code} selected={currency.code === values.currency}>{currency.code} · {currency.name}</option>)}
+        </select>
+        <p class="field-error" id="field-currency-error">{errors.currency}</p>
+      </div>
+    )}
+  </div>
+  {showRinggit && (
+    <div class="field" data-ringgit-field>
+      <label for="field-ringgit">In ringgit</label>
+      <input id="field-ringgit" name="ringgit" value={values.ringgit} inputmode="decimal" autocomplete="off" placeholder="0.00" aria-invalid={errors.ringgit ? 'true' : undefined} aria-describedby={ringgitDescribedBy} />
+      <p class="field-hint" id="field-ringgit-hint" data-rate-hint>{ringgitHint}</p>
+      <p class="field-error" id="field-ringgit-error">{errors.ringgit}</p>
+    </div>
+  )}
   {payers && (
     <div class="field">
       <label for="field-payer">Paid by</label>

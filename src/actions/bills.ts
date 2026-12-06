@@ -5,7 +5,10 @@ import { getDb } from '../lib/db/client';
 import { bills } from '../lib/db/schema';
 import { siteUrl } from '../lib/env';
 import { getMailer } from '../lib/mail/mailer';
+import { RATE_UNAVAILABLE } from '../lib/messages';
+import { getRates, ringgitFor } from '../lib/rates';
 import { remindNow } from '../lib/reminders';
+import { isSupportedCurrency, RINGGIT } from '../lib/currency';
 import { closeBill, confirmPaid, markIPaid, markPaid, notYet, reopenBill, undoPaid } from '../lib/bills/settle';
 import {
   addBill, addGuest, approveMeal, checkBillFields, clearMeal, deleteBill, enterMeal, enterMealFor, markNotOnBill, putBack, sendBack, updateBill,
@@ -22,27 +25,43 @@ const billFields = {
   total: text(100),
   splitMode: z.enum(['by_meal', 'equal']).optional(),
   payerParticipantId: id.optional(),
+  /** The bill's currency code, and the ringgit amount for one in another currency (empty: today's rate). */
+  currency: text(10),
+  ringgit: text(100),
   // An empty file input still sends a file, with no bytes: that counts as no photo.
   photo: z.instanceof(File).optional(),
 };
 
-/** The form's own checks (src/lib/bills/write.ts), so each message shows beside its field. */
-async function fieldIssues(input: { description?: string; total?: string; splitMode?: string; photo?: File }) {
+/**
+ * The form's own checks (src/lib/bills/write.ts), so each message shows beside its field. An empty ringgit amount on
+ * a new bill in another currency is left to today's rate: when there is none, that is said beside the box.
+ */
+async function fieldIssues(
+  input: { description?: string; total?: string; splitMode?: string; photo?: File; currency?: string; ringgit?: string },
+  opts: { ringgitRequired: boolean; lookUpRate: boolean },
+) {
   const fields = checkBillFields({
     description: input.description ?? '',
     total: input.total ?? '',
     splitMode: input.splitMode ?? 'by_meal',
     photo: await fileBytes(input.photo),
-  });
+    currency: input.currency,
+    ringgit: input.ringgit,
+  }, { ringgitRequired: opts.ringgitRequired });
+  const currency = input.currency ?? RINGGIT;
+  if (opts.lookUpRate && currency !== RINGGIT && isSupportedCurrency(currency) && !fields.total && !fields.ringgit && !input.ringgit?.trim()) {
+    if (await ringgitFor(getRates(), input.total ?? '', currency) === null) fields.ringgit = RATE_UNAVAILABLE;
+  }
   return Object.entries(fields).map(([field, message]) => ({ code: 'custom' as const, path: [field], message }));
 }
 
 const addInput = z.object({ eventId: id, ...billFields }).superRefine(async (input, ctx) => {
-  for (const issue of await fieldIssues(input)) ctx.addIssue(issue);
+  for (const issue of await fieldIssues(input, { ringgitRequired: false, lookUpRate: true })) ctx.addIssue(issue);
 });
 
+// A bill being edited already has its ringgit amount: the form sends it back, and the rule works out what it means.
 const editInput = z.object({ billId: id, removePhoto: z.boolean().optional(), ...billFields }).superRefine(async (input, ctx) => {
-  for (const issue of await fieldIssues(input)) ctx.addIssue(issue);
+  for (const issue of await fieldIssues(input, { ringgitRequired: true, lookUpRate: false })) ctx.addIssue(issue);
 });
 
 const sen = z.number().int().min(0);
@@ -69,9 +88,14 @@ export const billActions = {
     handler: async (input, context) => {
       const actor = actorOf(context);
       const photo = await fileBytes(input.photo);
+      const currency = input.currency ?? RINGGIT;
+      // Typed, or today's rate. (A rate that has just gone leaves it empty, and the rule says so beside the box.)
+      const ringgit = input.ringgit?.trim() || (currency === RINGGIT ? '' : (await ringgitFor(getRates(), input.total ?? '', currency)) ?? '');
       const { id: billId } = await runRule(() => addBill(getDb(), actor, input.eventId, {
         description: input.description ?? '',
         total: input.total ?? '',
+        currency,
+        ringgit,
         splitMode: input.splitMode ?? 'by_meal',
         payerParticipantId: input.payerParticipantId,
         photo,
@@ -89,6 +113,8 @@ export const billActions = {
       await runRule(() => updateBill(getDb(), actor, input.billId, {
         description: input.description ?? '',
         total: input.total ?? '',
+        currency: input.currency,
+        ringgit: input.ringgit ?? '',
         splitMode: input.splitMode ?? 'by_meal',
         ...(input.payerParticipantId ? { payerParticipantId: input.payerParticipantId } : {}),
         photo,

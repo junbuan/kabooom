@@ -2,7 +2,7 @@
 import { actions } from 'astro:actions';
 import AppLayout from '../../../../../layouts/AppLayout.astro';
 import PaymentDetails from '../../../../../components/PaymentDetails.astro';
-import { closeHint, personStatusLabel, shareDetail, shareStatusLine, yourStatusLine } from '../../../../../lib/bills/copy';
+import { billHeadline, closeHint, personStatusLabel, shareDetail, shareStatusLine, yourStatusLine } from '../../../../../lib/bills/copy';
 import { getBillForUser, type BillPersonView, type BillView } from '../../../../../lib/bills/read';
 import { getDb } from '../../../../../lib/db/client';
 import { RuleError } from '../../../../../lib/errors';
@@ -61,7 +61,7 @@ const payDetailsOpen = myShare !== null && myShare.paymentStatus !== 'paid';
     <header class="bill-head">
       <div class="bill-title">
         <h1 class="page-title">{bill.description}</h1>
-        <p class="bill-total">{formatAmount(bill.totalSen)}</p>
+        <p class="bill-total">{billHeadline(bill)}</p>
       </div>
       <p class="bill-meta">{meta}</p>
       {(bill.hasPhoto || manage) && (

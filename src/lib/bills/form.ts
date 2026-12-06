@@ -7,8 +7,12 @@ export interface BillFormValues {
   total: string;
   splitMode: 'by_meal' | 'equal';
   payerParticipantId: string;
+  /** The bill's currency code. */
+  currency: string;
+  /** The ringgit amount as typed; empty when the rate is to fill it in. */
+  ringgit: string;
 }
-type FieldName = 'description' | 'total' | 'photo' | 'splitMode';
+type FieldName = 'description' | 'total' | 'photo' | 'splitMode' | 'currency' | 'ringgit';
 
 interface FailedAction {
   code: string;
@@ -36,6 +40,8 @@ export function sentValues(sent: FormData, defaults: BillFormValues): BillFormVa
     total: text('total', defaults.total),
     splitMode: mode === 'equal' ? 'equal' : 'by_meal',
     payerParticipantId: text('payerParticipantId', defaults.payerParticipantId),
+    currency: text('currency', defaults.currency),
+    ringgit: text('ringgit', defaults.ringgit),
   };
 }
 
@@ -44,7 +50,7 @@ export function placeErrors(error: FailedAction): { errors: Partial<Record<Field
   if (tooLarge(error)) return { errors: { photo: PHOTO_REFUSED } };
   if (error.type === 'AstroActionInputError') {
     const errors: Partial<Record<FieldName, string>> = {};
-    for (const name of ['description', 'total', 'photo', 'splitMode'] as const) errors[name] = error.fields?.[name]?.[0];
+    for (const name of ['description', 'total', 'photo', 'splitMode', 'currency', 'ringgit'] as const) errors[name] = error.fields?.[name]?.[0];
     const placed = Object.values(errors).some(Boolean);
     return placed ? { errors } : { errors, formError: SOMETHING_WRONG };
   }

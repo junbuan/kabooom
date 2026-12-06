@@ -1,5 +1,5 @@
-import { test, expect } from '@playwright/test';
-import { AINA } from './helpers';
+import { test, expect, type Browser, type Page } from '@playwright/test';
+import { AINA, newEventAsOrganiser } from './helpers';
 
 /** Bills in other currencies (spec §6): today's rate, the forms, the bill page and receipts. */
 
@@ -18,5 +18,49 @@ test.describe('rates', () => {
     expect((await page.request.get('/api/rates?from=MYR')).status()).toBe(400);
     expect((await page.request.get('/api/rates?from=XYZ')).status()).toBe(400);
     expect((await page.request.get('/api/rates')).status()).toBe(400);
+  });
+});
+
+test.describe('adding a bill in another currency', () => {
+  const RATE_UNAVAILABLE = "Couldn't look up today's rate. Type the amount in ringgit.";
+
+  /** The Add a bill page of a new event, in a browser with scripts off: the form must work as a plain form. */
+  async function withoutScripts(browser: Browser, page: Page): Promise<Page> {
+    const eventUrl = await newEventAsOrganiser(page);
+    const plain = await (await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() })).newPage();
+    await plain.goto(`${eventUrl}/bills/new`);
+    return plain;
+  }
+
+  test("without JavaScript, saving takes today's rate", async ({ browser, page }) => {
+    const plain = await withoutScripts(browser, page);
+    await plain.getByLabel('What it was').fill('Berghotel');
+    await plain.getByLabel('Currency').selectOption('CHF');
+    await plain.getByLabel('Total').fill('54.50');
+    await plain.getByRole('button', { name: 'Save bill' }).click();
+    await expect(plain.getByRole('heading', { level: 1, name: 'Berghotel' })).toBeVisible();
+    await expect(plain.getByText('CHF 54.50 · RM 267.30')).toBeVisible();
+
+    // The next bill in the event starts on the currency of the last one.
+    await plain.goBack();
+    await plain.goto(plain.url().replace(/\/bills\/[^/]+$/, '/bills/new'));
+    await expect(plain.getByLabel('Currency')).toHaveValue('CHF');
+  });
+
+  test('without a rate, the form keeps what was typed', async ({ browser, page }) => {
+    const plain = await withoutScripts(browser, page);
+    await plain.getByLabel('What it was').fill('Fjord lunch');
+    await plain.getByLabel('Currency').selectOption('NOK');
+    await plain.getByLabel('Total').fill('100');
+    await plain.getByRole('button', { name: 'Save bill' }).click();
+    await expect(plain.getByText(RATE_UNAVAILABLE)).toBeVisible();
+    await expect(plain.getByLabel('What it was')).toHaveValue('Fjord lunch');
+    await expect(plain.getByLabel('Total')).toHaveValue('100');
+    await expect(plain.getByLabel('Currency')).toHaveValue('NOK');
+
+    await plain.getByLabel('In ringgit').fill('45.00');
+    await plain.getByRole('button', { name: 'Save bill' }).click();
+    await expect(plain.getByRole('heading', { level: 1, name: 'Fjord lunch' })).toBeVisible();
+    await expect(plain.getByText('NOK 100.00 · RM 45.00')).toBeVisible();
   });
 });

@@ -6,6 +6,8 @@ import { canReread, placeErrors, sentValues, type BillFormValues } from '../../.
 import { getBillForUser, type BillView } from '../../../../../lib/bills/read';
 import { getDb } from '../../../../../lib/db/client';
 import { RuleError } from '../../../../../lib/errors';
+import { billRateLine } from '../../../../../lib/bills/copy';
+import { CURRENCIES, ownTotalOf, plainMinor } from '../../../../../lib/currency';
 import { plainAmount } from '../../../../../lib/money';
 import { getReceiptReader } from '../../../../../lib/receipts/reader';
 
@@ -31,9 +33,11 @@ if (bill.status !== 'open') return Astro.redirect(billPage);
 
 let values: BillFormValues = {
   description: bill.description,
-  total: plainAmount(bill.totalSen),
+  total: plainMinor(ownTotalOf(bill), bill.currency),
   splitMode: bill.splitMode,
   payerParticipantId: bill.payer.participantId,
+  currency: bill.currency,
+  ringgit: plainAmount(bill.totalSen),
 };
 let placed: ReturnType<typeof placeErrors> = { errors: {} };
 if (result?.error) {
@@ -41,6 +45,8 @@ if (result?.error) {
   placed = placeErrors(result.error);
 }
 const scanUrl = getReceiptReader() ? '/api/receipts/scan' : null;
+const rate = billRateLine(bill);
+const rateHint = rate ? `This bill's rate: ${rate}. Left as it is, the amount follows the total.` : null;
 ---
 <AppLayout title={`Edit ${bill.description}`}>
   <div class="narrow bill-form-page">
@@ -55,6 +61,9 @@ const scanUrl = getReceiptReader() ? '/api/receipts/scan' : null;
       errors={placed.errors}
       formError={placed.formError}
       payers={bill.members}
+      currencies={CURRENCIES}
+      fixedCurrency
+      rateHint={rateHint}
       hasPhoto={bill.hasPhoto}
       submitLabel="Save changes"
     />
