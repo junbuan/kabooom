@@ -2,12 +2,13 @@
 import { actions } from 'astro:actions';
 import AppLayout from '../../../../../layouts/AppLayout.astro';
 import PaymentDetails from '../../../../../components/PaymentDetails.astro';
-import { billHeadline, closeHint, personStatusLabel, shareDetail, shareStatusLine, yourStatusLine } from '../../../../../lib/bills/copy';
+import { billHeadline, billRateLine, closeHint, personStatusLabel, shareDetail, shareStatusLine, yourStatusLine } from '../../../../../lib/bills/copy';
 import { getBillForUser, type BillPersonView, type BillView } from '../../../../../lib/bills/read';
 import { getDb } from '../../../../../lib/db/client';
 import { RuleError } from '../../../../../lib/errors';
+import { currencyOf, formatMinor, plainMinor, RINGGIT } from '../../../../../lib/currency';
 import { actionErrorMessage } from '../../../../../lib/messages';
-import { formatAmount, plainAmount } from '../../../../../lib/money';
+import { formatAmount } from '../../../../../lib/money';
 
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
 const user = Astro.locals.user;
@@ -39,7 +40,12 @@ const open = bill.status === 'open';
 const byMeal = bill.splitMode === 'by_meal';
 const manage = open && bill.canManage;
 const meta = `Paid by ${bill.payer.isYou ? 'you' : bill.payer.name} · ${byMeal ? 'Split by what each person ate' : 'Split equally'} · ${open ? 'Open' : 'Closed'}`;
-const pool = bill.poolLeftSen >= 0 ? formatAmount(bill.poolLeftSen) : `${formatAmount(-bill.poolLeftSen)} over the bill`;
+// Meals, the pool and what is waiting are in the bill's own currency; shares and payments are always ringgit.
+const own = (minor: number) => formatMinor(minor, bill.currency);
+const pool = bill.poolLeftSen >= 0 ? own(bill.poolLeftSen) : `${own(-bill.poolLeftSen)} over the bill`;
+const mealTag = bill.currency === RINGGIT ? '' : ` (${bill.currency})`;
+const mealPlaceholder = currencyOf(bill.currency)?.decimals === 0 ? '0' : '0.00';
+const rateLine = billRateLine(bill);
 const you = bill.you;
 const showMealForm = open && byMeal && you !== null && you.status !== 'not_on_bill';
 const hint = manage ? closeHint(bill, bill.splitMode) : null;
@@ -63,6 +69,7 @@ const payDetailsOpen = myShare !== null && myShare.paymentStatus !== 'paid';
         <h1 class="page-title">{bill.description}</h1>
         <p class="bill-total">{billHeadline(bill)}</p>
       </div>
+      {rateLine && <p class="rate-line">{rateLine}</p>}
       <p class="bill-meta">{meta}</p>
       {(bill.hasPhoto || manage) && (
         <div class="bill-tools">
@@ -88,7 +95,7 @@ const payDetailsOpen = myShare !== null && myShare.paymentStatus !== 'paid';
     {open && byMeal && (
       <div class="pool">
         <p class="pool-line">Left in the pool <span class="amount">{pool}</span></p>
-        <p class="pool-line">Waiting for approval <span class="amount">{formatAmount(bill.waitingSen)}</span></p>
+        <p class="pool-line">Waiting for approval <span class="amount">{own(bill.waitingSen)}</span></p>
       </div>
     )}
 
@@ -99,8 +106,8 @@ const payDetailsOpen = myShare !== null && myShare.paymentStatus !== 'paid';
       <form class="meal-form" method="POST" action={act}>
         <input type="hidden" name="billId" value={bill.id} />
         <div class="field">
-          <label for="your-meal">Your meal</label>
-          <input id="your-meal" name="meal" inputmode="decimal" autocomplete="off" placeholder="0.00" required value={you.mealSen === null ? '' : plainAmount(you.mealSen)} />
+          <label for="your-meal">{`Your meal${mealTag}`}</label>
+          <input id="your-meal" name="meal" inputmode="decimal" autocomplete="off" placeholder={mealPlaceholder} required value={you.mealSen === null ? '' : plainMinor(you.mealSen, bill.currency)} />
         </div>
         <div class="meal-buttons">
           <button class="btn" type="submit" name="op" value="enterMeal">Save</button>
@@ -135,7 +142,7 @@ const payDetailsOpen = myShare !== null && myShare.paymentStatus !== 'paid';
           {others.map(person => (
             <tr data-status={person.status}>
               <th scope="row">{person.name}</th>
-              {byMeal && <td class="amount">{person.mealSen === null || person.status === 'not_on_bill' ? '—' : formatAmount(person.mealSen)}</td>}
+              {byMeal && <td class="amount">{person.mealSen === null || person.status === 'not_on_bill' ? '—' : own(person.mealSen)}</td>}
               <td>
                 <span class="status">{personStatusLabel(person, bill.splitMode)}</span>
                 {byMeal && person.status === 'sent_back' && person.note && <span class="note">{`“${person.note}”`}</span>}
@@ -167,7 +174,7 @@ const payDetailsOpen = myShare !== null && myShare.paymentStatus !== 'paid';
                       <input type="hidden" name="op" value="enterMealFor" />
                       <input type="hidden" name="billId" value={bill.id} />
                       <input type="hidden" name="participantId" value={participantOf(person)} />
-                      <input class="small-input amount-input" name="meal" inputmode="decimal" autocomplete="off" placeholder="0.00" required aria-label={`Meal for ${person.name}`} />
+                      <input class="small-input amount-input" name="meal" inputmode="decimal" autocomplete="off" placeholder={mealPlaceholder} required aria-label={`Meal for ${person.name}`} />
                       <button class="btn small" type="submit">Enter for them</button>
                     </form>
                   )}
@@ -191,7 +198,7 @@ const payDetailsOpen = myShare !== null && myShare.paymentStatus !== 'paid';
         {myShare && you && (
           <section class="your-share" aria-label="Your share">
             <p class="your-share-amount">{`Your share ${formatAmount(myShare.amountSen)}`}</p>
-            {byMeal && you.mealSen !== null && <p class="share-detail">{shareDetail(you.mealSen, myShare.amountSen)}</p>}
+            {byMeal && you.mealSen !== null && <p class="share-detail">{shareDetail(you.mealSen, myShare.amountSen, bill.currency)}</p>}
             {myShare.paymentStatus === 'owed' && (
               <form method="POST" action={act}>
                 <input type="hidden" name="op" value="iPaid" />
@@ -290,8 +297,8 @@ const payDetailsOpen = myShare !== null && myShare.paymentStatus !== 'paid';
             <input id="guest-name" name="name" maxlength="50" autocomplete="off" required />
           </div>
           <div class="field">
-            <label for="guest-meal">Their meal</label>
-            <input id="guest-meal" name="meal" inputmode="decimal" autocomplete="off" placeholder="0.00" required />
+            <label for="guest-meal">{`Their meal${mealTag}`}</label>
+            <input id="guest-meal" name="meal" inputmode="decimal" autocomplete="off" placeholder={mealPlaceholder} required />
           </div>
         </div>
         <div><button class="btn secondary" type="submit">Add</button></div>

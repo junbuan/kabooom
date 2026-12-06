@@ -50,7 +50,7 @@ const photoHelp = [scanUrl ? 'photo-hint' : null, errors.photo ? 'field-photo-er
   </div>
   <p class="receipt-status" role="status" data-receipt-status></p>
   <Field label="What it was" name="description" value={values.description} maxlength="80" required error={errors.description} />
-  <div class="field-pair">
+  <div class="amount-row">
     <Field label="Total" name="total" value={values.total} inputmode="decimal" autocomplete="off" placeholder="0.00" required error={errors.total} />
     {fixedCurrency ? (
       <div class="field">
