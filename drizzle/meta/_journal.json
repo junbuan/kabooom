@@ -64,6 +64,13 @@
       "when": 1794800116319,
       "tag": "0008_living_skrulls",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796550083831,
+      "tag": "0009_drop_unused_event_columns",
+      "breakpoints": true
     }
   ]
 }
