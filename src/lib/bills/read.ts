@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, getTableColumns, inArray, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { billPeople, billPhotos, billShares, bills, events, participants } from '../db/schema';
+import { ownTotalOf } from '../currency';
 import { notFound } from '../errors';
 import { listMembers, listMembersByEvent, memberContext, requireMember, type EventMember, type MemberContext } from '../events';
 import { getPayQrOfParticipant, getProfileOfParticipant, type PayQr } from '../profiles';
@@ -31,7 +32,11 @@ export interface BillView {
   eventId: string;
   eventTitle: string;
   description: string;
+  /** The total in ringgit. A bill in another currency also has its own total: see `currency` and `foreignTotal`. */
   totalSen: number;
+  currency: string;
+  /** The total in the bill's currency, in its smallest unit; null for a ringgit bill. Meals are in that currency too. */
+  foreignTotal: number | null;
   splitMode: 'by_meal' | 'equal';
   status: 'open' | 'closed';
   hasPhoto: boolean;
@@ -47,9 +52,10 @@ export interface BillView {
    */
   people: BillPersonView[];
   you: BillPersonView | null;
+  /** Approved and waiting meals, in the bill's currency. */
   approvedSen: number;
   waitingSen: number;
-  /** The total less approved meals. Negative when the meals add up to more than the bill. */
+  /** The total less approved meals, in the bill's currency. Negative when the meals add up to more than the bill. */
   poolLeftSen: number;
   /** The payer or the organiser. */
   canManage: boolean;
@@ -80,6 +86,8 @@ export interface BillSummary {
   id: string;
   description: string;
   totalSen: number;
+  currency: string;
+  foreignTotal: number | null;
   payerName: string;
   splitMode: 'by_meal' | 'equal';
   status: 'open' | 'closed';
@@ -247,6 +255,8 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
     eventTitle,
     description: bill.description,
     totalSen: bill.totalSen,
+    currency: bill.currency,
+    foreignTotal: bill.foreignTotal,
     splitMode,
     status,
     hasPhoto: photo !== undefined,
@@ -261,7 +271,7 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
     you: people.find(p => p.isYou) ?? null,
     approvedSen,
     waitingSen,
-    poolLeftSen: bill.totalSen - approvedSen,
+    poolLeftSen: ownTotalOf(bill) - approvedSen,
     canManage,
     canReopen: status === 'closed' && canManage
       && !someonePaid(records.map(p => ({ participantId: p.participantId, paymentStatus: p.share?.paymentStatus ?? 'owed', amountSen: p.share?.amountSen ?? 0 })), bill.payerParticipantId),
@@ -422,6 +432,8 @@ async function billSheet(
       id: bill.id,
       description: bill.description,
       totalSen: bill.totalSen,
+      currency: bill.currency,
+      foreignTotal: bill.foreignTotal,
       payerName,
       splitMode: bill.splitMode as BillSummary['splitMode'],
       status: bill.status as BillSummary['status'],
@@ -431,6 +443,13 @@ async function billSheet(
     };
   });
   return { bills: summaries, youOweSen, owedToYouSen };
+}
+
+/** The currency of an event's most recent bill, which the next Add a bill form starts on; ringgit when it has none (spec §6.3). */
+export async function lastBillCurrency(db: Db, eventId: string): Promise<string> {
+  const [latest] = await db.select({ currency: bills.currency }).from(bills).where(eq(bills.eventId, eventId))
+    .orderBy(desc(bills.createdAt), desc(bills.id)).limit(1);
+  return latest?.currency ?? 'MYR';
 }
 
 /** An event's bills, newest first, each with where the actor stands, plus the totals for that event (Bill split §6.9). */

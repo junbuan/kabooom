@@ -1,6 +1,7 @@
 import { and, eq, ne } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { bills, participants, user } from '../db/schema';
+import { ownTotalOf } from '../currency';
 import { forbidden, notFound } from '../errors';
 import { requireMember } from '../events';
 import type { SessionUser } from '../session';
@@ -11,7 +12,12 @@ export interface BillContext {
   eventId: string;
   status: 'open' | 'closed';
   splitMode: 'by_meal' | 'equal';
+  /** The bill's total in ringgit. */
   totalSen: number;
+  /** The bill's currency, and its total in that currency (null for ringgit); `ownTotal` is that total, or `totalSen` for ringgit. */
+  currency: string;
+  foreignTotal: number | null;
+  ownTotal: number;
   payerParticipantId: string;
   actorParticipantId: string;
   actorIsOrganiser: boolean;
@@ -35,6 +41,9 @@ export async function withBillLock<T>(db: Db, actor: SessionUser, billId: string
       status: bill.status as BillContext['status'],
       splitMode: bill.splitMode as BillContext['splitMode'],
       totalSen: bill.totalSen,
+      currency: bill.currency,
+      foreignTotal: bill.foreignTotal,
+      ownTotal: ownTotalOf(bill),
       payerParticipantId: bill.payerParticipantId,
       actorParticipantId: me.participantId,
       actorIsOrganiser: me.isOrganiser,

@@ -153,13 +153,22 @@ export const bills = pgTable('bills', {
   payerParticipantId: text('payer_participant_id').notNull().references(() => participants.id),
   createdByParticipantId: text('created_by_participant_id').notNull().references(() => participants.id),
   description: text('description').notNull(),
+  /** The bill's total in ringgit, always: everything that settles or adds up money reads this. */
   totalSen: integer('total_sen').notNull(),
+  /** The bill's currency, a code like 'CHF' ('MYR' for ringgit). Meals (`bill_people.meal_sen`) are in this currency. */
+  currency: text('currency').notNull().default('MYR'),
+  /** The total in the currency's smallest unit; null for a ringgit bill (spec §6.0). */
+  foreignTotal: integer('foreign_total'),
   splitMode: text('split_mode').notNull().default('by_meal'),
   status: text('status').notNull().default('open'),
   closedAt: at('closed_at'),
   createdAt: at('created_at').notNull().defaultNow(),
   updatedAt: at('updated_at').notNull().defaultNow(),
-}, t => [index('bills_event_id_idx').on(t.eventId)]);
+}, t => [
+  index('bills_event_id_idx').on(t.eventId),
+  // A bill has a foreign total exactly when it isn't in ringgit.
+  check('bills_currency_foreign_total', sql`(${t.currency} = 'MYR') = (${t.foreignTotal} is null)`),
+]);
 
 /** A bill's receipt photo, kept apart so reading bills never loads the bytes. */
 export const billPhotos = pgTable('bill_photos', {
