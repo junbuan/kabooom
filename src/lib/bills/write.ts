@@ -111,11 +111,12 @@ function checkPhoto(bytes: Uint8Array, fields: Fields): { contentType: PhotoType
   return { contentType, data: Buffer.from(bytes), sizeBytes: bytes.length };
 }
 
-function checkMeal(text: string, totalSen: number, fields: Fields): number {
-  const sen = parseAmount(text);
-  if (sen === null) fields.meal = 'Enter an amount, like 12.50.';
-  else if (sen > totalSen) fields.meal = "That's more than the whole bill.";
-  return sen ?? 0;
+/** A meal typed in the bill's currency, in its smallest unit, and no more than the bill's total in that currency. */
+function checkMeal(text: string, ownTotal: number, currency: string, fields: Fields): number {
+  const minor = parseMinor(text, currency);
+  if (minor === null) fields.meal = currencyOf(currency)!.decimals === 0 ? 'Enter an amount, like 1,000.' : 'Enter an amount, like 12.50.';
+  else if (minor > ownTotal) fields.meal = "That's more than the whole bill.";
+  return minor ?? 0;
 }
 
 /**
@@ -330,7 +331,7 @@ export async function enterMeal(db: Db, actor: SessionUser, billId: string, meal
     mustBeOpen(bill);
     mustSplitByMeal(bill);
     const fields: Fields = {};
-    const mealSen = checkMeal(meal, bill.totalSen, fields);
+    const mealSen = checkMeal(meal, bill.ownTotal, bill.currency, fields);
     settled(fields);
     const row = await memberRow(tx, bill, bill.actorParticipantId);
     if (row?.status === 'not_on_bill') throw conflict(NOT_ON_BILL);
@@ -366,7 +367,7 @@ export async function enterMealFor(db: Db, actor: SessionUser, billId: string, p
     mustBeOpen(bill);
     const name = await memberName(tx, bill.eventId, participantId);
     const fields: Fields = {};
-    const mealSen = checkMeal(meal, bill.totalSen, fields);
+    const mealSen = checkMeal(meal, bill.ownTotal, bill.currency, fields);
     settled(fields);
     const row = await memberRow(tx, bill, participantId);
     if (row?.status === 'not_on_bill') throw conflict(`${name} is marked as not on this bill. Put them back first.`);
@@ -393,7 +394,7 @@ export async function addGuest(db: Db, actor: SessionUser, billId: string, name:
     const guestName = name.trim();
     if (guestName === '') fields.name = 'Enter their name.';
     else if (guestName.length > GUEST_NAME_MAX) fields.name = 'Keep it to 50 characters or fewer.';
-    const mealSen = checkMeal(meal, bill.totalSen, fields);
+    const mealSen = checkMeal(meal, bill.ownTotal, bill.currency, fields);
     settled(fields);
     const [{ n }] = await tx.select({ n: count() }).from(billPeople)
       .where(and(eq(billPeople.billId, bill.billId), isNotNull(billPeople.guestName)));
