@@ -1,5 +1,6 @@
 import { swapFunctions } from 'astro:transitions/client';
 import { initAuthForms } from './auth';
+import { initCurrencyForm } from './currency-form';
 import { initLift } from './lift';
 import { initMorph } from './morph';
 import { initRail } from './rail';
@@ -33,6 +34,7 @@ document.addEventListener('astro:page-load', () => {
   initLift();
   initAuthForms();
   initReceiptForm();
+  initCurrencyForm();
   initPhotoShrink();
   initShareLinks();
 });

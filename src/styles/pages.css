@@ -160,6 +160,7 @@
 .field textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 /* Date and time side by side, stacking on the narrowest phones. */
 /* minmax(0, 1fr): a date field's own width never pushes the pair past the edge of a narrow panel. */
+.field[hidden] { display: none; }
 .field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 /* The event form's When group: a plain group whose legend reads like a field label. */
 .when { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }

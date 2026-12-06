@@ -47,6 +47,25 @@ test.describe('adding a bill in another currency', () => {
     await expect(plain.getByLabel('Currency')).toHaveValue('CHF');
   });
 
+  test("the ringgit amount fills in from today's rate", async ({ page }) => {
+    await newEventAsOrganiser(page);
+    await page.getByRole('link', { name: 'Add a bill' }).click();
+    await page.getByLabel('Currency').selectOption({ label: 'CHF · Swiss Franc' });
+    await page.getByLabel('Total').fill('54.50');
+    await expect(page.getByLabel('In ringgit')).toHaveValue('267.30');
+    await expect(page.getByText("Today's rate: 1 CHF = RM 4.9046 (European Central Bank, 4 Dec). Change it to what your bank charged.")).toBeVisible();
+    // What was typed wins over a change to the total.
+    await page.getByLabel('In ringgit').fill('270.00');
+    await page.getByLabel('Total').fill('60.00');
+    await expect(page.getByLabel('In ringgit')).toHaveValue('270.00');
+    // Another currency starts afresh.
+    await page.getByLabel('Currency').selectOption({ label: 'THB · Thai Baht' });
+    await expect(page.getByLabel('In ringgit')).toHaveValue('7.80');
+    // Ringgit needs no second amount.
+    await page.getByLabel('Currency').selectOption({ label: 'MYR · Malaysian Ringgit' });
+    await expect(page.getByLabel('In ringgit')).toBeHidden();
+  });
+
   test('without a rate, the form keeps what was typed', async ({ browser, page }) => {
     const plain = await withoutScripts(browser, page);
     await plain.getByLabel('What it was').fill('Fjord lunch');

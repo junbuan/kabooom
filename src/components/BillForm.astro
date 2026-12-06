@@ -72,7 +72,7 @@ const photoHelp = [scanUrl ? 'photo-hint' : null, errors.photo ? 'field-photo-er
     <div class="field" data-ringgit-field>
       <label for="field-ringgit">In ringgit</label>
       <input id="field-ringgit" name="ringgit" value={values.ringgit} inputmode="decimal" autocomplete="off" placeholder="0.00" aria-invalid={errors.ringgit ? 'true' : undefined} aria-describedby={ringgitDescribedBy} />
-      <p class="field-hint" id="field-ringgit-hint" data-rate-hint>{ringgitHint}</p>
+      <p class="field-hint" id="field-ringgit-hint" data-rate-hint aria-live="polite">{ringgitHint}</p>
       <p class="field-error" id="field-ringgit-error">{errors.ringgit}</p>
     </div>
   )}
