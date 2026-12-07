@@ -363,7 +363,11 @@ export async function setAnswer(db: Db, actor: SessionUser, eventId: string, ans
   await db.transaction(async tx => {
     // Read the answer again under a lock: a double tap sends the same answer twice at once, and only the first may
     // change anything or write a line. The second sees what the first saved, so it does nothing, or is a change.
-    const [current] = await tx.select({ answer: participants.answer }).from(participants).where(eq(participants.id, row.id)).for('update');
+    // The lock is "for no key update", not "for update": it still makes the second tap wait, but a row that only points at
+    // this person (a bill they paid, their entry on one) needn't. With "for update" such a row, added by a rule that holds
+    // the event's row, would wait for this while the line below waits for the event's row, and Postgres would end one of
+    // the two with "deadlock detected".
+    const [current] = await tx.select({ answer: participants.answer }).from(participants).where(eq(participants.id, row.id)).for('no key update');
     if (!current) throw notFound();
     if (current.answer === answer) return;
     await tx.update(participants).set({ answer, answeredAt: now }).where(eq(participants.id, row.id));
@@ -381,11 +385,20 @@ export async function setAnswer(db: Db, actor: SessionUser, eventId: string, ans
  */
 export async function deleteEvent(db: Db, actor: SessionUser, eventId: string): Promise<void> {
   await db.transaction(async tx => {
-    const [event] = await tx.select({ id: events.id }).from(events).where(eq(events.id, eventId)).for('update');
+    // Every lock here is "for no key update", never "for update". The stronger one also stops anything that merely points
+    // at the row, and a change in the event does that: it holds a bill or a person, then writes an Activity line naming the
+    // event. With "for update" on the event, that line waits for this, while this waits for the bill or the person, and
+    // Postgres ends one of the two with "deadlock detected". "No key update" still keeps out everything that changes these
+    // rows. The order is the event, then its people, then its bills.
+    const [event] = await tx.select({ id: events.id }).from(events).where(eq(events.id, eventId)).for('no key update');
     if (!event) throw notFound();
     await requireOrganiser(tx, actor, eventId);
+    // Hold every person before the delete below. That delete takes the event's row at the strongest level, as any delete
+    // does, and takes each person's row with it, so left alone it would wait for someone changing their answer while
+    // holding the event's row, which the line that person is about to write needs. Held here first, it waits at the weaker level.
+    await tx.select({ id: participants.id }).from(participants).where(eq(participants.eventId, eventId)).for('no key update');
     // Hold every bill, so none can close (and create new debts) while the event is being deleted.
-    await tx.select({ id: bills.id }).from(bills).where(eq(bills.eventId, eventId)).for('update');
+    await tx.select({ id: bills.id }).from(bills).where(eq(bills.eventId, eventId)).for('no key update');
     const [{ n }] = await tx.select({ n: count() }).from(billShares)
       .innerJoin(bills, eq(bills.id, billShares.billId))
       .where(and(eq(bills.eventId, eventId), ne(billShares.paymentStatus, 'paid')));

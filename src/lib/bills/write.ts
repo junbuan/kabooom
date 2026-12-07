@@ -170,8 +170,12 @@ export async function addBill(db: Db, actor: SessionUser, eventId: string, input
       payer = input.payerParticipantId;
     }
 
-    // Counted while holding the event's row, so two bills added at the same moment can't both slip past the limit.
-    await tx.select({ id: events.id }).from(events).where(eq(events.id, eventId)).for('update');
+    // Counted while holding the event's row, so two bills added at the same moment can't both slip past the limit. The row
+    // is held "for no key update", not "for update": that still keeps out another bill being added, but not a row that only
+    // points at the event. Someone answering holds their own row, then writes an Activity line naming the event; with
+    // "for update" here, that line would wait for this while the bill below waits for their row (it names them as its
+    // payer and creator), and Postgres would end one of the two with "deadlock detected".
+    await tx.select({ id: events.id }).from(events).where(eq(events.id, eventId)).for('no key update');
     const [{ n }] = await tx.select({ n: count() }).from(bills).where(eq(bills.eventId, eventId));
     if (n >= MAX_BILLS) throw limitExceeded('An event can have 50 bills at most.');
 

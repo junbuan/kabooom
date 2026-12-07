@@ -130,8 +130,9 @@ export async function inviteByEmail(
   if (addresses.length === 0) throw validation({ addresses: 'Enter at least one email address.' });
   if (addresses.length > MAX_ADDRESSES) throw validation({ addresses: 'Invite up to 20 people at a time.' });
 
-  // Counted and added under a lock on the event's row. Joining by link takes the same lock, so an invitation
-  // and a join can't both take the last place (spec §6.7). The emails go out afterwards, outside the lock.
+  // Counted and added under a lock on the event's row. Joining by link locks the same row, at a weaker level that still
+  // conflicts with this one, so an invitation and a join can't both take the last place (spec §6.7). The emails go out
+  // afterwards, outside the lock.
   const { outcomes, toSend } = await deps.db.transaction(async tx => {
     await tx.select({ id: events.id }).from(events).where(eq(events.id, eventId)).for('update');
     const valid = new Set(addresses.filter(email => email.length <= 254 && emailSchema.safeParse(email).success));
