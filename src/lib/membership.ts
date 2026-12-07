@@ -27,25 +27,21 @@ const CANT_LEAVE_MONEY = "You're still on a bill here that isn't settled. Once i
  * the row, such as an Activity line naming the event or an entry on a bill naming the person; and one of those, running
  * in a bill's or a person's own transaction while this waits for that bill or person, leaves the two waiting on each
  * other. "No key update" still keeps out everything that changes the rows. The order is always the event, then the
- * person, then the event's bills.
+ * person where a rule reads them under a lock, then the event's bills.
  */
 
 /**
- * Whether a person is tied to money in an event. On an open bill that is its payer; anyone with an entry, unless
- * they're marked "not on this bill"; and anyone Going who has no entry yet, since an open bill lists every member who
- * is Going (read.ts) and an equal split shares its total with them when it closes. On a closed bill it is owing, or
- * being owed, a share not yet confirmed as paid.
+ * Whether a person is tied to money in an event: they're the payer of an open bill or have an entry on one, or they
+ * owe or are owed on a closed bill with a share not yet confirmed as paid. Someone marked "not on this bill" isn't.
+ * Being Going with no entry on an open bill doesn't count: an open bill lists the people Going plus anyone with an entry
+ * (spec §6.2.4), so saying Maybe would take them off it just the same, and nothing is owed on it until it closes.
  */
-async function holdsMoney(tx: Db, eventId: string, participantId: string, answer: string): Promise<boolean> {
+async function holdsMoney(tx: Db, eventId: string, participantId: string): Promise<boolean> {
   const [onOpenBill] = await tx.select({ id: bills.id }).from(bills)
     .leftJoin(billPeople, and(eq(billPeople.billId, bills.id), eq(billPeople.participantId, participantId)))
     .where(and(
       eq(bills.eventId, eventId), eq(bills.status, 'open'),
-      or(
-        eq(bills.payerParticipantId, participantId),
-        and(isNotNull(billPeople.id), ne(billPeople.status, 'not_on_bill')),
-        answer === 'going' ? isNull(billPeople.id) : undefined,
-      ),
+      or(eq(bills.payerParticipantId, participantId), and(isNotNull(billPeople.id), ne(billPeople.status, 'not_on_bill'))),
     ))
     .limit(1);
   if (onOpenBill) return true;
@@ -61,15 +57,12 @@ async function holdsMoney(tx: Db, eventId: string, participantId: string, answer
 }
 
 /**
- * Takes a member out, unless money ties them to the event: false then, and nothing changes. The person is held first, so
- * their answer can't change while it's read, and then the event's bills, so none can close (and create a new share for
- * them) while this runs. Their ticks on a date vote go too.
+ * Takes a member out, unless money ties them to the event: false then, and nothing changes. The event's bills are held
+ * first, so none can close (and create a new share for them) while this runs. Their ticks on a date vote go too.
  */
 async function depart(tx: Db, eventId: string, participantId: string, reason: LeftReason, now: Date): Promise<boolean> {
-  const [person] = await tx.select({ answer: participants.answer }).from(participants).where(eq(participants.id, participantId)).for('no key update');
-  if (!person) throw notFound();
   await tx.select({ id: bills.id }).from(bills).where(eq(bills.eventId, eventId)).for('no key update');
-  if (await holdsMoney(tx, eventId, participantId, person.answer)) return false;
+  if (await holdsMoney(tx, eventId, participantId)) return false;
   await tx.update(participants).set({ leftAt: now, leftReason: reason }).where(eq(participants.id, participantId));
   await tx.delete(eventDateVotes).where(eq(eventDateVotes.participantId, participantId));
   return true;

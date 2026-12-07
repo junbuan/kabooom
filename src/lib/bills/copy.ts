@@ -161,6 +161,15 @@ export function debtLine(debt: Pick<OutstandingDebt, 'debtor' | 'debtorIsYou' | 
   return `${who} ${to} ${formatAmount(debt.amountSen)}`;
 }
 
+/**
+ * What sits under the "You owe" tile. That tile counts only what you still have to pay, so what you've said you paid and the
+ * payer hasn't confirmed is named here: it is still in "Who still owes", and the two would otherwise look at odds.
+ */
+export function youOweNote(oweSen: number, waitingSen: number): string {
+  if (waitingSen > 0) return `${formatAmount(waitingSen)} paid, waiting to be confirmed`;
+  return oweSen > 0 ? 'on closed bills' : 'nothing to pay';
+}
+
 /** What sits under a debt: how many bills it's across, and any the debtor says they've paid and are waiting to be confirmed. */
 export function debtNote(debt: Pick<OutstandingDebt, 'billCount' | 'sayPaidCount'>): string {
   const parts = [`across ${billCountText(debt.billCount)}`];

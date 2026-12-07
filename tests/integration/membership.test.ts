@@ -120,27 +120,26 @@ describe('leaving while money is unsettled', () => {
     expect(await refusal(leaveEvent(t.db, fariq, eventId))).toMatchObject({ kind: 'conflict' });
   });
 
-  it('is refused for someone Going who has no entry yet on an open bill: an equal split includes them', async () => {
+  it("doesn't hold someone Going with no entry on an open bill: leaving takes them off it just as saying Maybe does", async () => {
     const { aina, fariq, mei } = await people();
-    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq, mei]);
     const billId = await billFor(t.db, aina, eventId, { splitMode: 'equal', total: '90.00' });
-    // Nobody has done anything on the bill, yet it lists everyone Going and closing it would split RM 90.00 three ways.
-    expect(await refusal(leaveEvent(t.db, mei, eventId))).toMatchObject({ kind: 'conflict' });
-    expect(await refusal(removeMember(t.db, aina, eventId, pid(mei)))).toMatchObject({ kind: 'conflict' });
-    // Taken off the bill by the organiser, Mei is free to go, and the bill closes without her.
-    await markNotOnBill(t.db, aina, billId, member(pid(mei)));
+    // An open bill lists the people Going and anyone with an entry (spec §6.2.4), and nothing is owed on it until it closes.
+    const listed = async () => (await getBillForUser(t.db, aina, billId)).people.map(p => p.name);
+    expect(await listed()).toEqual(['Aina', 'Fariq', 'Mei']);
+    await setAnswer(t.db, fariq, eventId, 'maybe');
+    expect(await listed()).toEqual(['Aina', 'Mei']);
     await leaveEvent(t.db, mei, eventId);
-    await closeBill(t.db, aina, billId);
-    const bill = await getBillForUser(t.db, aina, billId);
-    expect(bill.people.map(p => [p.name, p.share?.amountSen])).toEqual([['Aina', 4500], ['Fariq', 4500]]);
+    expect(await listed()).toEqual(['Aina']);
   });
 
-  it('is refused for someone Going with no entry on a by-meal bill too: it waits for them', async () => {
+  it('lets the organiser remove someone Going with no entry on a by-meal bill, which then stops waiting for them', async () => {
     const { aina, fariq } = await people();
     const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq]);
-    await billFor(t.db, aina, eventId);
-    expect(await refusal(leaveEvent(t.db, fariq, eventId))).toMatchObject({ kind: 'conflict' });
-    expect(await refusal(removeMember(t.db, aina, eventId, pid(fariq)))).toMatchObject({ kind: 'conflict' });
+    const billId = await billFor(t.db, aina, eventId);
+    expect((await getBillForUser(t.db, aina, billId)).peopleLeft).toBe(2);
+    await removeMember(t.db, aina, eventId, pid(fariq));
+    expect((await getBillForUser(t.db, aina, billId)).peopleLeft).toBe(1);
   });
 
   it("doesn't hold someone who isn't Going and has no entry: an open bill doesn't list them", async () => {

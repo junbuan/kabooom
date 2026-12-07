@@ -252,7 +252,8 @@
 /* An event's Bills page: four numbers across the top, then who still owes whom. */
 .bills-dashboard { display: grid; gap: 20px; }
 .bill-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0; }
-.bill-stat { display: grid; gap: 2px; padding: 16px 18px; border-radius: 18px; background: var(--tile); }
+/* `align-content: start` keeps a tile's lines together when a neighbour's longer note makes the row taller, so values line up. */
+.bill-stat { display: grid; align-content: start; gap: 2px; padding: 16px 18px; border-radius: 18px; background: var(--tile); }
 .bill-stat dt { font-size: 0.875rem; color: var(--body-text); }
 .bill-stat dd { margin: 0; }
 .bill-stat-value { font-size: 1.375rem; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

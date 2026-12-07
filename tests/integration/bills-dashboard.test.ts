@@ -33,7 +33,7 @@ describe('the bills dashboard', () => {
     const { eventId } = await eventWithMembers(t.db, aina, [fariq]);
     expect(await dashboard(fariq, eventId)).toEqual({
       eventId, eventTitle: 'Steamboat Night', bills: [], toSort: [], spentSen: 0, openCount: 0, settledCount: 0, stillOwedSen: 0,
-      youOweSen: 0, owedToYouSen: 0, debts: [],
+      youOweSen: 0, owedToYouSen: 0, youWaitingSen: 0, debts: [],
     });
   });
 
@@ -76,8 +76,13 @@ describe('the bills dashboard', () => {
       { debtor: 'Fariq', debtorIsYou: true, payer: 'Aina', payerIsYou: false, amountSen: 6000, billCount: 2, sayPaidCount: 0 },
       { debtor: 'Mei', debtorIsYou: false, payer: 'Aina', payerIsYou: false, amountSen: 6000, billCount: 2, sayPaidCount: 1 },
     ]);
+    // What Mei says she paid isn't in "you owe" (only what is still to pay is), but it is in her debts: so it is named apart.
+    expect(await dashboard(mei, eventId)).toMatchObject({ youOweSen: 3000, youWaitingSen: 3000 });
+    expect(await dashboard(fariq, eventId)).toMatchObject({ youOweSen: 6000, youWaitingSen: 0 });
+    expect(await dashboard(aina, eventId)).toMatchObject({ youWaitingSen: 0 });
     // Once the payer confirms, that part is no longer owed.
     await confirmPaid(t.db, aina, first, member(pid(mei)));
+    expect(await dashboard(mei, eventId)).toMatchObject({ youOweSen: 3000, youWaitingSen: 0 });
     expect((await dashboard(aina, eventId)).debts.map(d => [d.debtor, d.amountSen, d.payerIsYou])).toEqual([['Fariq', 6000, true], ['Mei', 3000, true]]);
   });
 

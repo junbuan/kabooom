@@ -2,7 +2,7 @@
 import AppLayout from '../../../../layouts/AppLayout.astro';
 import BillRow from '../../../../components/BillRow.astro';
 import Icon from '../../../../components/Icon.astro';
-import { billCountText, billLine, billStatesLine, billStatusLine, debtLine, debtNote } from '../../../../lib/bills/copy';
+import { billCountText, billLine, billStatesLine, billStatusLine, debtLine, debtNote, youOweNote } from '../../../../lib/bills/copy';
 import { getBillsDashboard, type BillsDashboard } from '../../../../lib/bills/read';
 import { getDb } from '../../../../lib/db/client';
 import { RuleError } from '../../../../lib/errors';
@@ -25,7 +25,7 @@ try {
 const eventHref = `/events/${dash.eventId}`;
 const stats = [
   { label: 'Total spent', value: formatAmount(dash.spentSen), note: billCountText(dash.bills.length) },
-  { label: 'You owe', value: formatAmount(dash.youOweSen), note: dash.youOweSen > 0 ? 'on closed bills' : 'nothing to pay' },
+  { label: 'You owe', value: formatAmount(dash.youOweSen), note: youOweNote(dash.youOweSen, dash.youWaitingSen) },
   { label: 'Owed to you', value: formatAmount(dash.owedToYouSen), note: dash.owedToYouSen > 0 ? 'from your bills' : 'nothing owed' },
   { label: 'Still to be paid', value: formatAmount(dash.stillOwedSen), note: billStatesLine({ total: dash.bills.length, open: dash.openCount, settled: dash.settledCount }) },
 ];

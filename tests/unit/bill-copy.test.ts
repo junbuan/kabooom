@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { actionErrorMessage } from '../../src/lib/messages';
-import { billCountText, billHeadline, billStatesLine, billLine, debtLine, debtNote, billRateLine, billStatusLine, billTotalText, totalsLine, yourStatusLine, closeHint, personStatusLabel, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
+import { billCountText, billHeadline, billStatesLine, billLine, debtLine, debtNote, billRateLine, billStatusLine, billTotalText, totalsLine, yourStatusLine, youOweNote, closeHint, personStatusLabel, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
 import type { BillPosition } from '../../src/lib/bills/read';
 
 describe('positionLine', () => {
@@ -166,5 +166,13 @@ describe('the dashboard lines', () => {
     expect(debtNote(debt)).toBe('across 1 bill');
     expect(debtNote({ billCount: 3, sayPaidCount: 1 })).toBe('across 3 bills · 1 marked as paid, waiting to be confirmed');
     expect(debtNote({ billCount: 3, sayPaidCount: 2 })).toBe('across 3 bills · 2 marked as paid, waiting to be confirmed');
+  });
+
+  it('explains the "You owe" tile, naming what was paid and is waiting to be confirmed', () => {
+    expect(youOweNote(1560, 0)).toBe('on closed bills');
+    expect(youOweNote(0, 0)).toBe('nothing to pay');
+    // The tile counts only what is still to pay, so what is waiting is said beside it, whether or not anything else is owed.
+    expect(youOweNote(1560, 8715)).toBe('RM 87.15 paid, waiting to be confirmed');
+    expect(youOweNote(0, 8715)).toBe('RM 87.15 paid, waiting to be confirmed');
   });
 });

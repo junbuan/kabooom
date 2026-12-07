@@ -511,6 +511,8 @@ export interface BillsDashboard {
   stillOwedSen: number;
   youOweSen: number;
   owedToYouSen: number;
+  /** What you've said you paid that the payer hasn't confirmed: not in `youOweSen`, still in `debts`. */
+  youWaitingSen: number;
   /** Who still owes whom, largest first. */
   debts: OutstandingDebt[];
 }
@@ -567,6 +569,7 @@ export async function getBillsDashboard(db: Db, actor: SessionUser, eventId: str
     stillOwedSen: sum(unpaid.map(row => row.amountSen)),
     youOweSen: sheet.youOweSen,
     owedToYouSen: sheet.owedToYouSen,
+    youWaitingSen: sum(unpaid.filter(row => row.participantId === me.participantId && row.paymentStatus === 'says_paid').map(row => row.amountSen)),
     debts,
   };
 }
