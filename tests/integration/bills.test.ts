@@ -133,6 +133,14 @@ describe('adding a bill', () => {
     for (let i = 0; i < 50; i++) await billFor(t.db, fariq, eventId);
     expect(await refusal(billFor(t.db, mei, eventId))).toMatchObject({ kind: 'limit', message: 'An event can have 50 bills at most.' });
   });
+
+  it('lets only one of two bills added at the same moment take the last place', async () => {
+    const { eventId } = await freshEvent();
+    for (let i = 0; i < 49; i++) await billFor(t.db, fariq, eventId);
+    const results = await Promise.allSettled([billFor(t.db, fariq, eventId), billFor(t.db, mei, eventId)]);
+    expect(results.map(r => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(await rows(bills, eq(bills.eventId, eventId))).toBe(50);
+  });
 });
 
 describe('meals', () => {
