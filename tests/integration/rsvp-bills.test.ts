@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { createTestDb, type TestDb } from './helpers/db';
+import { noDeadlock, someoneAnswering, untilSomeoneWaits } from './helpers/locks';
 import { addUser, billFor, eventWithMembers } from './helpers/people';
 import { refusal } from './helpers/rules';
 import { participants } from '../../src/lib/db/schema';
@@ -112,5 +113,32 @@ describe('bills and answers', () => {
     const billId = await billFor(t.db, aina, eventId);
     await answer(eventId, fariq, 'maybe');
     expect((await getBillForUser(t.db, fariq, billId)).you).toBeNull();
+  });
+});
+
+describe('adding a bill at the same moment as something else in the event', () => {
+  // Locks are the risk here, not the outcome (see helpers/locks.ts): the probe holds a row the way a real change would,
+  // then writes an Activity line (which names the event), while adding a bill needs that same row.
+  it("doesn't deadlock with the person adding it changing their answer", async () => {
+    const { aina, mei } = await people();
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [mei]);
+    // Mei answering: it holds her row, then writes a line about it. The bill she adds names her row as payer and creator.
+    const answering = await someoneAnswering(t, { eventId, participantId: pid(mei), userId: mei.id });
+    // Her row is held before the bill is added, so adding it is what has to wait for her row.
+    const adding = billFor(t.db, mei, eventId);
+    const outcomes = Promise.allSettled([answering.done, adding]);
+    try {
+      await untilSomeoneWaits(t);
+    } finally {
+      answering.letGo();
+    }
+    const [answered, added] = await outcomes;
+    noDeadlock(answered);
+    noDeadlock(added);
+    // Neither side has a reason to be refused: the line is written and the bill is there, with Mei as its payer.
+    expect(answered.status).toBe('fulfilled');
+    expect(added.status).toBe('fulfilled');
+    const { value: billId } = added as PromiseFulfilledResult<string>;
+    expect((await getBillForUser(t.db, mei, billId)).payer.participantId).toBe(pid(mei));
   });
 });
