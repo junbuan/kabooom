@@ -3,11 +3,13 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { getDb, withRetry } from '../../../lib/db/client';
 import { env, siteUrl } from '../../../lib/env';
 import { getMailer } from '../../../lib/mail/mailer';
+import { removeDeclinedAfterDate } from '../../../lib/membership';
 import { sendDueReminders } from '../../../lib/reminders';
 
 /**
- * The daily payment reminders (spec §6.4), called by Vercel's cron job at 01:00 UTC, 9 AM in Malaysia. Vercel
- * sends `Authorization: Bearer <CRON_SECRET>`; that secret is the only guard, since the job has no session.
+ * The daily job, called by Vercel's cron job at 01:00 UTC, 9 AM in Malaysia: the payment reminders (spec §6.4), and taking
+ * people who said Can't go off events whose day has come. Vercel sends `Authorization: Bearer <CRON_SECRET>`; that
+ * secret is the only guard, since the job has no session.
  */
 
 const json = (body: unknown, status = 200) =>
@@ -23,7 +25,13 @@ export const GET: APIRoute = async ({ request }) => {
   // With no secret set, nothing gets in.
   if (!secret || !sameSecret(request.headers.get('authorization') ?? '', `Bearer ${secret}`)) return json({ error: 'unauthorized' }, 401);
   // At 9 AM after a quiet night the free database may still be asleep: one retry while it wakes, as for pages.
-  // Trying again is safe: shares already claimed are never claimed twice.
-  const result = await withRetry(() => sendDueReminders({ db: getDb(), mailer: getMailer(), baseUrl: siteUrl() }));
-  return json(result);
+  // Trying again is safe: shares already claimed are never claimed twice, and people already taken off are skipped.
+  // The two don't depend on each other, so one failing never stops the other; the run still fails, to be seen and retried.
+  const [reminders, removals] = await Promise.allSettled([
+    withRetry(() => sendDueReminders({ db: getDb(), mailer: getMailer(), baseUrl: siteUrl() })),
+    withRetry(() => removeDeclinedAfterDate(getDb())),
+  ]);
+  if (reminders.status === 'rejected') throw reminders.reason;
+  if (removals.status === 'rejected') throw removals.reason;
+  return json({ ...reminders.value, removed: removals.value.removed });
 };

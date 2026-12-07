@@ -1,6 +1,6 @@
 import { formatMinor, impliedRate, rateText, RINGGIT } from '../currency';
 import { formatAmount } from '../money';
-import type { BillPosition, BillSummary, BillView, CloseBlocker, PaymentStatus, PersonStatus } from './read';
+import type { BillPosition, BillSummary, BillView, CloseBlocker, OutstandingDebt, PaymentStatus, PersonStatus } from './read';
 
 /** The words the bill screens use, kept in one place so the pages and the tests agree. */
 
@@ -135,4 +135,44 @@ export function yourStatusLine(you: { status: PersonStatus; note: string | null 
     case 'approved': return 'Approved';
     case 'sent_back': return you.note ? `Sent back: ${you.note}` : 'Sent back';
   }
+}
+
+/** "1 bill" or "3 bills". */
+export const billCountText = (n: number): string => (n === 1 ? '1 bill' : `${n} bills`);
+
+/**
+ * Where an event's bills stand, for the dashboard: "1 open · 2 being paid · 1 settled", leaving out what's zero. A closed
+ * bill is "being paid" until everyone on it has paid, and "settled" after.
+ */
+export function billStatesLine(counts: { total: number; open: number; settled: number }): string {
+  const beingPaid = counts.total - counts.open - counts.settled;
+  const parts = [
+    counts.open > 0 ? `${counts.open} open` : null,
+    beingPaid > 0 ? `${beingPaid} being paid` : null,
+    counts.settled > 0 ? `${counts.settled} settled` : null,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : 'No bills';
+}
+
+/** One line of the dashboard's "Who still owes": "You owe Aina RM 60.00", "Mei owes you RM 30.00", "Mei owes Aina RM 30.00". */
+export function debtLine(debt: Pick<OutstandingDebt, 'debtor' | 'debtorIsYou' | 'payer' | 'payerIsYou' | 'amountSen'>): string {
+  const who = debt.debtorIsYou ? 'You owe' : `${debt.debtor} owes`;
+  const to = debt.payerIsYou ? 'you' : debt.payer;
+  return `${who} ${to} ${formatAmount(debt.amountSen)}`;
+}
+
+/**
+ * What sits under the "You owe" tile. That tile counts only what you still have to pay, so what you've said you paid and the
+ * payer hasn't confirmed is named here: it is still in "Who still owes", and the two would otherwise look at odds.
+ */
+export function youOweNote(oweSen: number, waitingSen: number): string {
+  if (waitingSen > 0) return `${formatAmount(waitingSen)} paid, waiting to be confirmed`;
+  return oweSen > 0 ? 'on closed bills' : 'nothing to pay';
+}
+
+/** What sits under a debt: how many bills it's across, and any the debtor says they've paid and are waiting to be confirmed. */
+export function debtNote(debt: Pick<OutstandingDebt, 'billCount' | 'sayPaidCount'>): string {
+  const parts = [`across ${billCountText(debt.billCount)}`];
+  if (debt.sayPaidCount > 0) parts.push(debt.sayPaidCount === 1 ? '1 marked as paid, waiting to be confirmed' : `${debt.sayPaidCount} marked as paid, waiting to be confirmed`);
+  return parts.join(' · ');
 }

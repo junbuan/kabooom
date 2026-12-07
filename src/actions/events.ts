@@ -5,6 +5,7 @@ import { getDb } from '../lib/db/client';
 import { siteUrl } from '../lib/env';
 import { checkEvent, createEvent, deleteEvent, eventFields, eventInputSchema, setAnswer, updateEvent } from '../lib/events';
 import { inviteByEmail, retryInvite, type InviteDeps } from '../lib/invites';
+import { leaveEvent, removeMember } from '../lib/membership';
 import { joinByLink, resetJoinLink } from '../lib/join-links';
 import { getMailer } from '../lib/mail/mailer';
 import { actorOf, runRule } from './errors';
@@ -93,6 +94,20 @@ export const events = {
     input: z.object({ eventId: id }),
     handler: async ({ eventId }, context) => {
       await runRule(() => deleteEvent(getDb(), actorOf(context), eventId));
+    },
+  }),
+  leave: defineAction({
+    accept: 'form',
+    input: z.object({ eventId: id }),
+    handler: async ({ eventId }, context) => {
+      await runRule(() => leaveEvent(getDb(), actorOf(context), eventId));
+    },
+  }),
+  removeMember: defineAction({
+    accept: 'form',
+    input: z.object({ eventId: id, participantId: id }),
+    handler: async ({ eventId, participantId }, context) => {
+      await runRule(() => removeMember(getDb(), actorOf(context), eventId, participantId));
     },
   }),
 };

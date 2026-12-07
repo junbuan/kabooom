@@ -193,7 +193,11 @@
 /* A plan keeps its author's line breaks; a long address may break anywhere. */
 .plan-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .member-list, .invite-list { display: grid; gap: 2px; padding: 0; list-style: none; }
-.member-list li { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.member-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 40px; }
+/* The organiser's Remove sits at the end of a row; opened, its question takes the whole row beneath the name. */
+.member-remove { margin-left: auto; }
+.member-remove[open] { flex-basis: 100%; margin-left: 0; }
+.member-list .member-remove[open] summary { background: none; }
 .tag { padding: 2px 10px; border-radius: 99px; background: var(--panel); font-size: 0.8125rem; color: var(--ink); }
 .invite-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; }
 .sub-heading { margin-top: 8px; font-size: 1.125rem; line-height: 1.2; }
@@ -245,6 +249,19 @@
 .bill-row-title { font-weight: 600; overflow-wrap: anywhere; }
 .bill-row-status { font-size: 0.9375rem; color: var(--body-text); overflow-wrap: anywhere; }
 .bill-totals { font-size: 0.9375rem; color: var(--body-text); font-variant-numeric: tabular-nums; }
+/* An event's Bills page: four numbers across the top, then who still owes whom. */
+.bills-dashboard { display: grid; gap: 20px; }
+.bill-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0; }
+/* `align-content: start` keeps a tile's lines together when a neighbour's longer note makes the row taller, so values line up. */
+.bill-stat { display: grid; align-content: start; gap: 2px; padding: 16px 18px; border-radius: 18px; background: var(--tile); }
+.bill-stat dt { font-size: 0.875rem; color: var(--body-text); }
+.bill-stat dd { margin: 0; }
+.bill-stat-value { font-size: 1.375rem; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.bill-stat-note { font-size: 0.875rem; color: var(--muted); }
+.debt-list { display: grid; gap: 8px; padding: 0; list-style: none; }
+.debt-list li { display: grid; gap: 2px; padding: 12px 16px; border-radius: 14px; background: var(--tile); }
+.debt-line { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.debt-note { font-size: 0.875rem; color: var(--muted); }
 
 /* A bill's page and its add and edit forms. */
 .bill-form-page { display: grid; gap: 12px; }
@@ -306,6 +323,8 @@
 /* Deleting an event sits apart, at the end of its page. */
 .event-delete { display: grid; gap: 10px; justify-items: start; padding-top: 12px; border-top: 1px solid var(--line); }
 .event-deleted { margin-top: 16px; }
+/* Leaving asks twice: the second question sits inside the first and stands out from it. */
+.confirm-again > .confirm-body { background: var(--tile); }
 
 /* A payment QR code: white behind it, so phones can scan it from the screen. */
 .pay-qr { display: block; width: min(240px, 100%); height: auto; padding: 10px; border-radius: 14px; background: #fff; box-shadow: 0 1px 3px rgb(60 60 42 / .16); }
@@ -377,7 +396,7 @@
 .site-footer { margin-top: 72px; padding-top: 20px; border-top: 1px solid var(--line); text-align: center; font-size: 0.875rem; color: var(--muted); }
 
 /* Events: History and New event side by side in the header (spec §6.4). */
-.head-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .events-coming-up { margin-top: 24px; }
 
 /* Account, read-only (spec §6.3): each setting's name above what it's set to. */

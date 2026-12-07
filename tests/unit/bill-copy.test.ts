@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { actionErrorMessage } from '../../src/lib/messages';
-import { billHeadline, billLine, billRateLine, billStatusLine, billTotalText, totalsLine, yourStatusLine, closeHint, personStatusLabel, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
+import { billCountText, billHeadline, billStatesLine, billLine, debtLine, debtNote, billRateLine, billStatusLine, billTotalText, totalsLine, yourStatusLine, youOweNote, closeHint, personStatusLabel, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
 import type { BillPosition } from '../../src/lib/bills/read';
 
 describe('positionLine', () => {
@@ -140,5 +140,39 @@ describe('bills in other currencies', () => {
   it("words a share from the meal in the bill's currency, and a ringgit share as before", () => {
     expect(shareDetail(2000, 9809, 'CHF')).toBe('from your meal of CHF 20.00');
     expect(shareDetail(4000, 4320)).toBe('(meal RM 40.00 + RM 3.20 of the rest)');
+  });
+});
+
+describe('the dashboard lines', () => {
+  it('says where the bills stand, leaving out what is zero', () => {
+    expect(billStatesLine({ total: 0, open: 0, settled: 0 })).toBe('No bills');
+    expect(billStatesLine({ total: 4, open: 1, settled: 1 })).toBe('1 open · 2 being paid · 1 settled');
+    // A closed bill with someone still to pay is neither open nor settled.
+    expect(billStatesLine({ total: 1, open: 0, settled: 0 })).toBe('1 being paid');
+    expect(billStatesLine({ total: 2, open: 0, settled: 2 })).toBe('2 settled');
+  });
+
+  const debt = { debtor: 'Mei', debtorIsYou: false, payer: 'Aina', payerIsYou: false, amountSen: 3000, billCount: 1, sayPaidCount: 0 };
+
+  it('words who owes whom from the viewer\'s side', () => {
+    expect(debtLine(debt)).toBe('Mei owes Aina RM 30.00');
+    expect(debtLine({ ...debt, payerIsYou: true })).toBe('Mei owes you RM 30.00');
+    expect(debtLine({ ...debt, debtor: 'Fariq', debtorIsYou: true })).toBe('You owe Aina RM 30.00');
+  });
+
+  it('says how many bills it is across, and what is waiting to be confirmed', () => {
+    expect(billCountText(1)).toBe('1 bill');
+    expect(billCountText(3)).toBe('3 bills');
+    expect(debtNote(debt)).toBe('across 1 bill');
+    expect(debtNote({ billCount: 3, sayPaidCount: 1 })).toBe('across 3 bills · 1 marked as paid, waiting to be confirmed');
+    expect(debtNote({ billCount: 3, sayPaidCount: 2 })).toBe('across 3 bills · 2 marked as paid, waiting to be confirmed');
+  });
+
+  it('explains the "You owe" tile, naming what was paid and is waiting to be confirmed', () => {
+    expect(youOweNote(1560, 0)).toBe('on closed bills');
+    expect(youOweNote(0, 0)).toBe('nothing to pay');
+    // The tile counts only what is still to pay, so what is waiting is said beside it, whether or not anything else is owed.
+    expect(youOweNote(1560, 8715)).toBe('RM 87.15 paid, waiting to be confirmed');
+    expect(youOweNote(0, 8715)).toBe('RM 87.15 paid, waiting to be confirmed');
   });
 });

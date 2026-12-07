@@ -1,0 +1,102 @@
+---
+import AppLayout from '../../../../layouts/AppLayout.astro';
+import BillRow from '../../../../components/BillRow.astro';
+import Icon from '../../../../components/Icon.astro';
+import { billCountText, billLine, billStatesLine, billStatusLine, debtLine, debtNote, youOweNote } from '../../../../lib/bills/copy';
+import { getBillsDashboard, type BillsDashboard } from '../../../../lib/bills/read';
+import { getDb } from '../../../../lib/db/client';
+import { RuleError } from '../../../../lib/errors';
+import { formatAmount } from '../../../../lib/money';
+
+// An event's Bills page: everything about its bills on one screen, like Home's "Bills to sort out" but for this event,
+// with the event's totals and who still owes whom. Only people who have joined the event may see it.
+// The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
+const user = Astro.locals.user;
+if (!user) return Astro.redirect(`/signin?next=${encodeURIComponent(Astro.url.pathname)}`);
+
+let dash: BillsDashboard;
+try {
+  dash = await getBillsDashboard(getDb(), user, Astro.params.id ?? '');
+} catch (error) {
+  // Someone outside the event gets the same 404 as for an event that doesn't exist.
+  if (error instanceof RuleError && error.kind === 'not_found') return new Response(null, { status: 404 });
+  throw error;
+}
+const eventHref = `/events/${dash.eventId}`;
+const stats = [
+  { label: 'Total spent', value: formatAmount(dash.spentSen), note: billCountText(dash.bills.length) },
+  { label: 'You owe', value: formatAmount(dash.youOweSen), note: youOweNote(dash.youOweSen, dash.youWaitingSen) },
+  { label: 'Owed to you', value: formatAmount(dash.owedToYouSen), note: dash.owedToYouSen > 0 ? 'from your bills' : 'nothing owed' },
+  { label: 'Still to be paid', value: formatAmount(dash.stillOwedSen), note: billStatesLine({ total: dash.bills.length, open: dash.openCount, settled: dash.settledCount }) },
+];
+---
+<AppLayout title={`Bills · ${dash.eventTitle}`}>
+  <div class="bills-dashboard">
+    <a class="back-link" href={eventHref}>‹ {dash.eventTitle}</a>
+    <div class="section-head">
+      <h1 class="page-title">Bills</h1>
+      <a class="btn small" href={`${eventHref}/bills/new`} data-lift><Icon name="plus" /> Add a bill</a>
+    </div>
+
+    {dash.bills.length === 0 ? (
+      <p class="empty">No bills yet. Add one when someone pays.</p>
+    ) : (
+      <>
+        <dl class="bill-stats">
+          {stats.map(stat => (
+            <div class="bill-stat">
+              <dt>{stat.label}</dt>
+              <dd class="bill-stat-value">{stat.value}</dd>
+              <dd class="bill-stat-note">{stat.note}</dd>
+            </div>
+          ))}
+        </dl>
+
+        <section class="event-section" aria-labelledby="sort-heading">
+          <h2 id="sort-heading">To sort out</h2>
+          {dash.toSort.length === 0 ? (
+            <p class="event-note">Nothing is waiting on you.</p>
+          ) : (
+            <ul class="bill-list">
+              {dash.toSort.map(bill => (
+                <li>
+                  <BillRow href={`${eventHref}/bills/${bill.id}`} title={billLine(bill)} status={billStatusLine(bill)} statusKind={bill.status} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section class="event-section" aria-labelledby="owes-heading">
+          <h2 id="owes-heading">Who still owes</h2>
+          {dash.debts.length === 0 ? (
+            <p class="event-note">Nobody owes anything.</p>
+          ) : (
+            <>
+              <ul class="debt-list">
+                {dash.debts.map(debt => (
+                  <li>
+                    <span class="debt-line">{debtLine(debt)}</span>
+                    <span class="debt-note">{debtNote(debt)}</span>
+                  </li>
+                ))}
+              </ul>
+              <p class="bill-totals">{`${formatAmount(dash.stillOwedSen)} still to be paid in all. Amounts aren't netted between people.`}</p>
+            </>
+          )}
+        </section>
+
+        <section class="event-section" aria-labelledby="all-heading">
+          <h2 id="all-heading">All bills</h2>
+          <ul class="bill-list">
+            {dash.bills.map(bill => (
+              <li>
+                <BillRow href={`${eventHref}/bills/${bill.id}`} title={billLine(bill)} status={billStatusLine(bill)} statusKind={bill.status} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      </>
+    )}
+  </div>
+</AppLayout>

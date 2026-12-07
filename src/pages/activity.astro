@@ -5,6 +5,7 @@ import AnswerButtons from '../components/AnswerButtons.astro';
 import EventTile from '../components/EventTile.astro';
 import { listActivity, type ActivityRow } from '../lib/activity';
 import { activityHref, activityText, dayLabel, timeLabel, todoText } from '../lib/activity-copy';
+import { eventsLeftBy } from '../lib/membership';
 import { actionErrorMessage } from '../lib/messages';
 import { getDb } from '../lib/db/client';
 import { listTodo } from '../lib/todo';
@@ -30,7 +31,7 @@ const db = getDb();
 const now = new Date();
 // Older lines come on their own: the To do is about now, so it shows only with the newest lines.
 const olderPage = before !== undefined;
-const [todo, log] = await Promise.all([olderPage ? [] : listTodo(db, user, now), listActivity(db, user, { before })]);
+const [todo, log, eventsLeft] = await Promise.all([olderPage ? [] : listTodo(db, user, now), listActivity(db, user, { before }), eventsLeftBy(db, user)]);
 
 // The lines under their day ("Today", "Yesterday", "Sat, 14 Nov"), newest first.
 const days: { label: string; rows: ActivityRow[] }[] = [];
@@ -130,7 +131,7 @@ const billHref = (item: { eventId: string; billId: string }) => `/events/${item.
               <h3 class="log-day-label">{day.label}</h3>
               <ul class="log-list">
                 {day.rows.map(row => {
-                  const href = activityHref(row);
+                  const href = activityHref(row, eventsLeft);
                   const text = activityText(row, user.id);
                   return (
                     <li class="log-line">

@@ -12,6 +12,7 @@ import type { SessionUser } from './session';
 
 export type ActivityKind =
   | 'event_created' | 'event_edited' | 'answered' | 'invited' | 'link_reset'
+  | 'left_event' | 'removed_from_event' | 'auto_removed'
   | 'date_option_added' | 'date_option_removed' | 'date_picked'
   | 'bill_added' | 'bill_edited' | 'bill_deleted'
   | 'meal_entered' | 'meal_entered_for' | 'meal_approved' | 'meal_sent_back' | 'guest_added'

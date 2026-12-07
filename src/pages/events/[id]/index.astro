@@ -28,6 +28,15 @@ const here = `/events/${eventId}`;
 const deleteResult = Astro.getActionResult(actions.events.delete);
 if (deleteResult && !deleteResult.error) return Astro.redirect('/events?deleted=1');
 const deleteError = deleteResult?.error ? actionErrorMessage(deleteResult.error) : undefined;
+// Leaving lands on Events, which says so. A leave that was refused says why, here, so the person knows what's holding them.
+const leaveResult = Astro.getActionResult(actions.events.leave);
+if (leaveResult && !leaveResult.error) return Astro.redirect('/events?left=1');
+const leaveError = leaveResult?.error ? actionErrorMessage(leaveResult.error) : undefined;
+// Removing someone lands on a fresh copy of the page, which says so; a removal that didn't happen says why.
+const removeResult = Astro.getActionResult(actions.events.removeMember);
+if (removeResult && !removeResult.error) return Astro.redirect(`${here}?removed=1`);
+const removeError = removeResult?.error ? actionErrorMessage(removeResult.error) : undefined;
+const removed = Astro.url.searchParams.get('removed') === '1';
 const joinResult = Astro.getActionResult(actions.events.answer);
 if (joinResult && !joinResult.error) return Astro.redirect(here);
 // An answer that wasn't taken says why, rather than leaving the old answer showing with no explanation.
@@ -134,6 +143,10 @@ const retryError = retryResult?.error ? actionErrorMessage(retryResult.error) : 
     </header>
     {picked && <p class="notice" role="status">{`Date set to ${eventWhenText(event)}`}</p>}
     {voteError && <p class="notice notice-error" role="alert">{voteError}</p>}
+    {/* Up here with the other notices, where a page lands after an action: Remove and Leave are far down it. */}
+    {removed && <p class="notice" role="status">Member removed.</p>}
+    {removeError && <p class="notice notice-error" role="alert">{removeError}</p>}
+    {leaveError && <p class="notice notice-error" role="alert">{leaveError}</p>}
     {event.you.isOrganiser && <div><a class="btn secondary small" href={`/events/${event.id}/edit`} data-lift>Edit event</a></div>}
 
     <section class="event-section" aria-labelledby="answer-heading">
@@ -225,7 +238,10 @@ const retryError = retryResult?.error ? actionErrorMessage(retryResult.error) : 
           <section class="event-section" aria-labelledby="bills-heading">
             <div class="section-head">
               <h2 id="bills-heading">Bills</h2>
-              <a class="btn secondary small" href={`/events/${event.id}/bills/new`} data-lift><Icon name="plus" /> Add a bill</a>
+              <div class="head-actions">
+                {billList.bills.length > 0 && <a class="link-more" href={`/events/${event.id}/bills`} data-lift>Bills dashboard</a>}
+                <a class="btn secondary small" href={`/events/${event.id}/bills/new`} data-lift><Icon name="plus" /> Add a bill</a>
+              </div>
             </div>
             {billList.bills.length === 0 ? (
               <p class="event-note">No bills yet. Add one when someone pays.</p>
@@ -254,6 +270,19 @@ const retryError = retryResult?.error ? actionErrorMessage(retryResult.error) : 
                   <li>
                     <span>{member.name}</span>
                     {member.isOrganiser && <span class="tag">Organiser</span>}
+                    {event.you.isOrganiser && !member.isOrganiser && (
+                      <details class="confirm member-remove">
+                        <summary class="link-btn" aria-label={`Remove ${member.name}`}>Remove</summary>
+                        <div class="confirm-body">
+                          <p>{`Remove ${member.name} from ${event.title}? They won't be able to rejoin with the invite link.`}</p>
+                          <form method="POST" action={actions.events.removeMember}>
+                            <input type="hidden" name="eventId" value={event.id} />
+                            <input type="hidden" name="participantId" value={member.participantId} />
+                            <button class="btn danger small" type="submit">{`Remove ${member.name}`}</button>
+                          </form>
+                        </div>
+                      </details>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -333,6 +362,28 @@ const retryError = retryResult?.error ? actionErrorMessage(retryResult.error) : 
               </ul>
             )}
           </section>
+        )}
+
+        {!event.you.isOrganiser && (
+          <div class="event-delete event-leave">
+            {/* Two steps, so leaving is never an accident: Leave event, then Yes, leave, then the button that does it. */}
+            <details class="confirm">
+              <summary class="btn secondary small">Leave event</summary>
+              <div class="confirm-body">
+                <p>{`Leave ${event.title}? You won't see it or its bills any more.`}</p>
+                <details class="confirm confirm-again">
+                  <summary class="btn secondary small">Yes, leave</summary>
+                  <div class="confirm-body">
+                    <p>Are you sure? To get back in, you'd need the invite link or a new invitation.</p>
+                    <form method="POST" action={actions.events.leave}>
+                      <input type="hidden" name="eventId" value={event.id} />
+                      <button class="btn danger small" type="submit">Yes, I'm sure. Leave</button>
+                    </form>
+                  </div>
+                </details>
+              </div>
+            </details>
+          </div>
         )}
 
         {event.you.isOrganiser && (

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns, inArray, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { billPeople, billPhotos, billShares, bills, events, participants } from '../db/schema';
 import { ownTotalOf } from '../currency';
@@ -118,14 +118,15 @@ const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 /**
  * The people on a bill in bill order. Open: the members going (someone with no entry yet is "Not entered",
  * including people who joined after the bill was added) and any member with an entry whatever they answer,
- * then the people not on Kaboom. Closed: exactly the people with shares, so later joiners never appear.
+ * then the people not on Kaboom. Closed: exactly the people with shares, so later joiners never appear, and
+ * people who have since left the event stay, with their shares. An open bill never lists someone who has left.
  */
 function assemblePeople(members: EventMember[], rows: BillPersonRow[], shares: ShareRow[] | null): BillPerson[] {
   const shareOf = new Map((shares ?? []).map(share => [share.billPersonId, share]));
   const byParticipant = new Map(rows.filter(row => row.participantId !== null).map(row => [row.participantId!, row]));
   // `members` is everyone who answered, in bill order. An open bill lists the Going ones, and anyone who
   // already has an entry whatever they answer now; a closed bill keeps exactly its shares (spec §6.2.4).
-  const listed = members.filter(member => member.answer === 'going' || byParticipant.has(member.participantId));
+  const listed = members.filter(member => (shares !== null || !member.left) && (member.answer === 'going' || byParticipant.has(member.participantId)));
   const guests = rows.filter(row => row.guestName !== null);
   const toShare = (rowId: string | null): BillPerson['share'] => {
     const share = rowId ? shareOf.get(rowId) : undefined;
@@ -208,7 +209,7 @@ export function someonePaid(
  */
 async function billForMember(db: Db, actor: SessionUser, billId: string, inEvent?: string): Promise<{ bill: BillRow; eventTitle: string; me: MemberContext }> {
   const [found] = await db.select({
-    bill: bills, eventTitle: events.title, me: { id: participants.id, role: participants.role, answer: participants.answer },
+    bill: bills, eventTitle: events.title, me: { id: participants.id, role: participants.role, answer: participants.answer, leftAt: participants.leftAt },
   })
     .from(bills)
     .innerJoin(events, eq(events.id, bills.eventId))
@@ -226,8 +227,8 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
   const [[photo], payTo, members, rows, shares] = await Promise.all([
     db.select({ billId: billPhotos.billId }).from(billPhotos).where(eq(billPhotos.billId, bill.id)),
     getProfileOfParticipant(db, bill.payerParticipantId),
-    // Everyone who answered, so a payer or a person with a share who can't go any more keeps their place and name.
-    listMembers(db, bill.eventId, 'answered'),
+    // Everyone who ever answered, so a payer or a person with a share who has since left keeps their place and name.
+    listMembers(db, bill.eventId, 'ever'),
     rowsOf(db, [bill.id]),
     status === 'closed' ? sharesOf(db, [bill.id]) : null,
   ]);
@@ -276,9 +277,9 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
     canReopen: status === 'closed' && canManage
       && !someonePaid(records.map(p => ({ participantId: p.participantId, paymentStatus: p.share?.paymentStatus ?? 'owed', amountSen: p.share?.amountSen ?? 0 })), bill.payerParticipantId),
     ...blocker,
-    // Someone Going can be chosen to pay; whoever already paid stays a choice whatever they answer (spec §6.2.4),
-    // or the Edit form would quietly hand the bill to someone else.
-    members: members.filter(m => m.answer === 'going' || m.participantId === bill.payerParticipantId)
+    // Someone Going can be chosen to pay; whoever already paid stays a choice whatever they answer or if they've left
+    // (spec §6.2.4), or the Edit form would quietly hand the bill to someone else.
+    members: members.filter(m => m.participantId === bill.payerParticipantId || (!m.left && m.answer === 'going'))
       .map(m => ({ participantId: m.participantId, name: m.name })),
   };
 }
@@ -400,7 +401,7 @@ async function billSheet(
   );
   const [rows, membersByEvent, titles, people, shares] = await Promise.all([
     db.select().from(bills).where(theirs).orderBy(desc(bills.createdAt), desc(bills.id)),
-    listMembersByEvent(db, eventIds, 'answered'),
+    listMembersByEvent(db, eventIds, 'ever'),
     db.select({ id: events.id, title: events.title }).from(events).where(inArray(events.id, eventIds)),
     db.select(getTableColumns(billPeople)).from(billPeople).innerJoin(bills, eq(bills.id, billPeople.billId)).where(theirs)
       .orderBy(asc(billPeople.createdAt), asc(billPeople.id)),
@@ -461,6 +462,12 @@ export async function listBillsForEvent(
   return billSheet(db, [await requireMember(db, actor, eventId)]);
 }
 
+/** The bills that aren't finished for you: the ones whose next move is yours first, then the rest, each in the order given. */
+function toSortOut(sheetBills: EventBill[]): PendingBill[] {
+  const pending = sheetBills.filter(bill => isPending(bill.position)).map(bill => ({ ...bill, needsYou: needsYou(bill.position) }));
+  return [...pending.filter(bill => bill.needsYou), ...pending.filter(bill => !bill.needsYou)];
+}
+
 /**
  * Every bill that isn't finished for you, across the events you've joined (spec §6.2):
  * the ones whose next move is yours first, then the rest, newest first within each; plus the totals.
@@ -469,13 +476,100 @@ export async function listPendingBills(db: Db, actor: SessionUser): Promise<{ bi
   const memberships = await db
     .select({ eventId: participants.eventId, participantId: participants.id, role: participants.role })
     .from(participants)
-    .where(and(eq(participants.userId, actor.id), ne(participants.answer, 'invited')));
+    .where(and(eq(participants.userId, actor.id), ne(participants.answer, 'invited'), isNull(participants.leftAt)));
   const sheet = await billSheet(db, memberships.map(m => ({ eventId: m.eventId, participantId: m.participantId, isOrganiser: m.role === 'host' })),
     { outstanding: true });
-  const pending = sheet.bills.filter(bill => isPending(bill.position)).map(bill => ({ ...bill, needsYou: needsYou(bill.position) }));
+  return { bills: toSortOut(sheet.bills), youOweSen: sheet.youOweSen, owedToYouSen: sheet.owedToYouSen };
+}
+
+/** What one person still owes one payer across an event's closed bills, with nothing netted off (Bill split §6.9). */
+export interface OutstandingDebt {
+  debtor: string;
+  debtorIsYou: boolean;
+  payer: string;
+  payerIsYou: boolean;
+  /** Everything they owe the payer that the payer hasn't confirmed, including what they say they've paid. */
+  amountSen: number;
+  /** How many bills it's across, and how many of those the debtor says they've paid and are waiting to be confirmed. */
+  billCount: number;
+  sayPaidCount: number;
+}
+
+/** Everything about an event's bills on one page, as the actor sees it: Home's "Bills to sort out", for one event, and more. */
+export interface BillsDashboard {
+  eventId: string;
+  eventTitle: string;
+  /** Every bill, newest first. */
+  bills: EventBill[];
+  /** The ones that aren't finished for you, as on Home. */
+  toSort: PendingBill[];
+  /** The total of every bill in ringgit, and how many are still open. */
+  spentSen: number;
+  openCount: number;
+  /** Bills that are closed with nothing left to pay, and the ringgit still to be paid across all the closed ones. */
+  settledCount: number;
+  stillOwedSen: number;
+  youOweSen: number;
+  owedToYouSen: number;
+  /** What you've said you paid that the payer hasn't confirmed: not in `youOweSen`, still in `debts`. */
+  youWaitingSen: number;
+  /** Who still owes whom, largest first. */
+  debts: OutstandingDebt[];
+}
+
+/** An event's bills as a dashboard, for a member of the event (anyone else gets not_found). */
+export async function getBillsDashboard(db: Db, actor: SessionUser, eventId: string): Promise<BillsDashboard> {
+  const me = await requireMember(db, actor, eventId);
+  const [sheet, [event], members, unpaid] = await Promise.all([
+    billSheet(db, [me]),
+    db.select({ title: events.title }).from(events).where(eq(events.id, eventId)),
+    // Everyone who ever answered, so a debt to or from someone who has since left still names them.
+    listMembers(db, eventId, 'ever'),
+    db.select({
+      billId: bills.id, payerParticipantId: bills.payerParticipantId, amountSen: billShares.amountSen, paymentStatus: billShares.paymentStatus,
+      participantId: billPeople.participantId, billPersonId: billPeople.id, guestName: billPeople.guestName,
+    })
+      .from(billShares)
+      .innerJoin(bills, eq(bills.id, billShares.billId))
+      .innerJoin(billPeople, eq(billPeople.id, billShares.billPersonId))
+      .where(and(eq(bills.eventId, eventId), ne(billShares.paymentStatus, 'paid'), gt(billShares.amountSen, 0))),
+  ]);
+  if (!event) throw notFound();
+  const nameOf = new Map(members.map(m => [m.participantId, m.name]));
+
+  const grouped = new Map<string, OutstandingDebt & { billIds: Set<string> }>();
+  for (const row of unpaid) {
+    // A person on Kaboom is told apart by their place in the event; someone who isn't, by their row on the bill.
+    const key = `${row.participantId ?? `guest:${row.billPersonId}`}>${row.payerParticipantId}`;
+    const debt = grouped.get(key) ?? {
+      debtor: row.participantId ? nameOf.get(row.participantId) ?? '' : row.guestName ?? '',
+      debtorIsYou: row.participantId === me.participantId,
+      payer: nameOf.get(row.payerParticipantId) ?? '',
+      payerIsYou: row.payerParticipantId === me.participantId,
+      amountSen: 0, billCount: 0, sayPaidCount: 0, billIds: new Set<string>(),
+    };
+    debt.amountSen += row.amountSen;
+    debt.billIds.add(row.billId);
+    if (row.paymentStatus === 'says_paid') debt.sayPaidCount += 1;
+    grouped.set(key, debt);
+  }
+  const debts = [...grouped.values()]
+    .map(({ billIds, ...debt }) => ({ ...debt, billCount: billIds.size }))
+    .sort((a, b) => b.amountSen - a.amountSen || a.debtor.localeCompare(b.debtor) || a.payer.localeCompare(b.payer));
+
+  const billsWithDebt = new Set(unpaid.map(row => row.billId));
   return {
-    bills: [...pending.filter(bill => bill.needsYou), ...pending.filter(bill => !bill.needsYou)],
+    eventId,
+    eventTitle: event.title,
+    bills: sheet.bills,
+    toSort: toSortOut(sheet.bills),
+    spentSen: sum(sheet.bills.map(bill => bill.totalSen)),
+    openCount: sheet.bills.filter(bill => bill.status === 'open').length,
+    settledCount: sheet.bills.filter(bill => bill.status === 'closed' && !billsWithDebt.has(bill.id)).length,
+    stillOwedSen: sum(unpaid.map(row => row.amountSen)),
     youOweSen: sheet.youOweSen,
     owedToYouSen: sheet.owedToYouSen,
+    youWaitingSen: sum(unpaid.filter(row => row.participantId === me.participantId && row.paymentStatus === 'says_paid').map(row => row.amountSen)),
+    debts,
   };
 }

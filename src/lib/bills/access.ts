@@ -1,4 +1,4 @@
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, isNull, ne } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { bills, participants, user } from '../db/schema';
 import { ownTotalOf } from '../currency';
@@ -74,13 +74,13 @@ export function mustManage(bill: BillContext): void {
 
 /**
  * The name of a member of `eventId`: anyone who answered, or with `going`, only someone Going, as a bill's payer must
- * be (spec §6.2.4). Anyone else (not invited, not answered, another event) is not_found.
+ * be (spec §6.2.4). Anyone else (not invited, not answered, left the event, another event) is not_found.
  */
 export async function memberName(db: Db, eventId: string, participantId: string, who: 'answered' | 'going' = 'answered'): Promise<string> {
   const [row] = await db.select({ name: user.name }).from(participants)
     .innerJoin(user, eq(user.id, participants.userId))
     .where(and(
-      eq(participants.id, participantId), eq(participants.eventId, eventId),
+      eq(participants.id, participantId), eq(participants.eventId, eventId), isNull(participants.leftAt),
       who === 'going' ? eq(participants.answer, 'going') : ne(participants.answer, 'invited'),
     ));
   if (!row) throw notFound();
