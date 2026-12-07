@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { count, eq } from 'drizzle-orm';
 import { createTestDb, type TestDb } from './helpers/db';
 import { addUser, eventWithMembers } from './helpers/people';
+import { noDeadlock, someoneAnswering, untilSomeoneWaits } from './helpers/locks';
 import { refusal } from './helpers/rules';
 import { emailLog, events, participants } from '../../src/lib/db/schema';
 import { getEventForUser } from '../../src/lib/events';
@@ -124,5 +125,32 @@ describe('an event\'s invite link', () => {
     expect(await tokenOf(eventId)).not.toBe(old);
     expect(await openJoinLink(t.db, old, null)).toEqual({ kind: 'invalid' });
     expect((await refusal(joinByLink(t.db, mei, old, 'going'))).kind).toBe('not_found');
+  });
+});
+
+describe('joining at the same moment as something else in the event', () => {
+  // Locks are the risk here, not the outcome (see helpers/locks.ts): the probe holds a row the way a real change would,
+  // then writes an Activity line (which names the event), while joining needs that same row.
+  it("doesn't deadlock with someone changing their answer", async () => {
+    const { aina, mei } = await people();
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [mei]);
+    const token = await tokenOf(eventId);
+    // Mei answering: it holds her row, then writes a line about it. Joining again with another answer changes that row.
+    const answering = await someoneAnswering(t, { eventId, participantId: pid(mei), userId: mei.id });
+    // Her row is held before the join starts, so the join is the one that has to wait for it.
+    const joining = joinByLink(t.db, mei, token, 'maybe');
+    const outcomes = Promise.allSettled([answering.done, joining]);
+    try {
+      await untilSomeoneWaits(t);
+    } finally {
+      answering.letGo();
+    }
+    const [answered, joined] = await outcomes;
+    noDeadlock(answered);
+    noDeadlock(joined);
+    // Neither side has a reason to be refused: the line is written and her answer is the one from the link.
+    expect(answered.status).toBe('fulfilled');
+    expect(joined.status).toBe('fulfilled');
+    expect((await rowsIn(eventId)).find(r => r.userId === mei.id)?.answer).toBe('maybe');
   });
 });

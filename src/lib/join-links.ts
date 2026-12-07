@@ -64,11 +64,15 @@ export async function openJoinLink(db: Db, token: string, actor: SessionUser | n
 /**
  * Joins through the link: an invitation already sent to the person is used, otherwise they're added as a guest.
  * The event's row is locked first, so two taps never make two rows and two newcomers can't both take the last place.
+ * It is locked "for no key update", not "for update": that still keeps out everything else that locks the row to change
+ * who is in the event, but not a row that only points at it. Someone answering holds their own row, then writes an
+ * Activity line naming the event; with "for update" here, that line would wait for this while this waits for their row,
+ * and Postgres would end one of the two with "deadlock detected".
  */
 export async function joinByLink(db: Db, actor: SessionUser, token: string, answer: Answer, now = new Date()): Promise<{ eventId: string }> {
   return db.transaction(async tx => {
     const [event] = await tx.select({ id: events.id, title: events.title, hostId: events.hostId }).from(events)
-      .where(eq(events.joinToken, token)).for('update');
+      .where(eq(events.joinToken, token)).for('no key update');
     if (!event) throw notFound();
     // Answering through the link shows in the person's and the organiser's Activity (spec §6.6).
     const answered = (previous: AnswerState) => recordActivity(tx, {
