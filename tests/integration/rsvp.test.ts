@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { createTestDb, type TestDb } from './helpers/db';
+import { noDeadlock, untilSomeoneWaits } from './helpers/locks';
 import { addUser, eventWithMembers } from './helpers/people';
 import { refusal } from './helpers/rules';
-import { events, participants } from '../../src/lib/db/schema';
+import { bills, events, participants } from '../../src/lib/db/schema';
 import { getEventForUser, listEventsForUser, requireMember, setAnswer } from '../../src/lib/events';
 import { newId } from '../../src/lib/ids';
 
@@ -52,5 +53,43 @@ describe('answering an event', () => {
     await setAnswer(t.db, fariq, eventId, 'maybe');
     expect((await listEventsForUser(t.db, mei)).past.map(e => e.id)).toEqual([]);
     expect((await listEventsForUser(t.db, fariq)).past.map(e => e.id)).toEqual([eventId]);
+  });
+});
+
+describe('answering at the same moment as something else in the event', () => {
+  // Locks are the risk here, not the outcome (see helpers/locks.ts). This time the rule is answering and the probe is on
+  // the other side: it holds the event's row, as a rule does to serialise changes to the event, and then adds a bill that
+  // names the person answering. The bill needs a share of that person's row, and their line needs a share of the event's.
+  it("doesn't deadlock with something that holds the event, then names the person answering", async () => {
+    const { aina, mei } = await people();
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [mei]);
+    let holding!: () => void;
+    const holdsEvent = new Promise<void>(resolve => { holding = resolve; });
+    let letGo!: () => void;
+    const hold = new Promise<void>(resolve => { letGo = resolve; });
+    const adding = t.db.transaction(async tx => {
+      await tx.select({ id: events.id }).from(events).where(eq(events.id, eventId)).for('update');
+      holding();
+      await hold;
+      await tx.insert(bills).values({
+        id: newId(), eventId, payerParticipantId: pid(mei), createdByParticipantId: pid(mei), description: 'Haidilao SS15', totalSen: 27550,
+      });
+    });
+    await Promise.race([holdsEvent, adding]);
+    // The event is held before Mei answers, so her line is the one that has to wait for it.
+    const answering = setAnswer(t.db, mei, eventId, 'maybe');
+    const outcomes = Promise.allSettled([adding, answering]);
+    try {
+      await untilSomeoneWaits(t);
+    } finally {
+      letGo();
+    }
+    const [added, answered] = await outcomes;
+    noDeadlock(added);
+    noDeadlock(answered);
+    // Neither side has a reason to be refused: the bill is added and her answer is saved.
+    expect(added.status).toBe('fulfilled');
+    expect(answered.status).toBe('fulfilled');
+    expect((await getEventForUser(t.db, mei, eventId)).you.answer).toBe('maybe');
   });
 });

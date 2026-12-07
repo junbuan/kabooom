@@ -363,7 +363,11 @@ export async function setAnswer(db: Db, actor: SessionUser, eventId: string, ans
   await db.transaction(async tx => {
     // Read the answer again under a lock: a double tap sends the same answer twice at once, and only the first may
     // change anything or write a line. The second sees what the first saved, so it does nothing, or is a change.
-    const [current] = await tx.select({ answer: participants.answer }).from(participants).where(eq(participants.id, row.id)).for('update');
+    // The lock is "for no key update", not "for update": it still makes the second tap wait, but a row that only points at
+    // this person (a bill they paid, their entry on one) needn't. With "for update" such a row, added by a rule that holds
+    // the event's row, would wait for this while the line below waits for the event's row, and Postgres would end one of
+    // the two with "deadlock detected".
+    const [current] = await tx.select({ answer: participants.answer }).from(participants).where(eq(participants.id, row.id)).for('no key update');
     if (!current) throw notFound();
     if (current.answer === answer) return;
     await tx.update(participants).set({ answer, answeredAt: now }).where(eq(participants.id, row.id));
