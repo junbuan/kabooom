@@ -68,6 +68,14 @@ export function activityText(row: ActivityRow, viewerId: string): string {
     }
     case 'link_reset':
       return `${actor} made a new invite link for ${event}.`;
+    case 'left_event':
+      return `${actor} left ${event}.`;
+    case 'removed_from_event':
+      return byYou ? `You removed ${subject} from ${event}.` : aboutYou ? `${actor} removed you from ${event}.` : `${actor} removed ${subject} from ${event}.`;
+    case 'auto_removed':
+      return aboutYou
+        ? `You were taken off ${event}: you said Can't go, and its day has come.`
+        : `${subject} was taken off ${event}: they said Can't go, and its day has come.`;
     case 'date_option_added':
       return `${actor} added ${d.when} to the date vote for ${event}.`;
     case 'date_option_removed':
@@ -132,8 +140,12 @@ export function activityText(row: ActivityRow, viewerId: string): string {
   }
 }
 
-/** Where a line leads: its bill, its event once the bill is gone, or nowhere. */
-export function activityHref(row: ActivityRow): string | null {
+/**
+ * Where a line leads: its bill, its event once the bill is gone, or nowhere. An event the viewer has left (`unreachable`)
+ * is nowhere: its pages are no longer theirs to open, though what happened in it stays in their log.
+ */
+export function activityHref(row: ActivityRow, unreachable?: ReadonlySet<string>): string | null {
+  if (row.eventId && unreachable?.has(row.eventId)) return null;
   if (row.eventId && row.billId) return `/events/${row.eventId}/bills/${row.billId}`;
   if (row.eventId) return `/events/${row.eventId}`;
   return null;

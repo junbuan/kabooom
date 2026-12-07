@@ -1,0 +1,341 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { eq } from 'drizzle-orm';
+import { createTestDb, type TestDb } from './helpers/db';
+import { addUser, billFor, eventWithMembers, participantOf } from './helpers/people';
+import { refusal } from './helpers/rules';
+import { activity, eventDateOptions, eventDateVotes, events } from '../../src/lib/db/schema';
+import { getEventForUser, listEventsForUser, requireMember, setAnswer } from '../../src/lib/events';
+import { addDateOption, getDateVote, setCanMake } from '../../src/lib/date-vote';
+import { enterMealFor, markNotOnBill } from '../../src/lib/bills/write';
+import { closeBill, confirmPaid, markIPaid } from '../../src/lib/bills/settle';
+import { getBillForUser, listPendingBills } from '../../src/lib/bills/read';
+import { inviteByEmail, openInvite, type InviteDeps } from '../../src/lib/invites';
+import { joinByLink, openJoinLink } from '../../src/lib/join-links';
+import { createCaptureMailer, readCaptured } from '../../src/lib/mail/capture';
+import { leaveEvent, removeDeclinedAfterDate, removeMember } from '../../src/lib/membership';
+import type { SessionUser } from '../../src/lib/session';
+
+/** Leaving an event, being removed by the organiser, and the automatic removal of people who can't go. */
+
+let t: TestDb;
+beforeAll(async () => { t = await createTestDb(); });
+afterAll(async () => { await t.drop(); });
+
+const people = async () => ({
+  aina: await addUser(t.db, 'Aina'), fariq: await addUser(t.db, 'Fariq'), mei: await addUser(t.db, 'Mei'), sam: await addUser(t.db, 'Sam'),
+});
+const member = (participantId: string) => `member:${participantId}`;
+const tokenOf = async (eventId: string) => (await t.db.select({ token: events.joinToken }).from(events).where(eq(events.id, eventId)))[0].token;
+const linesFor = async (person: SessionUser) => (await t.db.select().from(activity).where(eq(activity.userId, person.id))).map(row => row.kind);
+
+/** An equal-split bill paid by Aina and closed, so each person who is Going owes a share. */
+async function closedBill(eventId: string, payer: SessionUser) {
+  const billId = await billFor(t.db, payer, eventId, { splitMode: 'equal', total: '90.00' });
+  await closeBill(t.db, payer, billId);
+  return billId;
+}
+
+describe('leaving an event', () => {
+  it('takes you out of the event, its lists and its counts, and tells you and the organiser', async () => {
+    const { aina, fariq, mei } = await people();
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    await leaveEvent(t.db, mei, eventId);
+
+    await expect(requireMember(t.db, mei, eventId)).rejects.toMatchObject({ kind: 'not_found' });
+    await expect(getEventForUser(t.db, mei, eventId)).rejects.toMatchObject({ kind: 'not_found' });
+    const lists = await listEventsForUser(t.db, mei);
+    expect([...lists.upcoming, ...lists.invitations, ...lists.past].map(e => e.id)).not.toContain(eventId);
+
+    const view = await getEventForUser(t.db, fariq, eventId);
+    expect(view.members.map(m => m.name)).toEqual(['Aina', 'Fariq']);
+    expect((await listEventsForUser(t.db, fariq)).upcoming.find(e => e.id === eventId)?.memberCount).toBe(2);
+
+    expect(await linesFor(mei)).toContain('left_event');
+    expect(await linesFor(aina)).toContain('left_event');
+    expect(await linesFor(fariq)).not.toContain('left_event');
+  });
+
+  it("keeps the row, so what's already recorded stays", async () => {
+    const { aina, mei } = await people();
+    const { eventId } = await eventWithMembers(t.db, aina, [mei]);
+    await leaveEvent(t.db, mei, eventId);
+    const row = await participantOf(t.db, eventId, mei);
+    expect(row).toMatchObject({ answer: 'going', leftReason: 'left' });
+    expect(row.leftAt).toBeInstanceOf(Date);
+  });
+
+  it("won't let the organiser leave, or someone who isn't in the event", async () => {
+    const { aina, mei, sam } = await people();
+    const { eventId } = await eventWithMembers(t.db, aina, [mei]);
+    expect(await refusal(leaveEvent(t.db, aina, eventId))).toMatchObject({ kind: 'conflict' });
+    expect((await refusal(leaveEvent(t.db, sam, eventId))).kind).toBe('not_found');
+    // Leaving twice: the second time they're no longer in it.
+    await leaveEvent(t.db, mei, eventId);
+    expect((await refusal(leaveEvent(t.db, mei, eventId))).kind).toBe('not_found');
+  });
+
+  it('takes your ticks off the date vote', async () => {
+    const { aina, fariq, mei } = await people();
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    const { id: optionId } = await addDateOption(t.db, aina, eventId, { startDate: '2027-02-06', startTime: '', endDate: '', endTime: '' });
+    await setCanMake(t.db, mei, eventId, optionId, true);
+    await setCanMake(t.db, fariq, eventId, optionId, true);
+    await leaveEvent(t.db, mei, eventId);
+    expect((await getDateVote(t.db, fariq, eventId))!.options[0].names).toEqual(['Fariq']);
+    expect(await t.db.select().from(eventDateVotes)).toHaveLength(1);
+  });
+
+  it('lets someone who said Maybe or Can\'t go leave too', async () => {
+    const { aina, fariq, mei } = await people();
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    await setAnswer(t.db, fariq, eventId, 'maybe');
+    await setAnswer(t.db, mei, eventId, 'declined');
+    await leaveEvent(t.db, fariq, eventId);
+    await leaveEvent(t.db, mei, eventId);
+    expect((await getEventForUser(t.db, aina, eventId)).members.map(m => m.name)).toEqual(['Aina']);
+  });
+});
+
+describe('leaving while money is unsettled', () => {
+  it('is refused while you are still on a bill that is open', async () => {
+    const { aina, fariq } = await people();
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq]);
+    const billId = await billFor(t.db, aina, eventId);
+    await enterMealFor(t.db, aina, billId, pid(fariq), '40');
+    expect(await refusal(leaveEvent(t.db, fariq, eventId))).toMatchObject({ kind: 'conflict' });
+    expect(await refusal(removeMember(t.db, aina, eventId, pid(fariq)))).toMatchObject({ kind: 'conflict' });
+    // Marked as not on the bill, they're free to go.
+    await markNotOnBill(t.db, aina, billId, member(pid(fariq)));
+    await leaveEvent(t.db, fariq, eventId);
+  });
+
+  it("is refused for the payer of an open bill: nobody else could close it", async () => {
+    const { aina, fariq } = await people();
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq]);
+    await billFor(t.db, fariq, eventId);
+    expect(await refusal(leaveEvent(t.db, fariq, eventId))).toMatchObject({ kind: 'conflict' });
+  });
+
+  it('is refused while you owe on a closed bill, and allowed once the payer has confirmed it', async () => {
+    const { aina, fariq, mei } = await people();
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    const billId = await closedBill(eventId, aina);
+    expect(await refusal(leaveEvent(t.db, fariq, eventId))).toMatchObject({ kind: 'conflict' });
+    await markIPaid(t.db, fariq, billId);
+    // Saying you paid isn't being paid.
+    expect(await refusal(leaveEvent(t.db, fariq, eventId))).toMatchObject({ kind: 'conflict' });
+    await confirmPaid(t.db, aina, billId, member(pid(fariq)));
+    await leaveEvent(t.db, fariq, eventId);
+    expect((await refusal(requireMember(t.db, fariq, eventId))).kind).toBe('not_found');
+  });
+
+  it('is refused for the payer while others still owe them', async () => {
+    const { aina, fariq, mei } = await people();
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    await closedBill(eventId, fariq);
+    expect(await refusal(removeMember(t.db, aina, eventId, pid(fariq)))).toMatchObject({ kind: 'conflict' });
+  });
+
+  it('leaves a settled bill showing everyone, the person who left included', async () => {
+    const { aina, fariq, mei } = await people();
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    const billId = await closedBill(eventId, fariq);
+    await markIPaid(t.db, aina, billId);
+    await confirmPaid(t.db, fariq, billId, member(pid(aina)));
+    await markIPaid(t.db, mei, billId);
+    await confirmPaid(t.db, fariq, billId, member(pid(mei)));
+    await leaveEvent(t.db, fariq, eventId);
+    await leaveEvent(t.db, mei, eventId);
+
+    const bill = await getBillForUser(t.db, aina, billId);
+    expect(bill.payer.name).toBe('Fariq');
+    expect(bill.people.map(p => p.name)).toEqual(['Aina', 'Fariq', 'Mei']);
+    expect(bill.people.every(p => p.share?.paymentStatus === 'paid')).toBe(true);
+    // Mei is out of the event, so can't be chosen as a payer. Fariq stays a choice because they paid this bill:
+    // without them the Edit form would quietly hand the bill to someone else.
+    expect(bill.members.map(m => m.name)).toEqual(['Aina', 'Fariq']);
+    await expect(getBillForUser(t.db, fariq, billId)).rejects.toMatchObject({ kind: 'not_found' });
+    expect((await listPendingBills(t.db, fariq)).bills).toEqual([]);
+  });
+});
+
+describe('removing someone', () => {
+  it('lets the organiser remove a member, and tells both of them', async () => {
+    const { aina, fariq, mei } = await people();
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    await removeMember(t.db, aina, eventId, pid(mei));
+    await expect(getEventForUser(t.db, mei, eventId)).rejects.toMatchObject({ kind: 'not_found' });
+    expect((await getEventForUser(t.db, fariq, eventId)).members.map(m => m.name)).toEqual(['Aina', 'Fariq']);
+    expect(await participantOf(t.db, eventId, mei)).toMatchObject({ leftReason: 'removed' });
+    expect(await linesFor(aina)).toContain('removed_from_event');
+    expect(await linesFor(mei)).toContain('removed_from_event');
+  });
+
+  it('is for the organiser only, and never reaches the organiser, an outsider or an unanswered invitation', async () => {
+    const { aina, fariq, mei, sam } = await people();
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    expect((await refusal(removeMember(t.db, fariq, eventId, pid(mei)))).kind).toBe('forbidden');
+    expect((await refusal(removeMember(t.db, sam, eventId, pid(mei)))).kind).toBe('not_found');
+    expect(await refusal(removeMember(t.db, aina, eventId, pid(aina)))).toMatchObject({ kind: 'conflict' });
+    const other = await eventWithMembers(t.db, aina, [sam]);
+    // A person from another event can't be named through this one.
+    expect((await refusal(removeMember(t.db, aina, eventId, other.pid(sam)))).kind).toBe('not_found');
+    expect((await refusal(removeMember(t.db, aina, eventId, 'nobody'))).kind).toBe('not_found');
+  });
+});
+
+describe('coming back', () => {
+  it('lets someone who left rejoin through the invite link', async () => {
+    const { aina, mei } = await people();
+    const { eventId } = await eventWithMembers(t.db, aina, [mei]);
+    const token = await tokenOf(eventId);
+    await leaveEvent(t.db, mei, eventId);
+    expect(await openJoinLink(t.db, token, mei)).toMatchObject({ kind: 'summary' });
+    await joinByLink(t.db, mei, token, 'maybe');
+    expect((await getEventForUser(t.db, mei, eventId)).you).toMatchObject({ answer: 'maybe', joined: true });
+    expect(await participantOf(t.db, eventId, mei)).toMatchObject({ leftAt: null, leftReason: null });
+  });
+
+  it('keeps someone the organiser removed out, even with the link', async () => {
+    const { aina, mei } = await people();
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [mei]);
+    const token = await tokenOf(eventId);
+    await removeMember(t.db, aina, eventId, pid(mei));
+    expect(await openJoinLink(t.db, token, mei)).toEqual({ kind: 'removed' });
+    expect((await refusal(joinByLink(t.db, mei, token, 'going'))).kind).toBe('conflict');
+    await expect(getEventForUser(t.db, mei, eventId)).rejects.toMatchObject({ kind: 'not_found' });
+  });
+
+  it("doesn't count people who left toward the event's limit of 50", async () => {
+    const { aina, mei, sam } = await people();
+    const { eventId } = await eventWithMembers(t.db, aina, [mei]);
+    const token = await tokenOf(eventId);
+    await leaveEvent(t.db, mei, eventId);
+    await joinByLink(t.db, sam, token, 'going');
+    expect((await getEventForUser(t.db, aina, eventId)).members.map(m => m.name)).toEqual(['Aina', 'Sam']);
+  });
+});
+
+describe('inviting someone back by email', () => {
+  const tokenIn = (text: string) => /\/invite\/([A-Za-z0-9_-]{43})/.exec(text)?.[1]!;
+  let mailDir: string;
+  let deps: InviteDeps;
+  beforeAll(async () => {
+    mailDir = await mkdtemp(join(tmpdir(), 'kaboom-membership-mail-'));
+    deps = { db: t.db, mailer: createCaptureMailer(mailDir), baseUrl: 'http://localhost:4329' };
+  });
+  const lastTokenFor = async (email: string) => tokenIn((await readCaptured(mailDir)).filter(m => m.to === email).at(-1)!.text);
+
+  it('lets the organiser invite back someone who left or was removed, who then answers like anyone invited', async () => {
+    const { aina, fariq, mei } = await people();
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    await removeMember(t.db, aina, eventId, pid(mei));
+    await leaveEvent(t.db, fariq, eventId);
+
+    const outcomes = await inviteByEmail(deps, aina, eventId, `${mei.email}, ${fariq.email}`);
+    expect(outcomes.map(o => o.result)).toEqual(['invited', 'invited']);
+    expect((await readCaptured(mailDir)).map(m => m.to)).toEqual(expect.arrayContaining([mei.email, fariq.email]));
+    // Back to an invitation: not a member until they answer.
+    expect((await getEventForUser(t.db, mei, eventId)).you).toMatchObject({ answer: 'invited', joined: false });
+    await expect(requireMember(t.db, mei, eventId)).rejects.toMatchObject({ kind: 'not_found' });
+    await setAnswer(t.db, mei, eventId, 'going');
+    await setAnswer(t.db, fariq, eventId, 'maybe');
+    expect((await getEventForUser(t.db, aina, eventId)).members.map(m => [m.name, m.answer])).toEqual([['Aina', 'going'], ['Mei', 'going'], ['Fariq', 'maybe']]);
+    // They are members again, so inviting them once more says so.
+    expect((await inviteByEmail(deps, aina, eventId, mei.email)).map(o => o.result)).toEqual(['already_member']);
+  });
+
+  it("brings someone who left back to an unanswered invitation through their old email link, but not someone who was removed", async () => {
+    const { aina, fariq, mei } = await people();
+    const { eventId } = await eventWithMembers(t.db, aina, []);
+    await inviteByEmail(deps, aina, eventId, `${fariq.email}, ${mei.email}`);
+    for (const person of [fariq, mei]) {
+      expect(await openInvite(t.db, await lastTokenFor(person.email), person)).toMatchObject({ kind: 'ok' });
+      await setAnswer(t.db, person, eventId, 'going');
+    }
+    await leaveEvent(t.db, fariq, eventId);
+    await removeMember(t.db, aina, eventId, (await participantOf(t.db, eventId, mei)).id);
+
+    expect(await openInvite(t.db, await lastTokenFor(fariq.email), fariq)).toMatchObject({ kind: 'ok', eventId });
+    expect((await getEventForUser(t.db, fariq, eventId)).you).toMatchObject({ answer: 'invited', joined: false });
+    expect(await openInvite(t.db, await lastTokenFor(mei.email), mei)).toEqual({ kind: 'invalid' });
+    await expect(getEventForUser(t.db, mei, eventId)).rejects.toMatchObject({ kind: 'not_found' });
+  });
+});
+
+describe("removing people who said they can't go once the date arrives", () => {
+  const dateOf = (eventId: string, startsAt: string) => t.db.update(events).set({ startsAt: new Date(startsAt) }).where(eq(events.id, eventId));
+  // 5 PM in Malaysia on the day of the event: the 9 AM job has run that morning.
+  const DAY = new Date('2027-01-30T01:00:00Z');
+
+  it('removes them on the day, and says so to them and the organiser', async () => {
+    const { aina, fariq, mei, sam } = await people();
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq, mei, sam]);
+    await setAnswer(t.db, mei, eventId, 'declined');
+    await setAnswer(t.db, sam, eventId, 'maybe');
+    expect(await removeDeclinedAfterDate(t.db, new Date('2027-01-29T01:00:00Z'))).toEqual({ removed: 0 });
+    expect(await removeDeclinedAfterDate(t.db, DAY)).toEqual({ removed: 1 });
+
+    await expect(getEventForUser(t.db, mei, eventId)).rejects.toMatchObject({ kind: 'not_found' });
+    const view = await getEventForUser(t.db, aina, eventId);
+    expect(view.members.map(m => [m.name, m.answer])).toEqual([['Aina', 'going'], ['Fariq', 'going'], ['Sam', 'maybe']]);
+    expect(await participantOf(t.db, eventId, mei)).toMatchObject({ leftReason: 'auto' });
+    expect(await linesFor(mei)).toContain('auto_removed');
+    expect(await linesFor(aina)).toContain('auto_removed');
+    // Doing it again finds nobody left to remove, and writes nothing more.
+    expect(await removeDeclinedAfterDate(t.db, DAY)).toEqual({ removed: 0 });
+    expect((await linesFor(aina)).filter(kind => kind === 'auto_removed')).toHaveLength(1);
+  });
+
+  it('waits for events whose date is still being voted on, then goes by the date that was picked', async () => {
+    const { aina, mei } = await people();
+    const { eventId } = await eventWithMembers(t.db, aina, [mei]);
+    await dateOf(eventId, '2027-01-20T11:00:00Z');
+    await setAnswer(t.db, mei, eventId, 'declined');
+    const { id: optionId } = await addDateOption(t.db, aina, eventId, { startDate: '2027-03-06', startTime: '', endDate: '', endTime: '' });
+    expect(await removeDeclinedAfterDate(t.db, DAY)).toEqual({ removed: 0 });
+    // Picking a date later than today ends the vote, and Mei stays until then.
+    await t.db.update(events).set({ startsAt: new Date('2027-03-06T00:00:00Z') }).where(eq(events.id, eventId));
+    await t.db.delete(eventDateOptions).where(eq(eventDateOptions.id, optionId));
+    expect(await removeDeclinedAfterDate(t.db, DAY)).toEqual({ removed: 0 });
+    expect(await removeDeclinedAfterDate(t.db, new Date('2027-03-06T01:00:00Z'))).toEqual({ removed: 1 });
+  });
+
+  it('keeps them while they still owe or are owed, and removes them once it is settled', async () => {
+    const { aina, fariq, mei } = await people();
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    const billId = await closedBill(eventId, aina);
+    await setAnswer(t.db, mei, eventId, 'declined');
+    expect(await removeDeclinedAfterDate(t.db, DAY)).toEqual({ removed: 0 });
+    expect((await getEventForUser(t.db, mei, eventId)).you.answer).toBe('declined');
+
+    await markIPaid(t.db, mei, billId);
+    await confirmPaid(t.db, aina, billId, member(pid(mei)));
+    expect(await removeDeclinedAfterDate(t.db, DAY)).toEqual({ removed: 1 });
+    await expect(getEventForUser(t.db, mei, eventId)).rejects.toMatchObject({ kind: 'not_found' });
+    // Fariq still owes, and said nothing: untouched.
+    expect((await getEventForUser(t.db, fariq, eventId)).you.answer).toBe('going');
+  });
+
+  it('never removes the organiser or anyone who changed their mind', async () => {
+    const { aina, mei } = await people();
+    const { eventId } = await eventWithMembers(t.db, aina, [mei]);
+    await setAnswer(t.db, mei, eventId, 'declined');
+    await setAnswer(t.db, mei, eventId, 'going');
+    expect(await removeDeclinedAfterDate(t.db, DAY)).toEqual({ removed: 0 });
+    expect((await getEventForUser(t.db, aina, eventId)).members).toHaveLength(2);
+  });
+
+  it('lets someone removed this way come back through the link', async () => {
+    const { aina, mei } = await people();
+    const { eventId } = await eventWithMembers(t.db, aina, [mei]);
+    const token = await tokenOf(eventId);
+    await setAnswer(t.db, mei, eventId, 'declined');
+    await removeDeclinedAfterDate(t.db, DAY);
+    await joinByLink(t.db, mei, token, 'going');
+    expect((await getEventForUser(t.db, mei, eventId)).you.answer).toBe('going');
+  });
+});

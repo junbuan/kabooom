@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { and, asc, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { recordActivity } from './activity';
 import type { Db } from './db/client';
@@ -12,7 +12,9 @@ import type { SessionUser } from './session';
 /**
  * Events: creating, seeing, listing and answering (spec §5, §6.2; Phase 1 §7.1).
  * A member is someone who has answered Going, Maybe or Can't go: their participant row has an account and an
- * `answer` other than 'invited'. The organiser is a member from the start, and always going.
+ * `answer` other than 'invited'. The organiser is a member from the start, and always going. Someone who has left, been
+ * removed, or been taken off after saying Can't go (`leftAt` set, see membership.ts) is no longer a member, though their
+ * row stays so the bills they were on keep their names.
  */
 
 /** An invitation still sending after this long is taken to be stuck, and can be sent again. */
@@ -93,7 +95,10 @@ export interface EventLists { invitations: EventTile[]; upcoming: EventTile[]; p
 export type Answer = 'going' | 'maybe' | 'declined';
 export type AnswerState = Answer | 'invited';
 
-export interface EventMember { participantId: string; userId: string; name: string; isOrganiser: boolean; answer: Answer }
+/** `left` is true for someone who has since left the event: only bills, which keep their history, still list them. */
+export interface EventMember { participantId: string; userId: string; name: string; isOrganiser: boolean; answer: Answer; left: boolean }
+/** Who `listMembers` lists: those Going, everyone who answered, or (for a bill's history) everyone who ever answered. */
+export type MemberFilter = 'going' | 'answered' | 'ever';
 export interface PendingInvite { participantId: string; email: string; sendStatus: 'pending' | 'sent' | 'failed'; canRetry: boolean }
 export interface EventView extends EventWhen {
   id: string;
@@ -183,24 +188,34 @@ export async function updateEvent(db: Db, actor: SessionUser, eventId: string, i
 
 /**
  * Members of an event in bill order: the organiser, then by invitation time. `going` (the default) is who
- * new bills list; `answered` is everyone who answered, which bills use to keep people who changed their mind.
+ * new bills list; `answered` is everyone who answered, who changed their mind included. Both leave out people who
+ * have left the event. `ever` keeps them, flagged `left`, for bills: a closed bill keeps its people and its payer's name.
  */
-export async function listMembers(db: Db, eventId: string, include: 'going' | 'answered' = 'going'): Promise<EventMember[]> {
+export async function listMembers(db: Db, eventId: string, include: MemberFilter = 'going'): Promise<EventMember[]> {
   return (await listMembersByEvent(db, [eventId], include)).get(eventId) ?? [];
 }
 
 /** Members of several events in one query, each list in bill order (see listMembers). */
-export async function listMembersByEvent(db: Db, eventIds: string[], include: 'going' | 'answered' = 'going'): Promise<Map<string, EventMember[]>> {
+export async function listMembersByEvent(db: Db, eventIds: string[], include: MemberFilter = 'going'): Promise<Map<string, EventMember[]>> {
   const byEvent = new Map<string, EventMember[]>(eventIds.map(id => [id, []]));
   if (eventIds.length === 0) return byEvent;
   const rows = await db
-    .select({ eventId: participants.eventId, participantId: participants.id, userId: participants.userId, name: user.name, role: participants.role, answer: participants.answer })
+    .select({
+      eventId: participants.eventId, participantId: participants.id, userId: participants.userId, name: user.name, role: participants.role,
+      answer: participants.answer, leftAt: participants.leftAt,
+    })
     .from(participants)
     .innerJoin(user, eq(user.id, participants.userId))
-    .where(and(inArray(participants.eventId, eventIds), include === 'going' ? eq(participants.answer, 'going') : ne(participants.answer, 'invited')))
+    .where(and(
+      inArray(participants.eventId, eventIds),
+      include === 'going' ? eq(participants.answer, 'going') : ne(participants.answer, 'invited'),
+      include === 'ever' ? undefined : isNull(participants.leftAt),
+    ))
     .orderBy(sql`${participants.role} = 'host' desc`, asc(participants.invitedAt), asc(participants.id));
   for (const r of rows) {
-    byEvent.get(r.eventId)?.push({ participantId: r.participantId, userId: r.userId!, name: r.name, isOrganiser: r.role === 'host', answer: r.answer as Answer });
+    byEvent.get(r.eventId)?.push({
+      participantId: r.participantId, userId: r.userId!, name: r.name, isOrganiser: r.role === 'host', answer: r.answer as Answer, left: r.leftAt !== null,
+    });
   }
   return byEvent;
 }
@@ -225,9 +240,9 @@ export async function requireOrganiser(db: Db, actor: SessionUser, eventId: stri
   return me;
 }
 
-/** The actor's participant row as a member, or not_found when there is none or it's an invitation not yet answered. */
-export function memberContext(eventId: string, row: { id: string; role: string; answer: string } | null | undefined): MemberContext {
-  if (!row || row.answer === 'invited') throw notFound();
+/** The actor's participant row as a member, or not_found when there is none, it's an invitation not yet answered, or they've left. */
+export function memberContext(eventId: string, row: { id: string; role: string; answer: string; leftAt: Date | null } | null | undefined): MemberContext {
+  if (!row || row.answer === 'invited' || row.leftAt) throw notFound();
   return { eventId, participantId: row.id, isOrganiser: row.role === 'host' };
 }
 
@@ -254,7 +269,7 @@ export async function getEventForUser(db: Db, actor: SessionUser, eventId: strin
     .from(participants)
     .innerJoin(events, eq(events.id, participants.eventId))
     .leftJoin(organiserAccount, eq(organiserAccount.id, events.hostId))
-    .where(and(eq(participants.eventId, eventId), eq(participants.userId, actor.id)));
+    .where(and(eq(participants.eventId, eventId), eq(participants.userId, actor.id), isNull(participants.leftAt)));
   if (!found) throw notFound();
   const { me, event } = found;
   const joined = me.answer !== 'invited';
@@ -309,7 +324,7 @@ export type EventScope = 'all' | 'current' | 'past';
  * after the event; then upcoming and past ones they've joined.
  */
 export async function listEventsForUser(db: Db, actor: SessionUser, now = new Date(), scope: EventScope = 'all'): Promise<EventLists> {
-  const memberCount = sql<number>`(select count(*)::int from ${participants} p2 where p2.event_id = ${events.id} and p2.answer = 'going')`;
+  const memberCount = sql<number>`(select count(*)::int from ${participants} p2 where p2.event_id = ${events.id} and p2.answer = 'going' and p2.left_at is null)`;
   const endOrStart = sql`coalesce(${events.endsAt}, ${events.startsAt})`;
   // Over, as isPast below: it ended (or started) before today began in Malaysia, and its date isn't being voted on.
   const over = sql`(not ${voteOpen} and ${endOrStart} < ${startOfMalaysiaDay(now)})`;
@@ -323,7 +338,7 @@ export async function listEventsForUser(db: Db, actor: SessionUser, now = new Da
     })
     .from(participants)
     .innerJoin(events, eq(events.id, participants.eventId))
-    .where(and(eq(participants.userId, actor.id), inScope));
+    .where(and(eq(participants.userId, actor.id), isNull(participants.leftAt), inScope));
   // History shows the most recent past events, so only those (and one more, to know whether any are hidden) are read.
   const rows = scope === 'past'
     ? await query.orderBy(desc(endOrStart), desc(events.startsAt), asc(events.id)).limit(PAST_SHOWN + 1)
@@ -355,7 +370,7 @@ export async function listEventsForUser(db: Db, actor: SessionUser, now = new Da
  */
 export async function setAnswer(db: Db, actor: SessionUser, eventId: string, answer: Answer, now = new Date()): Promise<void> {
   const row = await myRow(db, actor, eventId);
-  if (!row) throw notFound();
+  if (!row || row.leftAt) throw notFound();
   const [event] = await db.select({ title: events.title, hostId: events.hostId }).from(events).where(eq(events.id, eventId));
   if (!event) throw notFound();
   if (row.role === 'host') throw conflict("You're organising, so you're always going.");
@@ -363,8 +378,9 @@ export async function setAnswer(db: Db, actor: SessionUser, eventId: string, ans
   await db.transaction(async tx => {
     // Read the answer again under a lock: a double tap sends the same answer twice at once, and only the first may
     // change anything or write a line. The second sees what the first saved, so it does nothing, or is a change.
-    const [current] = await tx.select({ answer: participants.answer }).from(participants).where(eq(participants.id, row.id)).for('update');
-    if (!current) throw notFound();
+    const [current] = await tx.select({ answer: participants.answer, leftAt: participants.leftAt }).from(participants).where(eq(participants.id, row.id)).for('update');
+    // Someone who left a moment ago can't answer: they're no longer in the event.
+    if (!current || current.leftAt) throw notFound();
     if (current.answer === answer) return;
     await tx.update(participants).set({ answer, answeredAt: now }).where(eq(participants.id, row.id));
     await recordActivity(tx, {

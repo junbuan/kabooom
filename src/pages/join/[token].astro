@@ -25,6 +25,7 @@ const joinError = result?.error && view.kind === 'summary' ? SOMETHING_WRONG : u
 const PANELS = {
   invalid: { heading: "This invite link doesn't work", text: 'Ask the organiser for a new link.' },
   full: { heading: 'This event is full', text: 'Ask the organiser to make room.' },
+  removed: { heading: "You can't join this event", text: 'The organiser removed you from it.' },
 } as const;
 if (view.kind === 'invalid') Astro.response.status = 404;
 const signInHref = `/signin?next=${encodeURIComponent(`/join/${token}`)}`;

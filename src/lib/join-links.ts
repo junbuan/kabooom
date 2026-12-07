@@ -4,7 +4,7 @@ import type { Db } from './db/client';
 import { events, participants, user } from './db/schema';
 import type { EventWhen } from './datetime';
 import { hasDateVote, requireOrganiser, type Answer, type AnswerState } from './events';
-import { limitExceeded, notFound } from './errors';
+import { conflict, limitExceeded, notFound } from './errors';
 import { newId } from './ids';
 import { MAX_PEOPLE } from './invites';
 import type { SessionUser } from './session';
@@ -18,6 +18,8 @@ import type { SessionUser } from './session';
 export type JoinLinkPage =
   | { kind: 'invalid' }
   | { kind: 'full' }
+  /** The organiser removed this person: the link doesn't let them back in. */
+  | { kind: 'removed' }
   | { kind: 'member'; eventId: string }
   | { kind: 'summary'; title: string; when: EventWhen; place: string; hostName: string; dateVoteOpen: boolean };
 
@@ -32,9 +34,9 @@ async function rowFor(db: Db, eventId: string, actor: SessionUser) {
   return sent;
 }
 
-/** Everyone in the event, joined or only invited: the 50-people limit counts them all. */
+/** Everyone in the event, joined or only invited: the 50-people limit counts them all. People who have left don't count. */
 async function peopleIn(db: Db, eventId: string): Promise<number> {
-  const [{ n }] = await db.select({ n: count() }).from(participants).where(eq(participants.eventId, eventId));
+  const [{ n }] = await db.select({ n: count() }).from(participants).where(and(eq(participants.eventId, eventId), isNull(participants.leftAt)));
   return n;
 }
 
@@ -47,8 +49,10 @@ export async function openJoinLink(db: Db, token: string, actor: SessionUser | n
   if (!event) return { kind: 'invalid' };
   if (actor) {
     const row = await rowFor(db, event.id, actor);
-    if (row?.userId === actor.id && row.answer !== 'invited') return { kind: 'member', eventId: event.id };
-    if (!row && (await peopleIn(db, event.id)) >= MAX_PEOPLE) return { kind: 'full' };
+    if (row?.leftReason === 'removed') return { kind: 'removed' };
+    if (row?.userId === actor.id && row.answer !== 'invited' && !row.leftAt) return { kind: 'member', eventId: event.id };
+    // Someone coming back after leaving needs a place, like a newcomer.
+    if ((!row || row.leftAt) && (await peopleIn(db, event.id)) >= MAX_PEOPLE) return { kind: 'full' };
   }
   const [host] = await db.select({ name: user.name }).from(user).where(eq(user.id, event.hostId));
   return {
@@ -77,6 +81,14 @@ export async function joinByLink(db: Db, actor: SessionUser, token: string, answ
       to: [actor.id, event.hostId],
     }, now);
     const row = await rowFor(tx, event.id, actor);
+    if (row?.leftReason === 'removed') throw conflict("You can't join this event.");
+    if (row?.leftAt) {
+      // Someone who left, or was taken off after saying Can't go, can come back through the link like a newcomer.
+      if ((await peopleIn(tx, event.id)) >= MAX_PEOPLE) throw limitExceeded(FULL);
+      await tx.update(participants).set({ answer, answeredAt: now, leftAt: null, leftReason: null }).where(eq(participants.id, row.id));
+      await answered('invited');
+      return { eventId: event.id };
+    }
     if (row) {
       // The organiser is always going (spec §6.2.1): a post through the link changes nothing for them.
       if (row.role !== 'host' && (row.userId !== actor.id || row.answer !== answer)) {

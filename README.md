@@ -12,6 +12,8 @@ What works today:
 - **Inviting.** Invite friends by email, or copy the event's **invite link** into WhatsApp, Telegram or any other app: anyone with it joins after signing in. The organiser can reset the link if it spreads too far.
 - **Bill split.** Anyone in the event adds a bill, optionally from a receipt photo that Google Gemini reads. Everyone enters what they ate; the person who paid (or the organiser) approves each meal. The service charge, tax and rounding are shared in proportion to what each person ate, exactly to the sen. Once the bill is closed, everyone sees their share, the payer's "How to pay me" note and payment QR code, and an **I've paid** button. A payment marked by mistake can be undone, and the organiser can delete an event once nothing is owed on it.
 
+- **Leaving and removing.** Anyone but the organiser can **Leave event**: it asks twice before it does anything. The organiser can **Remove** a member, who then can't rejoin with the invite link (the organiser can invite them again by email). Someone still on an open bill, or owing or owed on a closed one, can't leave or be removed until it's settled, so no debt disappears. Whoever answers **Can't go** is taken off the event automatically on the morning of its day, once they have nothing unsettled.
+- **Bills dashboard.** An event's **Bills dashboard** shows what was spent, what you owe and are owed, what's waiting on you, and who still owes whom, with every bill beneath.
 - **Payment reminders.** Three days after a bill closes, anyone who still owes gets one email listing what they owe and how to pay, then again every three days, five times at most. The payer or organiser can also tap **Remind** to send one now, once a day. People can turn the automatic emails off on their Account page.
 
 The designs are in [`docs/superpowers/specs`](docs/superpowers/specs).
@@ -127,6 +129,7 @@ Google sign-in cannot be tested automatically, so try these once on the live sit
 - [ ] Create an event and invite another address of yours. The invitation arrives, and its link brings you into the event.
 - [ ] On your phone, open an event you organise and tap **Share…** under Invite link. Send the link to yourself in WhatsApp; opening it shows the event and the **Going**, **Maybe** and **Can't go** buttons.
 - [ ] In the Vercel project, **Settings → Cron Jobs** lists `/api/cron/reminders`, once a day. Opening `https://your-site/api/cron/reminders` in a browser answers `{"error":"unauthorized"}`: only Vercel, with `CRON_SECRET`, can run it.
+- [ ] As a friend, tap **Leave event** on an event: it asks twice, then the event disappears from your Events page. As the organiser, **Remove** a member from the Members list.
 - [ ] Add a bill with a photo of a real receipt. After a few seconds the total fills in (if it says "Couldn't read this receipt", see Good to know).
 
 If a page shows "Something went wrong", open the Vercel project's **Logs** tab. A missing setting is named there, for example `Email is not configured. Missing: SMTP_PASS`.
@@ -158,6 +161,7 @@ npm run check
 - **Preview deployments.** Vercel also builds a preview of every branch you push. Only the live site's build updates the database's tables; previews never do. Unless you turn on Neon's preview branches, a preview uses the live database, so try a branch that changes the database on your own computer first.
 - **Vercel's free plan** is for non-commercial use. That suits an app for friends; check Vercel's terms before Kaboom charges money.
 - **Sending limits.** One sign-in code per address per minute, five per hour, and three tries per code. An organiser can send 100 invitations a day.
+- **Taking people off events they can't go to** is done by the same daily job: on the morning an event's day comes (Malaysian time), everyone who answered Can't go is taken off it, unless they still owe or are owed on a bill, in which case they're tried again the next day. Events whose date is still being voted on are skipped.
 - **Payment reminders** go out once a day at about 9 AM Malaysian time (Vercel's cron runs at 01:00 UTC; on the free plan it may start any time within that hour). They count toward the Gmail limit above: one email per person who owes, however many bills. A reminder that fails to send waits for the next one, three days later.
 - **Receipt photos go to Google.** When a reader is set up, each receipt photo is sent to Google Gemini to read the total. On the free tier, Google may use what it is sent to improve its products, so don't photograph anything private. The photo itself is kept with the bill in your own database.
 - **If every receipt says "Couldn't read this receipt".** Your key's free tier may not include `gemini-3.5-flash`. Set `GEMINI_MODEL` to `gemini-3.5-flash-lite` in Vercel and redeploy. The same message also appears once the free tier's daily limit is used up; people can still type the total.

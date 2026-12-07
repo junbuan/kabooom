@@ -101,11 +101,19 @@ export const participants = pgTable('participants', {
   lastSentAt: at('last_sent_at'),
   invitedAt: at('invited_at').notNull().defaultNow(),
   answeredAt: at('answered_at'),
+  /**
+   * Set when the person left the event, was removed by the organiser, or was taken off it after saying Can't go once its
+   * date came. The row stays, so bills, shares and names already recorded keep their place; the person is no longer a
+   * member. `leftReason` is 'left', 'removed' or 'auto'; both columns are set, or neither.
+   */
+  leftAt: at('left_at'),
+  leftReason: text('left_reason'),
 }, t => [
   uniqueIndex('participants_event_email_idx').on(t.eventId, t.email),
   uniqueIndex('participants_event_user_idx').on(t.eventId, t.userId).where(sql`${t.userId} is not null`),
   index('participants_user_id_idx').on(t.userId),
   index('participants_email_idx').on(t.email),
+  check('participants_left_at_with_reason', sql`(${t.leftAt} is null) = (${t.leftReason} is null)`),
 ]);
 
 /** A date offered in an event's date vote (spec §6.3). An event has a vote open exactly while it has options. */

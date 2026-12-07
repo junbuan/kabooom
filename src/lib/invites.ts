@@ -136,17 +136,21 @@ export async function inviteByEmail(
     await tx.select({ id: events.id }).from(events).where(eq(events.id, eventId)).for('update');
     const valid = new Set(addresses.filter(email => email.length <= 254 && emailSchema.safeParse(email).success));
     // Who is in the event already, and which addresses have accounts: each read once for every address.
-    const existing = await tx.select({ email: participants.email, userId: participants.userId }).from(participants)
+    const existing = await tx.select({ id: participants.id, email: participants.email, userId: participants.userId, leftAt: participants.leftAt }).from(participants)
       .where(eq(participants.eventId, eventId));
+    // People who left (or were removed) have a row still, but aren't in the event: inviting them again brings the row back.
+    const present = existing.filter(row => row.leftAt === null);
+    const departed = existing.filter(row => row.leftAt !== null);
     const accounts = valid.size > 0 ? await tx.select({ id: user.id, email: user.email }).from(user).where(inArray(user.email, [...valid])) : [];
     const accountOf = new Map(accounts.map(account => [account.email, account.id]));
-    const inEvent = new Set(existing.map(row => row.userId));
-    const invited = new Set(existing.map(row => row.email));
-    let people = existing.length;
+    const inEvent = new Set(present.map(row => row.userId));
+    const invited = new Set(present.map(row => row.email));
+    let people = present.length;
     let sentToday = await invitesSentToday(tx, actor, now);
     const outcomes: { email: string; result: InviteResult }[] = [];
     const toSend: { participantId: string; email: string; token: string }[] = [];
     const rows: (typeof participants.$inferInsert)[] = [];
+    const comingBack: { id: string; hash: string }[] = [];
     // People invited who already have an account: the invitation shows in their Activity too (spec §6.6).
     const invitedAccounts: string[] = [];
 
@@ -156,6 +160,22 @@ export async function inviteByEmail(
         continue;
       }
       const accountId = accountOf.get(email) ?? null;
+      const back = departed.find(row => row.email === email || (accountId !== null && row.userId === accountId));
+      if (back) {
+        if (people >= MAX_PEOPLE || sentToday >= INVITES_PER_DAY) {
+          outcomes.push({ email, result: 'limit' });
+          continue;
+        }
+        const { token, hash } = newInviteToken();
+        comingBack.push({ id: back.id, hash });
+        departed.splice(departed.indexOf(back), 1);
+        people += 1;
+        sentToday += 1;
+        toSend.push({ participantId: back.id, email, token });
+        if (back.userId) invitedAccounts.push(back.userId);
+        outcomes.push({ email, result: 'invited' });
+        continue;
+      }
       if (accountId && inEvent.has(accountId)) {
         outcomes.push({ email, result: 'already_member' });
         continue;
@@ -182,6 +202,11 @@ export async function inviteByEmail(
       outcomes.push({ email, result: 'invited' });
     }
     if (rows.length > 0) await tx.insert(participants).values(rows);
+    for (const { id, hash } of comingBack) {
+      await tx.update(participants)
+        .set({ leftAt: null, leftReason: null, answer: 'invited', answeredAt: null, inviteTokenHash: hash, sendStatus: 'pending' })
+        .where(eq(participants.id, id));
+    }
     if (toSend.length > 0) {
       await recordActivity(tx, {
         kind: 'invited', eventId, actorUserId: actor.id,
@@ -237,6 +262,12 @@ export async function openInvite(db: Db, token: string, actor: SessionUser | nul
   const ok = { kind: 'ok', eventId: event.id } as const;
   const [mine] = await db.select().from(participants).where(and(eq(participants.eventId, event.id), eq(participants.userId, actor.id)));
   if (mine) {
+    // Someone the organiser removed isn't let back in by an old link.
+    if (mine.leftReason === 'removed') return { kind: 'invalid' };
+    // Someone who left comes back to an invitation they haven't answered yet.
+    if (mine.leftAt) {
+      await db.update(participants).set({ leftAt: null, leftReason: null, answer: 'invited', answeredAt: null }).where(eq(participants.id, mine.id));
+    }
     // Already in through this row or another one; a spare, unattached invitation is tidied away.
     if (mine.id !== row.id && row.userId === null) await db.delete(participants).where(and(eq(participants.id, row.id), isNull(participants.userId)));
     return ok;

@@ -4,7 +4,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 /** The daily reminders endpoint (spec §6.4): only Vercel's cron job, with CRON_SECRET, may run it. */
 
 const sendDueReminders = vi.fn();
+const removeDeclinedAfterDate = vi.fn();
 vi.mock('../../src/lib/reminders', () => ({ sendDueReminders: (...args: unknown[]) => sendDueReminders(...args) }));
+vi.mock('../../src/lib/membership', () => ({ removeDeclinedAfterDate: (...args: unknown[]) => removeDeclinedAfterDate(...args) }));
 vi.mock('../../src/lib/db/client', async importOriginal => ({
   ...(await importOriginal<typeof import('../../src/lib/db/client')>()),
   getDb: () => ({}),
@@ -19,6 +21,7 @@ beforeEach(() => {
   process.env.CRON_SECRET = 'test-secret';
   process.env.BETTER_AUTH_URL = 'http://localhost:4329';
   sendDueReminders.mockReset();
+  removeDeclinedAfterDate.mockReset().mockResolvedValue({ removed: 0 });
 });
 afterEach(() => {
   delete process.env.CRON_SECRET;
@@ -44,7 +47,26 @@ describe('GET /api/cron/reminders', () => {
       .mockResolvedValueOnce({ emails: 2, shares: 3 });
     const response = await call('Bearer test-secret');
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ emails: 2, shares: 3 });
+    expect(await response.json()).toEqual({ emails: 2, shares: 3, removed: 0 });
     expect(sendDueReminders).toHaveBeenCalledTimes(2);
+  });
+
+  it("also takes people who can't go off events whose day has come, and says how many", async () => {
+    sendDueReminders.mockResolvedValue({ emails: 0, shares: 0 });
+    removeDeclinedAfterDate.mockResolvedValue({ removed: 3 });
+    const response = await call('Bearer test-secret');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ emails: 0, shares: 0, removed: 3 });
+  });
+
+  it('still runs each half when the other fails, then fails so the run is seen', async () => {
+    sendDueReminders.mockRejectedValue(new Error('mail is down'));
+    await expect(call('Bearer test-secret')).rejects.toThrow('mail is down');
+    expect(removeDeclinedAfterDate).toHaveBeenCalledTimes(1);
+
+    sendDueReminders.mockReset().mockResolvedValue({ emails: 1, shares: 1 });
+    removeDeclinedAfterDate.mockReset().mockRejectedValue(new Error('db is down'));
+    await expect(call('Bearer test-secret')).rejects.toThrow('db is down');
+    expect(sendDueReminders).toHaveBeenCalledTimes(1);
   });
 });

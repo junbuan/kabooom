@@ -181,6 +181,27 @@ describe('lines about a bill in another currency', () => {
   });
 });
 
+describe('leaving and removal lines', () => {
+  const left = row('left_event', MEI, { subjectUserId: MEI, subjectName: 'Mei' }, { billId: null });
+  const removed = row('removed_from_event', AINA, { subjectUserId: MEI, subjectName: 'Mei' }, { billId: null });
+  const auto = row('auto_removed', null, { subjectUserId: MEI, subjectName: 'Mei' }, { billId: null });
+
+  it('words each from the viewer\'s side', () => {
+    expect(activityText(left, MEI)).toBe('You left Steamboat Night.');
+    expect(activityText(left, AINA)).toBe('Mei left Steamboat Night.');
+    expect(activityText(removed, AINA)).toBe('You removed Mei from Steamboat Night.');
+    expect(activityText(removed, MEI)).toBe('Aina removed you from Steamboat Night.');
+    expect(activityText(auto, MEI)).toBe("You were taken off Steamboat Night: you said Can't go, and its day has come.");
+    expect(activityText(auto, AINA)).toBe("Mei was taken off Steamboat Night: they said Can't go, and its day has come.");
+  });
+
+  it("doesn't link to an event the viewer has left, but does for everyone else", () => {
+    expect(activityHref(removed, new Set(['e1']))).toBeNull();
+    expect(activityHref(removed, new Set(['e2']))).toBe('/events/e1');
+    expect(activityHref(removed)).toBe('/events/e1');
+  });
+});
+
 describe('activityHref', () => {
   it('links to the bill, or to the event once the bill is gone, or nowhere', () => {
     expect(activityHref(row('bill_added', AINA, {}))).toBe('/events/e1/bills/b1');

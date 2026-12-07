@@ -78,6 +78,13 @@
       "when": 1796553378439,
       "tag": "0010_dashing_the_phantom",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796662747012,
+      "tag": "0011_member_departures",
+      "breakpoints": true
     }
   ]
 }
