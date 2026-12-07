@@ -143,6 +143,10 @@ const retryError = retryResult?.error ? actionErrorMessage(retryResult.error) : 
     </header>
     {picked && <p class="notice" role="status">{`Date set to ${eventWhenText(event)}`}</p>}
     {voteError && <p class="notice notice-error" role="alert">{voteError}</p>}
+    {/* Up here with the other notices, where a page lands after an action: Remove and Leave are far down it. */}
+    {removed && <p class="notice" role="status">Member removed.</p>}
+    {removeError && <p class="notice notice-error" role="alert">{removeError}</p>}
+    {leaveError && <p class="notice notice-error" role="alert">{leaveError}</p>}
     {event.you.isOrganiser && <div><a class="btn secondary small" href={`/events/${event.id}/edit`} data-lift>Edit event</a></div>}
 
     <section class="event-section" aria-labelledby="answer-heading">
@@ -258,8 +262,6 @@ const retryError = retryResult?.error ? actionErrorMessage(retryResult.error) : 
 
         <section class="event-section" aria-labelledby="members-heading">
           <h2 id="members-heading">Members</h2>
-          {removed && <p class="notice" role="status">Member removed.</p>}
-          {removeError && <p class="notice notice-error" role="alert">{removeError}</p>}
           {groups.map(group => (
             <div class="member-group">
               <h3 class="sub-heading">{`${group.label} (${group.people.length})`}</h3>
@@ -364,7 +366,6 @@ const retryError = retryResult?.error ? actionErrorMessage(retryResult.error) : 
 
         {!event.you.isOrganiser && (
           <div class="event-delete event-leave">
-            {leaveError && <p class="notice notice-error" role="alert">{leaveError}</p>}
             {/* Two steps, so leaving is never an accident: Leave event, then Yes, leave, then the button that does it. */}
             <details class="confirm">
               <summary class="btn secondary small">Leave event</summary>

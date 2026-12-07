@@ -33,6 +33,32 @@ test('a friend leaves only after asking twice, and the event is gone for them', 
   await expect(host.getByRole('heading', { level: 3, name: 'Going (1)' })).toBeVisible();
 });
 
+test("a friend who still owes can't leave, and is told why where the page lands", async ({ browser }) => {
+  const host = await (await browser.newContext()).newPage();
+  const eventUrl = await newEventAsOrganiser(host);
+  const friend = await joinedFriend(browser, host, eventUrl, 'Fariq');
+  await host.goto(`${eventUrl}/bills/new`);
+  await host.getByLabel('What it was').fill('Haidilao SS15');
+  await host.getByLabel('Total').fill('100.00');
+  await host.getByLabel('Equally').check();
+  await host.getByRole('button', { name: 'Save bill' }).click();
+  await host.getByRole('button', { name: 'Close bill' }).click();
+  await expect(host.getByText('Closed', { exact: false }).first()).toBeVisible();
+
+  await friend.goto(eventUrl);
+  await friend.getByText('Leave event', { exact: true }).click();
+  await friend.getByText('Yes, leave', { exact: true }).click();
+  await friend.getByRole('button', { name: "Yes, I'm sure. Leave" }).click();
+  // The page comes back at its top, so the reason is up there with the other notices, not down by the button.
+  // Whole, not a sliver: a notice cut off at the edge of the screen reads as nothing having happened.
+  const reason = friend.getByRole('alert').filter({ hasText: "You're still on a bill here" });
+  await expect(reason).toBeInViewport({ ratio: 1 });
+  await expectAccessible(friend);
+  // They're still in the event.
+  await expect(friend.getByRole('heading', { level: 3, name: /^Going \(/ })).toBeVisible();
+  await expect(friend).not.toHaveURL(/left=1/);
+});
+
 test('the organiser removes a member, who then cannot come back through the link', async ({ browser }) => {
   const host = await (await browser.newContext()).newPage();
   const eventUrl = await newEventAsOrganiser(host);

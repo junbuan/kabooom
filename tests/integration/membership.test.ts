@@ -6,7 +6,8 @@ import { eq } from 'drizzle-orm';
 import { createTestDb, type TestDb } from './helpers/db';
 import { addUser, billFor, eventWithMembers, participantOf } from './helpers/people';
 import { refusal } from './helpers/rules';
-import { activity, eventDateOptions, eventDateVotes, events } from '../../src/lib/db/schema';
+import { activity, bills, eventDateOptions, eventDateVotes, events, participants } from '../../src/lib/db/schema';
+import { RuleError } from '../../src/lib/errors';
 import { getEventForUser, listEventsForUser, requireMember, setAnswer } from '../../src/lib/events';
 import { addDateOption, getDateVote, setCanMake } from '../../src/lib/date-vote';
 import { enterMealFor, markNotOnBill } from '../../src/lib/bills/write';
@@ -119,6 +120,40 @@ describe('leaving while money is unsettled', () => {
     expect(await refusal(leaveEvent(t.db, fariq, eventId))).toMatchObject({ kind: 'conflict' });
   });
 
+  it('is refused for someone Going who has no entry yet on an open bill: an equal split includes them', async () => {
+    const { aina, fariq, mei } = await people();
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    const billId = await billFor(t.db, aina, eventId, { splitMode: 'equal', total: '90.00' });
+    // Nobody has done anything on the bill, yet it lists everyone Going and closing it would split RM 90.00 three ways.
+    expect(await refusal(leaveEvent(t.db, mei, eventId))).toMatchObject({ kind: 'conflict' });
+    expect(await refusal(removeMember(t.db, aina, eventId, pid(mei)))).toMatchObject({ kind: 'conflict' });
+    // Taken off the bill by the organiser, Mei is free to go, and the bill closes without her.
+    await markNotOnBill(t.db, aina, billId, member(pid(mei)));
+    await leaveEvent(t.db, mei, eventId);
+    await closeBill(t.db, aina, billId);
+    const bill = await getBillForUser(t.db, aina, billId);
+    expect(bill.people.map(p => [p.name, p.share?.amountSen])).toEqual([['Aina', 4500], ['Fariq', 4500]]);
+  });
+
+  it('is refused for someone Going with no entry on a by-meal bill too: it waits for them', async () => {
+    const { aina, fariq } = await people();
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq]);
+    await billFor(t.db, aina, eventId);
+    expect(await refusal(leaveEvent(t.db, fariq, eventId))).toMatchObject({ kind: 'conflict' });
+    expect(await refusal(removeMember(t.db, aina, eventId, pid(fariq)))).toMatchObject({ kind: 'conflict' });
+  });
+
+  it("doesn't hold someone who isn't Going and has no entry: an open bill doesn't list them", async () => {
+    const { aina, fariq, mei } = await people();
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    await billFor(t.db, aina, eventId, { splitMode: 'equal', total: '90.00' });
+    await setAnswer(t.db, fariq, eventId, 'maybe');
+    await setAnswer(t.db, mei, eventId, 'declined');
+    await leaveEvent(t.db, fariq, eventId);
+    await removeMember(t.db, aina, eventId, pid(mei));
+    expect((await getEventForUser(t.db, aina, eventId)).members.map(m => m.name)).toEqual(['Aina']);
+  });
+
   it('is refused while you owe on a closed bill, and allowed once the payer has confirmed it', async () => {
     const { aina, fariq, mei } = await people();
     const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq, mei]);
@@ -159,6 +194,67 @@ describe('leaving while money is unsettled', () => {
     expect(bill.members.map(m => m.name)).toEqual(['Aina', 'Fariq']);
     await expect(getBillForUser(t.db, fariq, billId)).rejects.toMatchObject({ kind: 'not_found' });
     expect((await listPendingBills(t.db, fariq)).bills).toEqual([]);
+  });
+});
+
+describe('leaving at the same moment as something else in the event', () => {
+  // Locks are the risk here, not the outcome: each probe below holds a row the way a real change would, then writes an
+  // Activity line (which names the event), while the rule under test needs that same row. If they waited on each other
+  // Postgres would end one of them with "deadlock detected".
+  const untilSomeoneWaits = async () => {
+    for (let tries = 0; tries < 100; tries += 1) {
+      const { rows } = await t.pool.query("select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' limit 1");
+      if (rows.length > 0) return;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    throw new Error('Nothing ever waited on a lock');
+  };
+  // A rule may be refused (that's a RuleError); anything else, such as Postgres ending it, fails with its own message.
+  const noDeadlock = (outcome: PromiseSettledResult<unknown>) => {
+    if (outcome.status === 'fulfilled') return;
+    const reason = outcome.reason as { cause?: { message?: string }; message?: string };
+    expect(outcome.reason instanceof RuleError ? 'refused' : reason.cause?.message ?? reason.message).toBe('refused');
+  };
+
+  it("doesn't deadlock with a bill being changed", async () => {
+    const { aina, mei } = await people();
+    const { eventId } = await eventWithMembers(t.db, aina, [mei]);
+    const billId = await billFor(t.db, aina, eventId);
+    let letGo!: () => void;
+    const hold = new Promise<void>(resolve => { letGo = resolve; });
+    // Someone closing the bill: it holds the bill's row, then writes a line about it.
+    const billChange = t.db.transaction(async tx => {
+      await tx.select({ id: bills.id }).from(bills).where(eq(bills.id, billId)).for('update');
+      await hold;
+      await tx.insert(activity).values({ userId: aina.id, eventId, billId, kind: 'bill_closed', details: {} });
+    });
+    const leaving = leaveEvent(t.db, mei, eventId);
+    await untilSomeoneWaits();
+    letGo();
+    const [changed, left] = await Promise.allSettled([billChange, leaving]);
+    expect(changed.status).toBe('fulfilled');
+    // Mei is on the bill, so she is told to wait: a refusal, never a deadlock.
+    noDeadlock(left);
+  });
+
+  it("doesn't deadlock with the person changing their answer", async () => {
+    const { aina, mei } = await people();
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [mei]);
+    await setAnswer(t.db, mei, eventId, 'declined');
+    let letGo!: () => void;
+    const hold = new Promise<void>(resolve => { letGo = resolve; });
+    // Someone answering: it holds their row, then writes a line about it (as setAnswer does).
+    const answering = t.db.transaction(async tx => {
+      await tx.select({ id: participants.id }).from(participants).where(eq(participants.id, pid(mei))).for('update');
+      await hold;
+      await tx.insert(activity).values({ userId: aina.id, eventId, kind: 'answered', details: {} });
+    });
+    const sweeping = removeDeclinedAfterDate(t.db, new Date('2027-01-30T01:00:00Z'));
+    await untilSomeoneWaits();
+    letGo();
+    const [answered, swept] = await Promise.allSettled([answering, sweeping]);
+    expect(answered.status).toBe('fulfilled');
+    noDeadlock(swept);
   });
 });
 
