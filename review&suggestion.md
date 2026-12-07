@@ -3,7 +3,9 @@
 An independent review of the Kaboom website: the user cases I ran, the UI oddities I found, and what I'd add or change, with a prioritised quality-of-life list.
 
 **Reviewed:** 7 Dec 2026 · repo `junbuan/outing-website`, branch `claude/cool-edison-9l36mx`, commit `1e20201` ("fix: the six minors left from the currencies review").
-**The app's code was not changed.** This file is the only addition to the project folder, and it is not committed. Scripts, logs and screenshots are in `/tmp/claude-0/s/801719703901/scratchpad/` (a scratch folder).
+**The app's code was not changed.** This file is the only addition. Scripts, logs and screenshots are in `/tmp/claude-0/s/801719703901/scratchpad/` (a scratch folder).
+
+**Freshness note (added at merge time).** This review is of commit `1e20201`; file and line references are to that commit. `main` has since gained pull requests #1 and #2 (12 commits): **Leave event**, an organiser **Remove** button, automatic removal of "Can't go" people on the morning of an event, a **Bills dashboard** (`/events/:id/bills`), and database-deadlock fixes. That makes **F10** and the "leave an event, remove a member" part of **§4 #19** out of date (handing over the organiser and deleting an account are still missing), and the event page's new controls may touch **F6** and **F8**. I did not re-test anything against the newer code. The diff does not touch the files behind most of the other findings (for example `global.css`, `morph.ts`, `bills/new.astro`, the bill page), but some line numbers have probably shifted.
 
 **Contents**
 0. How I tested, and how to read this
@@ -219,7 +221,7 @@ Effort is my rough guess: S = hours, M = a day or two, L = a week or more. "In y
 
 ## 8. Where the evidence is
 
-- **This file** is in the project folder: `/home/user/outing-website/review&suggestion.md`. It is not committed. The `&` in the name needs quotes in a terminal.
+- **This file** is `review&suggestion.md` at the repository root. The `&` in the name needs quotes in a terminal.
 - **The six screenshots (S1–S6)**, phone 390 px wide at 2×:
 
 | | File | Shows |
