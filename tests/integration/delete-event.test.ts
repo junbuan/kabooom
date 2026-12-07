@@ -5,7 +5,8 @@ import type { SQL } from 'drizzle-orm';
 import { createTestDb, type TestDb } from './helpers/db';
 import { addUser, billFor, eventWithMembers } from './helpers/people';
 import { refusal } from './helpers/rules';
-import { billPeople, billPhotos, billShares, bills, emailLog, events, participants } from '../../src/lib/db/schema';
+import { activity, billPeople, billPhotos, billShares, bills, emailLog, events, participants } from '../../src/lib/db/schema';
+import { RuleError } from '../../src/lib/errors';
 import { deleteEvent } from '../../src/lib/events';
 import { closeBill, confirmPaid, markIPaid, markPaid } from '../../src/lib/bills/settle';
 import { enterMealFor } from '../../src/lib/bills/write';
@@ -76,5 +77,57 @@ describe('deleting an event', () => {
     await deleteEvent(t.db, aina, eventId);
     const [logged] = await t.db.select().from(emailLog).where(eq(emailLog.toEmail, fariq.email));
     expect(logged).toMatchObject({ kind: 'invite', sentBy: aina.id, participantId: null });
+  });
+});
+
+describe('deleting at the same moment as something else in the event', () => {
+  // Locks are the risk here, not the outcome: the probe below holds a row the way a real change would, then writes an
+  // Activity line (which names the event), while deleting needs that same row. If they waited on each other Postgres
+  // would end one of them with "deadlock detected".
+  const untilSomeoneWaits = async () => {
+    for (let tries = 0; tries < 100; tries += 1) {
+      const { rows } = await t.pool.query("select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' limit 1");
+      if (rows.length > 0) return;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    throw new Error('Nothing ever waited on a lock');
+  };
+  // A rule may be refused (that's a RuleError); anything else, such as Postgres ending it, fails with its own message.
+  const noDeadlock = (outcome: PromiseSettledResult<unknown>) => {
+    if (outcome.status === 'fulfilled') return;
+    const reason = outcome.reason as { cause?: { message?: string }; message?: string };
+    expect(outcome.reason instanceof RuleError ? 'refused' : reason.cause?.message ?? reason.message).toBe('refused');
+  };
+
+  it("doesn't deadlock with a bill being changed", async () => {
+    const { eventId } = await eventWithMembers(t.db, aina, [mei]);
+    const billId = await billFor(t.db, mei, eventId);
+    let holding!: () => void;
+    const holdsBill = new Promise<void>(resolve => { holding = resolve; });
+    let letGo!: () => void;
+    const hold = new Promise<void>(resolve => { letGo = resolve; });
+    // Someone closing the bill: it holds the bill's row, then writes a line about it.
+    const billChange = t.db.transaction(async tx => {
+      await tx.select({ id: bills.id }).from(bills).where(eq(bills.id, billId)).for('update');
+      holding();
+      await hold;
+      await tx.insert(activity).values({ userId: aina.id, eventId, billId, kind: 'bill_closed', details: {} });
+    });
+    // The bill is held before the delete starts, so the delete is the one that has to wait for it.
+    await Promise.race([holdsBill, billChange]);
+    const deleting = deleteEvent(t.db, aina, eventId);
+    const outcomes = Promise.allSettled([billChange, deleting]);
+    try {
+      await untilSomeoneWaits();
+    } finally {
+      letGo();
+    }
+    const [changed, deleted] = await outcomes;
+    noDeadlock(changed);
+    noDeadlock(deleted);
+    // Nothing is owed, so neither side has a reason to be refused: the line is written and the event goes.
+    expect(changed.status).toBe('fulfilled');
+    expect(deleted.status).toBe('fulfilled');
+    expect(await rows(events, eq(events.id, eventId))).toBe(0);
   });
 });
