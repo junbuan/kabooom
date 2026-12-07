@@ -381,13 +381,18 @@ export async function setAnswer(db: Db, actor: SessionUser, eventId: string, ans
  */
 export async function deleteEvent(db: Db, actor: SessionUser, eventId: string): Promise<void> {
   await db.transaction(async tx => {
-    // Both locks here are "for no key update", never "for update". The stronger one also stops anything that merely points
-    // at the row, and a bill's own transaction does that: it holds the bill, then writes an Activity line naming the event.
-    // With "for update" on the event, that line waits for this, while this waits for the bill, and Postgres ends one of the
-    // two with "deadlock detected". "No key update" still keeps out everything that changes these rows.
+    // Every lock here is "for no key update", never "for update". The stronger one also stops anything that merely points
+    // at the row, and a change in the event does that: it holds a bill or a person, then writes an Activity line naming the
+    // event. With "for update" on the event, that line waits for this, while this waits for the bill or the person, and
+    // Postgres ends one of the two with "deadlock detected". "No key update" still keeps out everything that changes these
+    // rows. The order is the event, then its people, then its bills.
     const [event] = await tx.select({ id: events.id }).from(events).where(eq(events.id, eventId)).for('no key update');
     if (!event) throw notFound();
     await requireOrganiser(tx, actor, eventId);
+    // Hold every person before the delete below. That delete takes the event's row at the strongest level, as any delete
+    // does, and takes each person's row with it, so left alone it would wait for someone changing their answer while
+    // holding the event's row, which the line that person is about to write needs. Held here first, it waits at the weaker level.
+    await tx.select({ id: participants.id }).from(participants).where(eq(participants.eventId, eventId)).for('no key update');
     // Hold every bill, so none can close (and create new debts) while the event is being deleted.
     await tx.select({ id: bills.id }).from(bills).where(eq(bills.eventId, eventId)).for('no key update');
     const [{ n }] = await tx.select({ n: count() }).from(billShares)

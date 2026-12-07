@@ -4,9 +4,9 @@ import type { PgTable } from 'drizzle-orm/pg-core';
 import type { SQL } from 'drizzle-orm';
 import { createTestDb, type TestDb } from './helpers/db';
 import { addUser, billFor, eventWithMembers } from './helpers/people';
+import { noDeadlock, someoneAnswering, untilSomeoneWaits } from './helpers/locks';
 import { refusal } from './helpers/rules';
 import { activity, billPeople, billPhotos, billShares, bills, emailLog, events, participants } from '../../src/lib/db/schema';
-import { RuleError } from '../../src/lib/errors';
 import { deleteEvent } from '../../src/lib/events';
 import { closeBill, confirmPaid, markIPaid, markPaid } from '../../src/lib/bills/settle';
 import { enterMealFor } from '../../src/lib/bills/write';
@@ -81,24 +81,8 @@ describe('deleting an event', () => {
 });
 
 describe('deleting at the same moment as something else in the event', () => {
-  // Locks are the risk here, not the outcome: the probe below holds a row the way a real change would, then writes an
-  // Activity line (which names the event), while deleting needs that same row. If they waited on each other Postgres
-  // would end one of them with "deadlock detected".
-  const untilSomeoneWaits = async () => {
-    for (let tries = 0; tries < 100; tries += 1) {
-      const { rows } = await t.pool.query("select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' limit 1");
-      if (rows.length > 0) return;
-      await new Promise(resolve => setTimeout(resolve, 50));
-    }
-    throw new Error('Nothing ever waited on a lock');
-  };
-  // A rule may be refused (that's a RuleError); anything else, such as Postgres ending it, fails with its own message.
-  const noDeadlock = (outcome: PromiseSettledResult<unknown>) => {
-    if (outcome.status === 'fulfilled') return;
-    const reason = outcome.reason as { cause?: { message?: string }; message?: string };
-    expect(outcome.reason instanceof RuleError ? 'refused' : reason.cause?.message ?? reason.message).toBe('refused');
-  };
-
+  // Locks are the risk here, not the outcome (see helpers/locks.ts): each probe below holds a row the way a real change
+  // would, then writes an Activity line (which names the event), while deleting needs that same row.
   it("doesn't deadlock with a bill being changed", async () => {
     const { eventId } = await eventWithMembers(t.db, aina, [mei]);
     const billId = await billFor(t.db, mei, eventId);
@@ -118,7 +102,7 @@ describe('deleting at the same moment as something else in the event', () => {
     const deleting = deleteEvent(t.db, aina, eventId);
     const outcomes = Promise.allSettled([billChange, deleting]);
     try {
-      await untilSomeoneWaits();
+      await untilSomeoneWaits(t);
     } finally {
       letGo();
     }
@@ -127,6 +111,27 @@ describe('deleting at the same moment as something else in the event', () => {
     noDeadlock(deleted);
     // Nothing is owed, so neither side has a reason to be refused: the line is written and the event goes.
     expect(changed.status).toBe('fulfilled');
+    expect(deleted.status).toBe('fulfilled');
+    expect(await rows(events, eq(events.id, eventId))).toBe(0);
+  });
+
+  it("doesn't deadlock with someone changing their answer", async () => {
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [mei]);
+    // Mei answering: it holds her row, then writes a line about it. The delete takes her row with the event's.
+    const answering = await someoneAnswering(t, { eventId, participantId: pid(mei), userId: mei.id });
+    // Her row is held before the delete starts, so the delete is the one that has to wait for it.
+    const deleting = deleteEvent(t.db, aina, eventId);
+    const outcomes = Promise.allSettled([answering.done, deleting]);
+    try {
+      await untilSomeoneWaits(t);
+    } finally {
+      answering.letGo();
+    }
+    const [answered, deleted] = await outcomes;
+    noDeadlock(answered);
+    noDeadlock(deleted);
+    // Nothing is owed, so neither side has a reason to be refused: the line is written and the event goes.
+    expect(answered.status).toBe('fulfilled');
     expect(deleted.status).toBe('fulfilled');
     expect(await rows(events, eq(events.id, eventId))).toBe(0);
   });
