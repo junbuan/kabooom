@@ -11,7 +11,9 @@ import type { ItemsReading, ReceiptReader } from '../../src/lib/receipts/reader'
 import { mealsFromItems } from '../../src/lib/bills/item-split';
 import { addGuest, approveMeal, clearMeal, enterMeal, enterMealFor, markNotOnBill, putBack, sendBack, updateBill } from '../../src/lib/bills/write';
 import { billItemClaims, billItems, billPeople, bills } from '../../src/lib/db/schema';
+import { deleteAccount } from '../../src/lib/account-deletion';
 import { setAnswer } from '../../src/lib/events';
+import { leaveEvent, removeMember } from '../../src/lib/membership';
 import type { SessionUser } from '../../src/lib/session';
 
 /** Splitting a bill by item (Spec §3): items, ticks, and the meals that come out of them. */
@@ -365,6 +367,66 @@ describe('typed meals while the bill is split by item', () => {
   });
 });
 
+describe('leaving the event, or answering differently, while the bill is open', () => {
+  it('cannot be done by someone who ticked, so a share never stays with a person who is gone; once they take their ticks back, it can', async () => {
+    const p = await table();
+    const i = await withItems(p);
+    await setClaims(t.db, p.fariq, p.billId, p.key(p.fariq), [i.tomYum]);
+    await setClaims(t.db, p.mei, p.billId, p.key(p.mei), [i.tomYum]);
+    await approveMeal(t.db, p.aina, p.billId, p.key(p.mei), 1500);
+    // Their ticks tie them to the bill as a typed meal would: they cannot leave, be removed, or delete their account.
+    expect((await refusal(leaveEvent(t.db, p.fariq, p.eventId, now))).kind).toBe('conflict');
+    expect((await refusal(removeMember(t.db, p.aina, p.eventId, p.pid(p.fariq), now))).kind).toBe('conflict');
+    expect((await refusal(deleteAccount(t.db, p.fariq, now))).kind).toBe('conflict');
+    expect(await entry(p.billId, p.fariq)).toEqual({ meal: 1500, status: 'waiting', note: null });
+    expect(await entry(p.billId, p.mei)).toEqual({ meal: 1500, status: 'approved', note: null });
+    expect(await ticks(p.billId)).toBe(2);
+    // Taking the ticks back is what lets them go, and the dish is all Mei's, to be approved again.
+    await clearMeal(t.db, p.fariq, p.billId);
+    expect(await entry(p.billId, p.mei)).toEqual({ meal: 3000, status: 'waiting', note: null });
+    await leaveEvent(t.db, p.fariq, p.eventId, now);
+    expect(await entry(p.billId, p.fariq)).toBeNull();
+    expect(await entry(p.billId, p.mei)).toEqual({ meal: 3000, status: 'waiting', note: null });
+    expect(await ticks(p.billId)).toBe(1);
+  });
+
+  it('is not what saying Maybe or Can\'t go does to a share: they stay on the bill with what they ticked, as a typed meal would', async () => {
+    const p = await table();
+    const i = await withItems(p);
+    await setClaims(t.db, p.fariq, p.billId, p.key(p.fariq), [i.tomYum]);
+    await setClaims(t.db, p.mei, p.billId, p.key(p.mei), [i.tomYum]);
+    await setAnswer(t.db, p.fariq, p.eventId, 'declined', now);
+    expect(await entry(p.billId, p.fariq)).toEqual({ meal: 1500, status: 'waiting', note: null });
+    expect(await entry(p.billId, p.mei)).toEqual({ meal: 1500, status: 'waiting', note: null });
+    expect(await ticks(p.billId)).toBe(2);
+    const view = await getBillForUser(t.db, p.aina, p.billId);
+    expect(view.items.find(item => item.name === 'Tom yum')!.claimants.map(claimant => claimant.name).sort()).toEqual(['Fariq', 'Mei']);
+    // Worked out again later by someone else's change, the dish is still shared with him: nothing slides to Mei alone.
+    await setClaims(t.db, p.mei, p.billId, p.key(p.mei), [i.tomYum, i.satay]);
+    expect(await entry(p.billId, p.mei)).toEqual({ meal: 1500 + 2500, status: 'waiting', note: null });
+    expect(await entry(p.billId, p.fariq)).toEqual({ meal: 1500, status: 'waiting', note: null });
+    // And he can still change his own ticks, since he is still on the bill.
+    await setClaims(t.db, p.fariq, p.billId, p.key(p.fariq), [i.tea]);
+    expect(await entry(p.billId, p.fariq)).toEqual({ meal: 500, status: 'waiting', note: null });
+    expect(await entry(p.billId, p.mei)).toEqual({ meal: 3000 + 2500, status: 'waiting', note: null });
+  });
+
+  it('is never needed for a guest, who is only ever marked off the bill, not taken out of it', async () => {
+    const p = await table();
+    const i = await withItems(p);
+    await addGuest(t.db, p.aina, p.billId, 'Uncle Lim', '');
+    const guest = (await getBillForUser(t.db, p.aina, p.billId)).people.find(person => person.name === 'Uncle Lim')!;
+    await setClaims(t.db, p.aina, p.billId, guest.key, [i.satay]);
+    await setClaims(t.db, p.mei, p.billId, p.key(p.mei), [i.satay]);
+    // Marked off, the guest's ticks go and Mei has the whole dish; the guest's row is still there, with nothing.
+    await markNotOnBill(t.db, p.aina, p.billId, guest.key);
+    expect((await entry(p.billId, p.mei))!.meal).toBe(2500);
+    const rows = await t.db.select().from(billPeople).where(and(eq(billPeople.billId, p.billId), eq(billPeople.id, guest.key.replace('guest:', ''))));
+    expect(rows.map(row => ({ meal: row.mealSen, status: row.status }))).toEqual([{ meal: null, status: 'not_on_bill' }]);
+    expect(await ticks(p.billId)).toBe(1);
+  });
+});
+
 describe('the bill\'s total and how it is split', () => {
   it('cannot drop below the items, nor become an equal split, while there are items', async () => {
     const p = await table();
@@ -376,6 +438,20 @@ describe('the bill\'s total and how it is split', () => {
       .toMatchObject({ kind: 'conflict', message: 'Stop splitting by item first, then change the split.' });
     await stopSplittingByItem(t.db, p.aina, p.billId);
     await updateBill(t.db, p.aina, p.billId, { splitMode: 'equal' });
+  });
+
+  it('keeps the currency the items were priced in: an edit never changes it', async () => {
+    const p = await table();
+    await withItems(p);
+    // A ringgit bill ignores a currency sent with an edit, as every edit does: the form sends the bill's own.
+    await updateBill(t.db, p.aina, p.billId, { currency: 'CHF', total: '100.00' });
+    expect((await t.db.select({ currency: bills.currency }).from(bills).where(eq(bills.id, p.billId)))[0].currency).toBe('MYR');
+    // A bill in francs refuses another currency outright, and its items stay in francs.
+    const francs = await billFor(t.db, p.aina, p.eventId, { currency: 'CHF', total: '120.00', ringgit: '588.55' });
+    await addItems(t.db, p.aina, francs, 'Fondue 54.50');
+    expect(await refusal(updateBill(t.db, p.aina, francs, { currency: 'MYR', total: '120.00' })))
+      .toMatchObject({ kind: 'conflict', message: "A bill's currency can't be changed. Delete it and add it again." });
+    expect(await listed(francs)).toEqual([['Fondue', 5450]]);
   });
 
   it('takes its items with it when the bill is deleted', async () => {
