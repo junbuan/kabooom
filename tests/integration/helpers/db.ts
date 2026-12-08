@@ -38,7 +38,17 @@ export async function createTestDb(): Promise<TestDb> {
     pool,
     async drop() {
       await pool.end();
-      await admin(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+      // Postgres's own workers (autovacuum, say) can be inside a database that has just been filled, and a login that is not a
+      // superuser may not end them. They let go in a moment, so the drop is asked again rather than failing a test file for it.
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          await admin(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+          return;
+        } catch (error) {
+          if (attempt >= 20 || !/permission denied to terminate process/.test(String((error as Error).message))) throw error;
+          await new Promise(resolve => setTimeout(resolve, 250));
+        }
+      }
     },
   };
 }
