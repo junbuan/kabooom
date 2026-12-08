@@ -150,6 +150,8 @@
 .event-group h2, .event-section h2 { font-size: var(--title-md); line-height: 1.15; }
 /* Tickets in one column: a date is what you scan an event list for, and a column of them reads as a calendar. */
 .event-list { display: grid; gap: 14px; max-width: 44rem; padding: 0; list-style: none; }
+/* The title and its buttons end where the tickets under them end, not at the far edge of a wide screen. */
+.events-head { max-width: 44rem; }
 .event-item { display: grid; gap: 10px; align-content: start; }
 .event-item form .btn { width: 100%; }
 .event-tile p { margin-top: 0; }
@@ -161,6 +163,8 @@
   .home-groups { grid-template-columns: minmax(0, 1fr) minmax(0, 26rem); column-gap: 72px; row-gap: 56px; align-items: start; }
   .home-groups > .event-group { grid-column: 1; }
   .home-groups > .event-group[aria-labelledby="home-bills"] { grid-column: 2; grid-row: 1 / span 3; }
+  /* Coming up has a link beside it that is 44px tall; the bills heading gets the same height so the two titles share a line. */
+  .home-groups > .event-group > h2 { display: flex; align-items: center; min-height: 44px; }
 }
 
 /* An event's page. */

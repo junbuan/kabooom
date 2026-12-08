@@ -64,7 +64,8 @@ const initial = (name: string) => Array.from(name)[0];
       ))}
     </ul>
     <p class="demo-proof" data-demo-proof>{`Adds up to ${formatAmount(DEMO_TOTAL_SEN)}, with the odd sen shared out.`}</p>
-    <p class="visually-hidden" role="status" data-demo-status></p>
+    {/* A live region, but not role="status": the page can already hold a status notice of its own (an account just deleted), which a test or a reader should find alone. */}
+    <p class="visually-hidden" aria-live="polite" aria-atomic="true" data-demo-status></p>
   </div>
   <p class="demo-caption">These are the same sums Kaboom does on a real bill.</p>
 </section>

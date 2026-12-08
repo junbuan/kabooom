@@ -16,7 +16,7 @@ const left = Astro.url.searchParams.get('left') === '1';
 const lists = await listEventsForUser(getDb(), user, new Date(), 'current');
 ---
 <AppLayout title="Events">
-  <div class="section-head">
+  <div class="section-head events-head">
     <h1 class="page-title">Events</h1>
     <div class="head-actions">
       <a class="btn secondary" href="/events/history" data-lift>History</a>

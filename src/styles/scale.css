@@ -1,8 +1,8 @@
 /*
  * Type, shape and space: the measures every page draws from. Colours are in tokens.css (which a test pins, light and dark).
  *
- * Type is on a 1.25 scale from 1rem for what is read and tapped, then fluid for the headings, which grow with the screen between
- * a 320px phone and a wide desktop. Bree Serif carries the headings and the figures that matter (a date, a total, a share);
+ * Type is 1rem for what is read and tapped, with small steps either side and larger ones for titles; the headings are fluid, growing
+ * with the screen between a 320px phone and a wide desktop. Bree Serif carries the headings and the figures that matter (a date, a total, a share);
  * the body face is chosen for amounts and codes, where 0/O and 1/l/I must never be confused.
  */
 :root {
