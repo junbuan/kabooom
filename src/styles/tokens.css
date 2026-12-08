@@ -35,11 +35,23 @@
   --frost: rgba(253, 247, 234, .82);
   --surface: #FFFDF8;
   --line: rgba(60, 60, 42, .12);
+  /* The edge of a ticket's tear-off line and of a slip: stronger than a hairline, so the notch and the dashes read. */
+  --line-strong: rgba(60, 60, 42, .3);
+  /* Writing on the amber highlight (the leading date, happening now, a spare sen). Fixed dark in both appearances: ink turns cream in dark. */
+  --on-accent: #3C3C2A;
+  /* Three friends, as discs: the logo's tan, the brand brown, and the primary button's green. Each with the writing that sits on it. */
+  --friend-1: #CCB496;
+  --on-friend-1: #3C3C2A;
+  --friend-2: #90623C;
+  --on-friend-2: #FDF7EA;
+  --friend-3: #364224;
+  --on-friend-3: #FDF7EA;
   /* The colour shadows are drawn in, as the red, green and blue of rgb(): the ink's own. */
   --shadow-rgb: 60 60 42;
   --ease-out: cubic-bezier(.22, 1, .36, 1);
   --display: "Bree Serif", Georgia, serif;
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+  /* The body face is self-hosted (BaseHead); the system fonts follow it while it loads, and if it never does. */
+  --font: "Atkinson Hyperlegible Next Variable", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
 }
 
 /*
@@ -78,6 +90,14 @@
     --frost: rgba(27, 29, 21, .82);
     --surface: #2A2D21;
     --line: rgba(243, 236, 218, .16);
+    --line-strong: rgba(243, 236, 218, .34);
+    --on-accent: #1B1D15;
+    --friend-1: #E8D8BC;
+    --on-friend-1: #1B1D15;
+    --friend-2: #CE915A;
+    --on-friend-2: #1B1D15;
+    --friend-3: #8F9A6E;
+    --on-friend-3: #1B1D15;
     --shadow-rgb: 0 0 0;
   }
 }

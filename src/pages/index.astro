@@ -2,6 +2,7 @@
 import AppLayout from '../layouts/AppLayout.astro';
 import PlainLayout from '../layouts/PlainLayout.astro';
 import Logo from '../components/Logo.astro';
+import SplitDemo from '../components/SplitDemo.astro';
 import BillRow from '../components/BillRow.astro';
 import EventTile from '../components/EventTile.astro';
 import InvitationList from '../components/InvitationList.astro';
@@ -43,7 +44,7 @@ const features = [
         <div><a class="btn" href="/events/new" data-lift>Create an event</a></div>
       </div>
     ) : (
-      <div class="event-groups">
+      <div class="event-groups home-groups">
         {comingUp.length > 0 && (
           <section class="event-group" aria-labelledby="home-coming-up">
             <div class="section-head">
@@ -85,24 +86,27 @@ const features = [
     )}
   </AppLayout>
 ) : (
-  <PlainLayout>
+  <PlainLayout wide>
     <div class="landing">
       <Logo />
       {accountDeleted && <p class="notice" role="status">Your account has been deleted. You're signed out everywhere.</p>}
       <header class="landing-hero">
-        {/* The spaces live inside the separators: Astro drops whitespace-only gaps between elements. */}
-        <h1 class="tagline"><span class="t1">Plan it</span><span class="dot"> · </span><span class="t2">Split it</span><span class="dot"> · </span><span class="t3">Settle it</span></h1>
-        <p class="pitch">Kaboom is a free app that helps friends plan outings, split the bill to the sen and settle up.</p>
-        <a class="btn" href="/signin" data-lift>Sign in</a>
+        <div class="hero-copy">
+          {/* The spaces live inside the separators: Astro drops whitespace-only gaps between elements. */}
+          <h1 class="tagline"><span class="t1">Plan it</span><span class="dot"> · </span><span class="t2">Split it</span><span class="dot"> · </span><span class="t3">Settle it</span></h1>
+          <p class="pitch">Kaboom is a free app that helps friends plan outings, split the bill to the sen and settle up.</p>
+          <a class="btn" href="/signin" data-lift>Sign in</a>
+        </div>
+        <SplitDemo />
       </header>
-      <section class="tiles" aria-label="What Kaboom does">
+      <ul class="features" aria-label="What Kaboom does">
         {features.map(feature => (
-          <div class="tile" data-lift>
+          <li class="feature">
             <h2>{feature.title}</h2>
             <p>{feature.text}</p>
-          </div>
+          </li>
         ))}
-      </section>
+      </ul>
     </div>
   </PlainLayout>
 )}

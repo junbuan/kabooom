@@ -12,6 +12,9 @@ const palette: Record<string, string> = {
   '--khaki': '#8C8466', '--tan': '#AEA284', '--accent': '#F6A426', '--focus': '#1D6FE0',
   '--danger': '#A63A2B', '--success': '#47682F',
   '--tagline-1': '#978B6B', '--tagline-2': '#7C7558', '--tagline-3': '#605C42',
+  '--on-accent': '#3C3C2A',
+  '--friend-1': '#CCB496', '--on-friend-1': '#3C3C2A', '--friend-2': '#90623C', '--on-friend-2': '#FDF7EA',
+  '--friend-3': '#364224', '--on-friend-3': '#FDF7EA',
 };
 
 describe('design tokens', () => {
@@ -21,6 +24,9 @@ describe('design tokens', () => {
     ['--ink', '--bg', 4.5], ['--body-text', '--bg', 4.5], ['--muted', '--tile', 4.5], ['--link', '--tile', 4.5],
     ['--on-strong', '--strong', 4.5], ['--danger', '--bg', 4.5], ['--success', '--bg', 4.5],
     ['--tagline-1', '--bg', 3], ['--tagline-2', '--bg', 3], ['--tagline-3', '--bg', 3],
+    // Writing on the amber highlight, and the initial in each friend's disc.
+    ['--on-accent', '--accent', 4.5],
+    ['--on-friend-1', '--friend-1', 4.5], ['--on-friend-2', '--friend-2', 4.5], ['--on-friend-3', '--friend-3', 4.5],
   ])('%s on %s reaches %d:1', (fg, bg, min) => expect(contrastRatio(palette[fg], palette[bg])).toBeGreaterThanOrEqual(min));
 });
 
@@ -34,6 +40,9 @@ const darkPalette: Record<string, string> = {
   '--brand': '#E0A878', '--link': '#E6B98A', '--olive': '#A8A47F', '--khaki': '#8C8466', '--tan': '#AEA284', '--accent': '#F6A426',
   '--focus': '#7DB3FF', '--danger': '#F29988', '--success': '#A7CC86',
   '--tagline-1': '#CDBF98', '--tagline-2': '#B8AE8B', '--tagline-3': '#A39E7C', '--rail-icon': '#A7A07F',
+  '--on-accent': '#1B1D15',
+  '--friend-1': '#E8D8BC', '--on-friend-1': '#1B1D15', '--friend-2': '#CE915A', '--on-friend-2': '#1B1D15',
+  '--friend-3': '#8F9A6E', '--on-friend-3': '#1B1D15',
 };
 
 describe('dark design tokens', () => {
@@ -48,12 +57,16 @@ describe('dark design tokens', () => {
     ['--on-strong', '--strong'], ['--brand', '--bg'],
     ['--danger', '--bg'], ['--danger', '--tile'], ['--danger', '--panel'], ['--danger', '--surface'],
     ['--success', '--bg'], ['--success', '--tile'], ['--success', '--panel'],
+    ['--on-accent', '--accent'],
+    ['--on-friend-1', '--friend-1'], ['--on-friend-2', '--friend-2'], ['--on-friend-3', '--friend-3'],
   ])('%s on %s reaches 4.5:1 in the dark', (fg, bg) => expect(contrastRatio(darkPalette[fg], darkPalette[bg])).toBeGreaterThanOrEqual(4.5));
 
   it.each([
     ['--focus', '--bg'], ['--focus', '--tile'], ['--focus', '--panel'], ['--focus', '--surface'],
     ['--strong', '--bg'], ['--rail-icon', '--bg'], ['--rail-icon', '--panel'],
     ['--tagline-1', '--bg'], ['--tagline-2', '--bg'], ['--tagline-3', '--bg'],
+    // A friend's disc stands out from the page and from the slip it sits on.
+    ['--friend-1', '--bg'], ['--friend-2', '--bg'], ['--friend-3', '--bg'], ['--friend-3', '--surface'], ['--friend-2', '--surface'],
   ])('%s on %s reaches 3:1 in the dark', (fg, bg) => expect(contrastRatio(darkPalette[fg], darkPalette[bg])).toBeGreaterThanOrEqual(3));
 
   it('gives every colour the light palette has a dark one, so nothing is left cream', () => {

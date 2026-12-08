@@ -12,7 +12,7 @@ interface Props {
 
 const { event, recap } = Astro.props;
 ---
-<a class="tile recap-card" href={`/events/${event.id}`} data-lift>
+<a class="recap-card" href={`/events/${event.id}`} data-lift>
   <h3>{event.title}</h3>
   <p class="event-when">{`${eventWhenText(event)} · ${event.place}`}</p>
   {recap.names.length > 0 && <p>{`With ${namesLine(recap.names)}`}</p>}

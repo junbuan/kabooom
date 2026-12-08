@@ -43,6 +43,7 @@ test('an event with members and a bill, with the nav, is readable in dark', asyn
   await expectAccessible(host);
 
   await host.getByRole('link', { name: 'Add a bill' }).click();
+  await expect(host.getByRole('heading', { level: 1, name: 'Add a bill' })).toBeVisible();
   await expectAccessible(host);
   await host.getByLabel('What it was').fill('Haidilao SS15');
   await host.getByLabel('Total').fill('275.50');
