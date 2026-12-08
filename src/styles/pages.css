@@ -386,6 +386,15 @@
 .their-items summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; }
 .their-items summary::-webkit-details-marker { display: none; }
 .their-items .item-checks { margin: 8px 0; }
+/* On the narrowest phones a person's row has three columns and little room, and an open "Tick for them" fold in it needed more than
+   the page has (in the widest common font, DejaVu Sans, by 8 px): the actions start at the cell's edge, and each dish puts its price
+   under its name instead of beside it. */
+@media (max-width: 359px) {
+  .row-actions { margin-left: 0; }
+  .their-items .item-check { display: grid; grid-template-columns: 22px minmax(0, 1fr); column-gap: 10px; align-items: start; min-height: 0; padding: 8px 0; }
+  .their-items .item-check input { margin-top: 1px; }
+  .their-items .item-price { grid-column: 2; }
+}
 .your-meal-line { font-variant-numeric: tabular-nums; font-weight: 600; }
 .bill-items-closed summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; }
 .bill-items-closed summary::-webkit-details-marker { display: none; }

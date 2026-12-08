@@ -9,6 +9,12 @@ import { EVENT_DATE, daysAhead, expectAccessible, joinedFriend, seedMember, seed
 test.skip(({ isMobile }) => isMobile, 'It sets its own sizes.');
 
 const WIDTHS = [320, 390, 1149, 1150, 1920];
+/**
+ * The system font on Linux, and so on CI, is DejaVu Sans: one of the widest in common use, and wider than the fonts on a phone.
+ * The sweep asks for it by name, so it looks the same on every machine and a layout that only fits a narrow font fails here
+ * too, not only after a push.
+ */
+const WIDE_FONT = ':root { --font: "DejaVu Sans", sans-serif; }';
 const SCHEMES = ['light', 'dark'] as const;
 // A 1×1 picture for a transfer slip.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
@@ -167,6 +173,15 @@ test('every page that changed holds up at five widths, in light and in dark', as
   test.setTimeout(900_000);
   const { host, fariq, visitor, views } = await scene(browser);
   const people = { host, fariq, visitor };
+  for (const page of Object.values(people)) {
+    await page.addInitScript(css => {
+      document.addEventListener('DOMContentLoaded', () => {
+        const style = document.createElement('style');
+        style.textContent = css;
+        document.head.append(style);
+      });
+    }, WIDE_FONT);
+  }
   let looked = 0;
   for (const scheme of SCHEMES) {
     for (const width of WIDTHS) {
@@ -202,7 +217,8 @@ test('every page that changed holds up at five widths, in light and in dark', as
               return { w, label: `${el.tagName.toLowerCase()}.${String(el.className).split(' ').join('.')}` };
             }).filter(entry => entry.w > room).slice(0, 6).map(entry => `${entry.w}px ${entry.label}`);
           }) : [];
-          expect(sideways, `the page scrolls sideways; past the edge: ${past.join(', ')}; needing more than the room: ${wide.join(', ')}`).toBeLessThanOrEqual(0);
+          // Soft, so one run lists every page that scrolls sideways rather than stopping at the first.
+          expect.soft(sideways, `the page scrolls sideways; past the edge: ${past.join(', ')}; needing more than the room: ${wide.join(', ')}`).toBeLessThanOrEqual(0);
           await expectAccessible(page);
           looked += 1;
         });
