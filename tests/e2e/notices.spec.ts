@@ -83,8 +83,9 @@ test('a date picked, and a bill closed, are told to the people they concern', as
   await host.getByText('Vote on the date', { exact: true }).click();
   await host.getByLabel('Start date').fill(tomorrow(70));
   await host.getByRole('button', { name: 'Add a date' }).click();
-  await expect(host.getByRole('button', { name: 'Pick this date' })).toBeVisible();
-  await host.getByRole('button', { name: 'Pick this date' }).click();
+  // Picking ends the vote, so it asks first.
+  await host.getByText('Pick this date', { exact: true }).click();
+  await host.getByRole('button', { name: 'Yes, pick it' }).click();
   await expect(host.getByText(/^Date set to /)).toBeVisible();
   const picked = await mailArrives(email, 'the date is');
   expect(picked.text).toContain('Aina picked the date for Steamboat Night.');

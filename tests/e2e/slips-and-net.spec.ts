@@ -59,8 +59,10 @@ test('a transfer slip goes with "I\'ve paid", for the payer alone to see, until 
   await expectAccessible(aina);
 
   // "Got it" answers it, and the slip is deleted with the answer.
-  await aina.getByRole('row', { name: /Fariq/ }).or(aina.locator('li', { hasText: 'Fariq' })).getByRole('button', { name: 'Got it' }).click();
-  await aina.reload();
+  const fariqRow = aina.locator('.share-list li', { hasText: 'Fariq' });
+  await fariqRow.getByRole('button', { name: 'Got it' }).click();
+  // The click returns before the answer is saved and the page swapped in: wait for it to say so.
+  await expect(fariqRow.getByText('Paid', { exact: true })).toBeVisible();
   await expect(aina.getByRole('link', { name: "View Fariq's transfer slip" })).toHaveCount(0);
   expect((await aina.request.get(slipAddress)).status()).toBe(404);
 
