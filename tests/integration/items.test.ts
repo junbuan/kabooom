@@ -6,7 +6,8 @@ import { refusal } from './helpers/rules';
 import { listActivity } from '../../src/lib/activity';
 import { closeBill } from '../../src/lib/bills/settle';
 import { getBillForUser } from '../../src/lib/bills/read';
-import { addItems, removeItem, setClaims, stopSplittingByItem, updateItem } from '../../src/lib/bills/items';
+import { addItems, readItemsFromReceipt, removeItem, setClaims, stopSplittingByItem, updateItem } from '../../src/lib/bills/items';
+import type { ItemsReading, ReceiptReader } from '../../src/lib/receipts/reader';
 import { mealsFromItems } from '../../src/lib/bills/item-split';
 import { addGuest, approveMeal, clearMeal, enterMeal, enterMealFor, markNotOnBill, putBack, sendBack, updateBill } from '../../src/lib/bills/write';
 import { billItemClaims, billItems, billPeople, bills } from '../../src/lib/db/schema';
@@ -525,5 +526,71 @@ describe('what the bill shows', () => {
     ]);
     // Ticking is for an open bill.
     expect((await refusal(setClaims(t.db, p.fariq, p.billId, p.key(p.fariq), [tea]))).message).toBe('This bill is closed.');
+  });
+});
+
+describe('reading the items off the receipt', () => {
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 250]);
+  const readerOf = (reading: ItemsReading | null, during?: () => Promise<unknown>): ReceiptReader => ({
+    kind: 'fake',
+    read: async () => null,
+    readItems: async () => { await during?.(); return reading; },
+  });
+  const soup: ItemsReading = { currency: 'MYR', items: [{ name: 'Tom yum', amountMinor: 3800 }, { name: 'Fried rice', amountMinor: 1850 }] };
+  const withPhoto = async (p: Table) => billFor(t.db, p.aina, p.eventId, { photo: JPEG });
+
+  it('lists what it read, in order, for the payer to check, and ticks nothing', async () => {
+    const p = await table();
+    const billId = await withPhoto(p);
+    expect(await readItemsFromReceipt({ db: t.db, reader: readerOf(soup) }, p.aina, billId)).toBe(2);
+    expect(await listed(billId)).toEqual([['Tom yum', 3800], ['Fried rice', 1850]]);
+    expect(await ticks(billId)).toBe(0);
+    const line = (await listActivity(t.db, p.aina)).rows.find(row => row.kind === 'bill_edited' && row.billId === billId)!;
+    expect(line.details.changes).toEqual([{ field: 'items', to: 'split by item (2 items read from the receipt)' }]);
+  });
+
+  it('is the payer\'s and the organiser\'s, and an outsider is told nothing exists', async () => {
+    const p = await table();
+    const billId = await withPhoto(p);
+    expect((await refusal(readItemsFromReceipt({ db: t.db, reader: readerOf(soup) }, p.fariq, billId))).kind).toBe('forbidden');
+    expect((await refusal(readItemsFromReceipt({ db: t.db, reader: readerOf(soup) }, p.sam, billId))).kind).toBe('not_found');
+    expect(await listed(billId)).toEqual([]);
+  });
+
+  it('needs a photo, a reader that reads items, and a bill with no items yet', async () => {
+    const p = await table();
+    const noPhoto = p.billId;
+    expect(await refusal(readItemsFromReceipt({ db: t.db, reader: readerOf(soup) }, p.aina, noPhoto))).toMatchObject({ kind: 'conflict', message: 'Add a receipt photo to the bill first.' });
+    const billId = await withPhoto(p);
+    expect(await refusal(readItemsFromReceipt({ db: t.db, reader: null }, p.aina, billId))).toMatchObject({ message: "Reading items from a receipt isn't set up. Type them instead." });
+    expect(await refusal(readItemsFromReceipt({ db: t.db, reader: { kind: 'fake', read: async () => null } }, p.aina, billId))).toMatchObject({ kind: 'conflict' });
+    await addItems(t.db, p.aina, billId, 'Soup 9.00');
+    expect(await refusal(readItemsFromReceipt({ db: t.db, reader: readerOf(soup) }, p.aina, billId))).toMatchObject({ kind: 'conflict', message: 'This bill already has items.' });
+    expect(await listed(billId)).toEqual([['Soup', 900]]);
+  });
+
+  it('is refused, with the reason, when nothing could be read, the currency differs, or it adds up to more than the bill', async () => {
+    const p = await table();
+    const billId = await withPhoto(p);
+    expect(await refusal(readItemsFromReceipt({ db: t.db, reader: readerOf(null) }, p.aina, billId))).toMatchObject({ message: "Couldn't read the items from this receipt. Type them instead." });
+    expect(await refusal(readItemsFromReceipt({ db: t.db, reader: readerOf({ currency: 'CHF', items: [{ name: 'Fondue', amountMinor: 2450 }] }) }, p.aina, billId)))
+      .toMatchObject({ message: 'The receipt is in CHF, not MYR. Type the items instead.' });
+    expect(await refusal(readItemsFromReceipt({ db: t.db, reader: readerOf({ currency: 'MYR', items: [{ name: 'Banquet', amountMinor: 30000 }] }) }, p.aina, billId)))
+      .toMatchObject({ message: "What it read adds up to RM 300.00, more than the bill's RM 275.50. Type the items instead." });
+    expect(await listed(billId)).toEqual([]);
+  });
+
+  it('asks the reader with no lock held, and refuses a bill that changed while it was reading', async () => {
+    const p = await table();
+    const billId = await withPhoto(p);
+    // The reader takes the bill's lock itself, as a typed meal would: it could not, if the rule were still holding it.
+    const reader = readerOf(soup, () => enterMeal(t.db, p.fariq, billId, '10.00'));
+    expect(await readItemsFromReceipt({ db: t.db, reader }, p.aina, billId)).toBe(2);
+    expect((await entry(billId, p.fariq))!.meal).toBe(1000);
+    // Someone listed items while it was reading: what it read is not saved over them.
+    const other = await withPhoto(p);
+    const racing = readerOf(soup, () => addItems(t.db, p.aina, other, 'Soup 9.00'));
+    expect(await refusal(readItemsFromReceipt({ db: t.db, reader: racing }, p.aina, other))).toMatchObject({ message: 'This bill already has items.' });
+    expect(await listed(other)).toEqual([['Soup', 900]]);
   });
 });

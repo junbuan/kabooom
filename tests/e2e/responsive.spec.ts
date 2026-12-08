@@ -40,6 +40,22 @@ async function closedBill(page: Page, eventUrl: string, title: string, total: st
   return billUrl;
 }
 
+/** Adds a by-meal bill and splits it by item. Returns the bill's address. */
+async function itemisedBill(page: Page, eventUrl: string, title: string, total: string): Promise<string> {
+  await page.goto(eventUrl);
+  await page.getByRole('link', { name: 'Add a bill' }).click();
+  await page.getByLabel('What it was').fill(title);
+  await page.getByLabel('Total').fill(total);
+  await page.getByRole('button', { name: 'Save bill' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+  const billUrl = page.url();
+  await page.getByText('Split by item', { exact: true }).click();
+  await page.getByLabel('Items, one to a line').fill('Roti canai with a very long name that goes on and on 8.00\nTeh tarik 4.50\nNasi lemak special 12.00\nSatay 25.00');
+  await page.getByRole('button', { name: 'Add items' }).click();
+  await expect(page.getByText('4 items, RM 49.50.')).toBeVisible();
+  return billUrl;
+}
+
 interface Scene {
   host: Page;
   fariq: Page;
@@ -74,6 +90,18 @@ async function scene(browser: Browser): Promise<Scene> {
   await fariq.getByLabel('Photo of the transfer').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: PNG });
   await fariq.getByRole('button', { name: "I've paid" }).click();
   await expect(fariq.getByText(/Waiting for .* to confirm/)).toBeVisible();
+
+  // A bill split by item: Fariq has ticked some of it, and a guest is waiting to be given items.
+  const itemised = await itemisedBill(host, steamboat, 'Mamak supper', '60.00');
+  await fariq.goto(itemised);
+  await fariq.locator('.claim-form').getByRole('checkbox', { name: /^Teh tarik/ }).check();
+  await fariq.locator('.claim-form').getByRole('checkbox', { name: /^Satay/ }).check();
+  await fariq.locator('.claim-form').getByRole('button', { name: 'Save' }).click();
+  await expect(fariq.getByText(/^Your meal RM 29\.50/)).toBeVisible();
+  await host.goto(itemised);
+  await host.getByLabel('Name', { exact: true }).fill('Uncle Lim');
+  await host.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(host.getByRole('row', { name: /Uncle Lim/ })).toBeVisible();
 
   // Fariq runs an event of his own that Aina joins, and pays for it: now they owe each other.
   const karaoke = await organise(fariq, 'Karaoke');
@@ -111,6 +139,12 @@ async function scene(browser: Browser): Promise<Scene> {
       { who: 'host', label: 'the Bills page', path: `${path(steamboat)}/bills` },
       { who: 'host', label: 'a bill with a payment waiting', path: path(paid) },
       { who: 'host', label: 'a bill, as its payer', path: path(owed) },
+      { who: 'host', label: 'a bill split by item, as its payer', path: path(itemised) },
+      { who: 'host', label: 'a bill split by item, with the edit and tick-for-them folds open', path: path(itemised),
+        prepare: async page => {
+          await page.getByText('Edit items', { exact: true }).click();
+          await page.locator('summary', { hasText: 'Tick for them' }).first().click();
+        } },
       { who: 'host', label: 'a cancelled event', path: path(cancelled) },
       { who: 'host', label: 'a date vote', path: path(voting) },
       { who: 'host', label: 'History', path: '/events/history' },
@@ -120,6 +154,7 @@ async function scene(browser: Browser): Promise<Scene> {
       { who: 'host', label: 'Edit profile', path: '/account/edit' },
       { who: 'fariq', label: 'a bill still owed, with the slip form open', path: path(owed), prepare: page => page.getByText('Add a transfer slip', { exact: true }).click() },
       { who: 'fariq', label: 'a bill paid with a slip', path: path(paid) },
+      { who: 'fariq', label: 'a bill split by item, ticking what he had', path: path(itemised) },
       { who: 'fariq', label: 'Home, with what is netted off', path: '/' },
       { who: 'visitor', label: 'the landing page', path: '/' },
       { who: 'visitor', label: 'sign-in', path: '/signin' },

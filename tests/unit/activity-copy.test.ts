@@ -273,3 +273,18 @@ describe('foldAnswerChanges', () => {
 
   it('is fine with nothing', () => expect(foldAnswerChanges([])).toEqual([]));
 });
+
+describe('split by item', () => {
+  it('words the line that sets up, changes and stops the items', () => {
+    const edited = (to: string) => row('bill_edited', AINA, { changes: [{ field: 'items', to }] });
+    expect(activityText(edited('split by item (7 items listed)'), AINA)).toBe('You changed Haidilao SS15: split by item (7 items listed).');
+    expect(activityText(edited('items changed'), FARIQ)).toBe('Aina changed Haidilao SS15: items changed.');
+    expect(activityText(edited('stopped splitting by item'), AINA)).toBe('You changed Haidilao SS15: stopped splitting by item.');
+    expect(activityText(edited('split by item (7 items read from the receipt)'), AINA)).toBe('You changed Haidilao SS15: split by item (7 items read from the receipt).');
+  });
+
+  it('says someone not on Kaboom was added to a bill without a meal, when there is none yet', () => {
+    expect(activityText(row('guest_added', AINA, { subjectName: 'Uncle Lim', subjectUserId: null }), AINA)).toBe('You added Uncle Lim to Haidilao SS15.');
+    expect(activityText(row('guest_added', AINA, { subjectName: 'Uncle Lim', subjectUserId: null, amountSen: 2500 }), AINA)).toBe('You added Uncle Lim to Haidilao SS15 with RM 25.00.');
+  });
+});

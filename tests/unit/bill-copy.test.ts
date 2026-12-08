@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { actionErrorMessage } from '../../src/lib/messages';
-import { billCountText, billHeadline, billStatesLine, billLine, debtLine, debtNote, billRateLine, billStatusLine, billTotalText, totalsLine, yourStatusLine, youOweNote, closeHint, guestMessage, lockedLine, personStatusLabel, remindedLine, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
+import { billCountText, claimantsText, itemsSummary, portionLine, billHeadline, billStatesLine, billLine, debtLine, debtNote, billRateLine, billStatusLine, billTotalText, totalsLine, yourStatusLine, youOweNote, closeHint, guestMessage, lockedLine, personStatusLabel, remindedLine, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
 import type { BillPosition } from '../../src/lib/bills/read';
 
 describe('positionLine', () => {
@@ -215,4 +215,32 @@ describe('remindedLine', () => {
     [{ reminded: 0, already: 2, failed: 1 }, "2 had already been reminded today. 1 couldn't be reached by email."],
     [{ reminded: 0, already: 0, failed: 0 }, 'Nobody is left to remind.'],
   ])('%j reads %j', (outcome, text) => expect(remindedLine(outcome)).toBe(text));
+});
+
+describe('split by item', () => {
+  const who = (name: string, isYou = false) => ({ key: `member:${name}`, name, isYou });
+
+  it('says who ticked an item, the viewer first', () => {
+    expect(claimantsText({ claimants: [] })).toBe('Nobody yet');
+    expect(claimantsText({ claimants: [who('Aina')] })).toBe('Aina');
+    expect(claimantsText({ claimants: [who('Fariq', true)] })).toBe('You');
+    expect(claimantsText({ claimants: [who('Aina'), who('Fariq', true)] })).toBe('You and Aina');
+    expect(claimantsText({ claimants: [who('Aina'), who('Fariq', true), who('Mei')] })).toBe('You, Aina and Mei');
+    expect(claimantsText({ claimants: [who('Aina'), who('Fariq'), who('Mei'), who('Sam')] })).toBe('Aina, Fariq, Mei and Sam');
+  });
+
+  it('sums the items up, and names what nobody ticked', () => {
+    const items = [{} as never, {} as never];
+    expect(itemsSummary({ items, itemsTotalMinor: 7850, unclaimedMinor: 0, currency: 'MYR' })).toBe('2 items, RM 78.50.');
+    expect(itemsSummary({ items, itemsTotalMinor: 7850, unclaimedMinor: 3000, currency: 'MYR' })).toBe('2 items, RM 78.50. RM 30.00 of it has not been ticked by anyone.');
+    expect(itemsSummary({ items: [{} as never], itemsTotalMinor: 5450, unclaimedMinor: 0, currency: 'CHF' })).toBe('1 item, CHF 54.50.');
+  });
+
+  it('says what the viewer\'s part of a dish came to', () => {
+    const shared = { amountMinor: 1000, claimants: [who('Aina'), who('Fariq', true), who('Mei')], yourPortionMinor: 333 };
+    expect(portionLine(shared, 'MYR')).toBe('Your part: RM 3.33 of RM 10.00, shared by 3');
+    expect(portionLine({ amountMinor: 500, claimants: [who('Fariq', true)], yourPortionMinor: 500 }, 'MYR')).toBe('Your part: all of it');
+    expect(portionLine({ amountMinor: 500, claimants: [who('Aina')], yourPortionMinor: null }, 'MYR')).toBeNull();
+    expect(portionLine({ amountMinor: 120000, claimants: [who('Fariq', true), who('Mei')], yourPortionMinor: 60000 }, 'JPY')).toBe('Your part: JPY 60,000 of JPY 120,000, shared by 2');
+  });
 });

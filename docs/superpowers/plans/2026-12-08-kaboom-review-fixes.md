@@ -76,7 +76,7 @@ Spec §6 says what was built and what was not.
 
 - **G1 (#21, netting).** `src/lib/bills/net.ts` (`netBetweenPeople`, `listNetBalances`), `NetList` on Home and the event's Bills page. Tests: `tests/unit/net.test.ts`, `tests/integration/net.test.ts`, `tests/e2e/slips-and-net.spec.ts`.
 - **G2 (#21, transfer slip).** Migration `0014` (`bill_slips`); `markIPaid` takes the photo, `confirmPaid` and `notYet` delete it; `getBillSlip`, the `slip` route, and the attach field and **View slip** on the bill page. Tests: `tests/integration/slips.test.ts`, `tests/e2e/slips-and-net.spec.ts`.
-- **G3 (#21, item-by-item).** Not built; see the spec.
+- **G3 (#21, item-by-item).** Left for its own design and built afterwards: `docs/superpowers/specs/2026-12-08-split-by-item-design.md` and its plan.
 
 ## Part H: finish
 

@@ -1,9 +1,10 @@
 import { and, eq, max } from 'drizzle-orm';
 import type { Db } from '../db/client';
-import { billItemClaims, billItems, billPeople } from '../db/schema';
+import { billItemClaims, billItems, billPeople, billPhotos } from '../db/schema';
 import { formatMinor, parseMinor } from '../currency';
 import { conflict, forbidden, limitExceeded, notFound, validation } from '../errors';
 import { newId } from '../ids';
+import type { ReceiptReader } from '../receipts/reader';
 import type { SessionUser } from '../session';
 import { mustManage, withBillLock, type BillContext } from './access';
 import { claimantsOf, itemsOf, itemsTotal, recomputeMeals, ticksOf } from './item-store';
@@ -167,5 +168,44 @@ export async function setClaims(db: Db, actor: SessionUser, billId: string, pers
       const subject = await subjectOf(tx, { participantId: person.kind === 'member' ? person.participantId : null, name: person.name });
       await recordBillActivity(tx, actor, bill, 'meal_entered_for', { amountSen, ...subject }, () => [subject.subjectUserId]);
     }
+  });
+}
+
+/**
+ * Lists the items off the bill's receipt photo, for the payer or organiser to check (Spec §3.9). Only while the bill has no
+ * items yet. The reader is asked with no lock held, since it can take a while: the bill is looked at first, and looked at again
+ * when saving, so a bill that changed meanwhile is refused rather than overwritten. What it reads is only a list: nothing is
+ * ticked. It is refused, with the reason, when the reading fails, is in another currency than the bill, or adds up to more than
+ * the bill. Returns how many items it listed.
+ */
+export async function readItemsFromReceipt(deps: { db: Db; reader: ReceiptReader | null }, actor: SessionUser, billId: string): Promise<number> {
+  const { db, reader } = deps;
+  const ready = await withBillLock(db, actor, billId, async (tx, bill) => {
+    mustManage(bill);
+    mustBeOpen(bill);
+    mustSplitByMeal(bill);
+    if ((await itemsOf(tx, bill.billId)).length > 0) throw conflict('This bill already has items.');
+    const [photo] = await tx.select({ contentType: billPhotos.contentType, data: billPhotos.data }).from(billPhotos).where(eq(billPhotos.billId, bill.billId));
+    if (!photo) throw conflict('Add a receipt photo to the bill first.');
+    return { currency: bill.currency, photo };
+  });
+  if (!reader?.readItems) throw conflict("Reading items from a receipt isn't set up. Type them instead.");
+  const reading = await reader.readItems({ bytes: new Uint8Array(ready.photo.data), contentType: ready.photo.contentType });
+  if (!reading) throw conflict("Couldn't read the items from this receipt. Type them instead.");
+  if (reading.currency !== ready.currency) throw conflict(`The receipt is in ${reading.currency}, not ${ready.currency}. Type the items instead.`);
+
+  return withBillLock(db, actor, billId, async (tx, bill) => {
+    mustManage(bill);
+    mustBeOpen(bill);
+    mustSplitByMeal(bill);
+    if ((await itemsOf(tx, bill.billId)).length > 0) throw conflict('This bill already has items.');
+    const read = reading.items.slice(0, MAX_ITEMS);
+    const sum = read.reduce((total, item) => total + item.amountMinor, 0);
+    if (sum > bill.ownTotal) {
+      throw conflict(`What it read adds up to ${formatMinor(sum, bill.currency)}, more than the bill's ${formatMinor(bill.ownTotal, bill.currency)}. Type the items instead.`);
+    }
+    await tx.insert(billItems).values(read.map((item, index) => ({ id: newId(), billId: bill.billId, name: item.name, amountMinor: item.amountMinor, position: index })));
+    await itemsLine(tx, actor, bill, `split by item (${read.length} items read from the receipt)`);
+    return read.length;
   });
 }

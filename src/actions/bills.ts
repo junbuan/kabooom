@@ -6,9 +6,11 @@ import { bills } from '../lib/db/schema';
 import { siteUrl } from '../lib/env';
 import { getMailer } from '../lib/mail/mailer';
 import { RATE_UNAVAILABLE, TOTAL_TOO_LARGE_FOR_RINGGIT, TOTAL_TOO_SMALL_FOR_RINGGIT } from '../lib/messages';
+import { getReceiptReader } from '../lib/receipts/reader';
 import { getRates, ringgitFor } from '../lib/rates';
 import { nudgeMeal, remindEveryone, remindNow } from '../lib/reminders';
 import { isSupportedCurrency, RINGGIT } from '../lib/currency';
+import { addItems, readItemsFromReceipt, removeItem, setClaims, stopSplittingByItem, updateItem } from '../lib/bills/items';
 import { closeBill, confirmPaid, markIPaid, markPaid, notYet, reopenBill, undoPaid } from '../lib/bills/settle';
 import {
   addBill, addGuest, approveAll, approveMeal, checkBillFields, clearMeal, deleteBill, enterMeal, enterMealFor, markNotOnBill, putBack, sendBack, updateBill,
@@ -75,7 +77,12 @@ const editInput = z.object({ billId: id, removePhoto: z.boolean().optional(), ..
 
 const sen = z.number().int().min(0);
 const actInput = z.discriminatedUnion('op', [
-  z.object({ op: z.literal(['delete', 'clearMeal', 'close', 'reopen', 'remindAll']), billId: id }),
+  z.object({ op: z.literal(['delete', 'clearMeal', 'close', 'reopen', 'remindAll', 'stopItems', 'readItems']), billId: id }),
+  // Splitting by item: lines of items to add, one item changed or removed, and what a person ticked (nothing ticked sends no field).
+  z.object({ op: z.literal('addItems'), billId: id, lines: text(6000) }),
+  z.object({ op: z.literal('updateItem'), billId: id, itemId: id, name: text(200), price: text(40) }),
+  z.object({ op: z.literal('removeItem'), billId: id, itemId: id }),
+  z.object({ op: z.literal('setClaims'), billId: id, personKey, itemIds: z.array(z.string().max(64)).max(60).optional() }),
   // "I've paid", with a photo of the transfer slip if there is one (review #21).
   z.object({ op: z.literal('iPaid'), billId: id, slip: z.instanceof(File).optional() }),
   z.object({ op: z.literal('nudgeMeal'), billId: id, participantId: id }),
@@ -143,7 +150,7 @@ export const billActions = {
   act: defineAction({
     accept: 'form',
     input: actInput,
-    handler: async (input, context): Promise<{ eventId: string; billId: string; deleted?: true; reminded?: number; already?: number; failed?: number; nudged?: true }> => {
+    handler: async (input, context): Promise<{ eventId: string; billId: string; deleted?: true; reminded?: number; already?: number; failed?: number; nudged?: true; itemsRead?: number }> => {
       const actor = actorOf(context);
       const db = getDb();
       const { billId } = input;
@@ -159,6 +166,15 @@ export const billActions = {
           case 'close': await closeBill(db, actor, billId, outbox); break;
           case 'reopen': await reopenBill(db, actor, billId); break;
           case 'iPaid': await markIPaid(db, actor, billId, outbox, await fileBytes(input.slip)); break;
+          case 'addItems': await addItems(db, actor, billId, input.lines ?? ''); break;
+          case 'updateItem': await updateItem(db, actor, billId, input.itemId, input.name ?? '', input.price ?? ''); break;
+          case 'removeItem': await removeItem(db, actor, billId, input.itemId); break;
+          case 'stopItems': await stopSplittingByItem(db, actor, billId); break;
+          case 'readItems': {
+            const itemsRead = await readItemsFromReceipt({ db, reader: getReceiptReader() }, actor, billId);
+            return { eventId: await eventOf(billId), billId, itemsRead };
+          }
+          case 'setClaims': await setClaims(db, actor, billId, input.personKey, input.itemIds ?? []); break;
           case 'enterMeal': await enterMeal(db, actor, billId, input.meal ?? ''); break;
           case 'enterMealFor': await enterMealFor(db, actor, billId, input.participantId, input.meal ?? ''); break;
           case 'addGuest': await addGuest(db, actor, billId, input.name ?? '', input.meal ?? ''); break;

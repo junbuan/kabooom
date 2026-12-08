@@ -1,7 +1,7 @@
 import { formatMinor, impliedRate, rateText, RINGGIT } from '../currency';
 import { formatAmount } from '../money';
 import type { Netted } from './net';
-import type { BillPosition, BillSummary, BillView, CloseBlocker, OutstandingDebt, PaymentStatus, PersonStatus } from './read';
+import type { BillItemView, BillPosition, BillSummary, BillView, CloseBlocker, OutstandingDebt, PaymentStatus, PersonStatus } from './read';
 
 /** The words the bill screens use, kept in one place so the pages and the tests agree. */
 
@@ -166,6 +166,37 @@ export function yourStatusLine(you: { status: PersonStatus; note: string | null 
     case 'approved': return 'Approved';
     case 'sent_back': return you.note ? `Sent back: ${you.note}` : 'Sent back';
   }
+}
+
+/**
+ * Who ticked an item, for the line under it: "Nobody yet", "Aina", "You and Mei", "Aina, You and Mei" is never said: the viewer is
+ * always put first. Names run in bill order otherwise.
+ */
+export function claimantsText(item: Pick<BillItemView, 'claimants'>): string {
+  if (item.claimants.length === 0) return 'Nobody yet';
+  const names = [...item.claimants.filter(c => c.isYou).map(() => 'You'), ...item.claimants.filter(c => !c.isYou).map(c => c.name)];
+  if (names.length === 1) return names[0];
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+/**
+ * The line under the items: what they come to, and what nobody has ticked, which is shared like the service charge and tax
+ * (Spec §3.3). `own` writes an amount in the bill's currency.
+ */
+export function itemsSummary(bill: Pick<BillView, 'items' | 'itemsTotalMinor' | 'unclaimedMinor' | 'currency'>): string {
+  const count = bill.items.length === 1 ? '1 item' : `${bill.items.length} items`;
+  const total = `${count}, ${formatMinor(bill.itemsTotalMinor, bill.currency)}`;
+  return bill.unclaimedMinor > 0 ? `${total}. ${formatMinor(bill.unclaimedMinor, bill.currency)} of it has not been ticked by anyone.` : `${total}.`;
+}
+
+/** What happens to the part nobody ticked, said once under the summary. */
+export const UNCLAIMED_NOTE = 'What nobody ticks is shared like the service charge and tax, in proportion to what everyone had.';
+
+/** Someone's part of a dish: "Your part: RM 3.34 of RM 10.00, shared by 3", or "Your part: all of it" when it was theirs alone. */
+export function portionLine(item: Pick<BillItemView, 'amountMinor' | 'claimants' | 'yourPortionMinor'>, currency: string): string | null {
+  if (item.yourPortionMinor === null) return null;
+  if (item.claimants.length <= 1) return 'Your part: all of it';
+  return `Your part: ${formatMinor(item.yourPortionMinor, currency)} of ${formatMinor(item.amountMinor, currency)}, shared by ${item.claimants.length}`;
 }
 
 /** "1 bill" or "3 bills". */

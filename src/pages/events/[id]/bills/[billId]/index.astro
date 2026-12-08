@@ -2,8 +2,9 @@
 import { actions } from 'astro:actions';
 import AppLayout from '../../../../../layouts/AppLayout.astro';
 import PaymentDetails from '../../../../../components/PaymentDetails.astro';
-import { billHeadline, billRateLine, closeHint, guestMessage, lockedLine, personStatusLabel, remindedLine, shareDetail, shareStatusLine, yourStatusLine } from '../../../../../lib/bills/copy';
+import { billHeadline, billRateLine, claimantsText, closeHint, guestMessage, itemsSummary, lockedLine, personStatusLabel, portionLine, remindedLine, shareDetail, shareStatusLine, UNCLAIMED_NOTE, yourStatusLine } from '../../../../../lib/bills/copy';
 import { getBillForUser, type BillPersonView, type BillView } from '../../../../../lib/bills/read';
+import { getReceiptReader } from '../../../../../lib/receipts/reader';
 import { getDb } from '../../../../../lib/db/client';
 import { RuleError } from '../../../../../lib/errors';
 import { currencyOf, formatMinor, plainMinor, RINGGIT } from '../../../../../lib/currency';
@@ -25,6 +26,7 @@ if (acted && !acted.error) {
     done.deleted ? `/events/${done.eventId}`
     : done.reminded !== undefined ? `${here}?reminded=${done.reminded}&already=${done.already ?? 0}&failed=${done.failed ?? 0}`
     : done.nudged ? `${here}?nudged=1`
+    : done.itemsRead !== undefined ? `${here}?itemsRead=${done.itemsRead}`
     : here,
   );
 }
@@ -35,6 +37,8 @@ const reminded = !acted && Astro.url.searchParams.has('reminded')
   ? remindedLine({ reminded: count('reminded'), already: count('already'), failed: count('failed') })
   : undefined;
 const nudged = !acted && Astro.url.searchParams.get('nudged') === '1';
+// Items read off the receipt land on a fresh copy of the page, which says so and asks for them to be checked.
+const itemsRead = acted ? 0 : Math.max(0, Math.floor(Number(Astro.url.searchParams.get('itemsRead'))) || 0);
 
 let bill: BillView;
 try {
@@ -57,7 +61,15 @@ const mealTag = bill.currency === RINGGIT ? '' : ` (${bill.currency})`;
 const mealPlaceholder = currencyOf(bill.currency)?.decimals === 0 ? '0' : '0.00';
 const rateLine = billRateLine(bill);
 const you = bill.you;
-const showMealForm = open && byMeal && you !== null && you.status !== 'not_on_bill';
+// Split by item: the meal comes from what each person ticks, so there is no box to type it in (Spec §3.6).
+const itemised = bill.items.length > 0;
+const youTicked = new Set(you?.ticked ?? []);
+// A list of items refused comes back as it was typed, with its box open.
+const sentLines = acted?.error ? (await Astro.request.clone().formData().then(form => form.get('lines'), () => null)) : null;
+const linesText = typeof sentLines === 'string' ? sentLines : '';
+// The payer may have the items read off the receipt photo, when a reader is set up and there are none yet.
+const canReadItems = manage && byMeal && !itemised && bill.hasPhoto && Boolean(getReceiptReader()?.readItems);
+const showMealForm = open && byMeal && you !== null && you.status !== 'not_on_bill' && !itemised;
 const hint = manage ? closeHint(bill, bill.splitMode) : null;
 const participantOf = (person: BillPersonView) => person.key.replace(/^member:/, '');
 // Two or more meals waiting for you to approve: one button for all of them, each as shown (review F3, suggestion 9).
@@ -83,6 +95,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
     {actError && <p class="notice notice-error" role="alert">{actError}</p>}
     {reminded && <p class="notice" role="status">{reminded}</p>}
     {nudged && <p class="notice" role="status">Nudge sent.</p>}
+    {itemsRead > 0 && <p class="notice" role="status">{`Read ${itemsRead === 1 ? '1 item' : `${itemsRead} items`} from the receipt. Check them against the photo, and change anything that's wrong under Edit items.`}</p>}
 
     <header class="bill-head">
       <div class="bill-title">
@@ -135,6 +148,9 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
         </div>
       </form>
     )}
+        {itemised && you.status !== 'not_on_bill' && (
+          <p class="your-meal-line">{you.mealSen === null ? 'Tick what you had, below.' : `Your meal ${own(you.mealSen)}`}</p>
+        )}
         <p class="your-status" data-status={you.status}>{yourStatusLine(you, bill.splitMode)}</p>
         {manage && (
           <form method="POST" action={act}>
@@ -143,6 +159,124 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
             <input type="hidden" name="personKey" value={you.key} />
             <button class="link-btn" type="submit">{you.status === 'not_on_bill' ? 'Put me back' : "I'm not on this bill"}</button>
           </form>
+        )}
+      </section>
+    )}
+
+    {open && byMeal && (itemised || manage) && (
+      <section class="bill-items" aria-labelledby="items-heading">
+        <h2 id="items-heading">Items</h2>
+        {!itemised ? (
+          <>
+            <p class="event-note">Split the bill by what was ordered: list the items from the receipt, then everyone ticks what they had and their meal is worked out for them.</p>
+            {canReadItems && (
+              <form method="POST" action={act}>
+                <input type="hidden" name="op" value="readItems" />
+                <input type="hidden" name="billId" value={bill.id} />
+                <button class="btn secondary small" type="submit">Read the items from the receipt photo</button>
+                <p class="field-hint">The photo is read by Google Gemini. You check what it read before anyone ticks anything.</p>
+              </form>
+            )}
+            <details class="confirm items-add" open={linesText !== '' ? true : undefined}>
+              <summary class="btn secondary small">Split by item</summary>
+              <div class="confirm-body">
+                <form class="auth-form" method="POST" action={act}>
+                  <input type="hidden" name="op" value="addItems" />
+                  <input type="hidden" name="billId" value={bill.id} />
+                  <div class="field">
+                    <label for="item-lines">Items, one to a line</label>
+                    <textarea id="item-lines" name="lines" rows="6" autocomplete="off" required placeholder={'Tom yum 38.00\nFried rice 18.50'} aria-describedby="item-lines-hint">{linesText}</textarea>
+                    <p class="field-hint" id="item-lines-hint">Type or paste what the receipt lists, with the price at the end of each line. The service charge and tax are shared out afterwards, as before.</p>
+                  </div>
+                  <div><button class="btn" type="submit">Add items</button></div>
+                </form>
+              </div>
+            </details>
+          </>
+        ) : (
+          <>
+            <p class="items-sum">{itemsSummary(bill)}</p>
+            {bill.unclaimedMinor > 0 && <p class="field-hint">{UNCLAIMED_NOTE}</p>}
+            {you && you.status !== 'not_on_bill' ? (
+              <form class="claim-form" method="POST" action={act}>
+                <input type="hidden" name="op" value="setClaims" />
+                <input type="hidden" name="billId" value={bill.id} />
+                <input type="hidden" name="personKey" value={you.key} />
+                <fieldset class="item-checks">
+                  <legend>What you had</legend>
+                  <ul class="item-list">
+                    {bill.items.map(item => (
+                      <li>
+                        <label class="item-check">
+                          <input type="checkbox" name="itemIds" value={item.id} checked={youTicked.has(item.id)} />
+                          <span class="item-name">{item.name}</span>
+                          <span class="item-price amount">{own(item.amountMinor)}</span>
+                        </label>
+                        <span class="item-who">{claimantsText(item)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </fieldset>
+                <div><button class="btn" type="submit">Save</button></div>
+              </form>
+            ) : (
+              <ul class="item-list">
+                {bill.items.map(item => (
+                  <li>
+                    <span class="item-row"><span class="item-name">{item.name}</span><span class="item-price amount">{own(item.amountMinor)}</span></span>
+                    <span class="item-who">{claimantsText(item)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {manage && (
+              <details class="confirm items-edit">
+                <summary class="btn secondary small">Edit items</summary>
+                <div class="confirm-body">
+                  <ul class="item-edit-list">
+                    {bill.items.map(item => (
+                      <li>
+                        <form class="item-edit" method="POST" action={act}>
+                          <input type="hidden" name="op" value="updateItem" />
+                          <input type="hidden" name="billId" value={bill.id} />
+                          <input type="hidden" name="itemId" value={item.id} />
+                          <input class="item-name-input" name="name" value={item.name} maxlength="60" autocomplete="off" required aria-label={`Name of ${item.name}`} />
+                          <input class="small-input amount-input" name="price" value={plainMinor(item.amountMinor, bill.currency)} inputmode="decimal" autocomplete="off" required aria-label={`Price of ${item.name}`} />
+                          <button class="btn secondary small" type="submit" aria-label={`Save ${item.name}`}>Save</button>
+                        </form>
+                        <form method="POST" action={act}>
+                          <input type="hidden" name="op" value="removeItem" />
+                          <input type="hidden" name="billId" value={bill.id} />
+                          <input type="hidden" name="itemId" value={item.id} />
+                          <button class="link-btn" type="submit" aria-label={`Remove ${item.name}`}>Remove</button>
+                        </form>
+                      </li>
+                    ))}
+                  </ul>
+                  <form class="auth-form" method="POST" action={act}>
+                    <input type="hidden" name="op" value="addItems" />
+                    <input type="hidden" name="billId" value={bill.id} />
+                    <div class="field">
+                      <label for="more-item-lines">Add more items, one to a line</label>
+                      <textarea id="more-item-lines" name="lines" rows="3" autocomplete="off" required placeholder={'Teh tarik 4.00'}>{linesText}</textarea>
+                    </div>
+                    <div><button class="btn secondary small" type="submit">Add items</button></div>
+                  </form>
+                  <details class="confirm confirm-again">
+                    <summary class="btn secondary small">Stop splitting by item</summary>
+                    <div class="confirm-body">
+                      <p>Stop splitting by item? The items and ticks go. Every meal stays as it is, and from then on meals are typed in.</p>
+                      <form method="POST" action={act}>
+                        <input type="hidden" name="op" value="stopItems" />
+                        <input type="hidden" name="billId" value={bill.id} />
+                        <button class="btn danger small" type="submit">Stop splitting by item</button>
+                      </form>
+                    </div>
+                  </details>
+                </div>
+              </details>
+            )}
+          </>
         )}
       </section>
     )}
@@ -197,15 +331,40 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                       </form>}
                     </>
                   )}
+                  {byMeal && itemised && person.status !== 'not_on_bill' && (
+                    <details class="their-items">
+                      <summary class="link-btn" aria-label={`Items for ${person.name}`}>{person.isGuest ? 'Their items' : 'Tick for them'}</summary>
+                      <form method="POST" action={act}>
+                        <input type="hidden" name="op" value="setClaims" />
+                        <input type="hidden" name="billId" value={bill.id} />
+                        <input type="hidden" name="personKey" value={person.key} />
+                        <fieldset class="item-checks">
+                          <legend class="visually-hidden">{`Items ${person.name} had`}</legend>
+                          <ul class="item-list">
+                            {bill.items.map(item => (
+                              <li>
+                                <label class="item-check">
+                                  <input type="checkbox" name="itemIds" value={item.id} checked={person.ticked.includes(item.id)} />
+                                  <span class="item-name">{item.name}</span>
+                                  <span class="item-price amount">{own(item.amountMinor)}</span>
+                                </label>
+                              </li>
+                            ))}
+                          </ul>
+                        </fieldset>
+                        <button class="btn small" type="submit">Save</button>
+                      </form>
+                    </details>
+                  )}
                   {byMeal && !person.isGuest && person.status === 'not_entered' && (
                     <>
-                      <form method="POST" action={act}>
+                      {!itemised && <form method="POST" action={act}>
                         <input type="hidden" name="op" value="enterMealFor" />
                         <input type="hidden" name="billId" value={bill.id} />
                         <input type="hidden" name="participantId" value={participantOf(person)} />
                         <input class="small-input amount-input" name="meal" inputmode="decimal" autocomplete="off" placeholder={mealPlaceholder} required aria-label={`Meal for ${person.name}`} />
                         <button class="btn small" type="submit">Enter for them</button>
-                      </form>
+                      </form>}
                       {/* An email asking for their meal, once a day (review suggestion 3). */}
                       <form method="POST" action={act}>
                         <input type="hidden" name="op" value="nudgeMeal" />
@@ -256,6 +415,21 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
             {myShareLine && <p class="pay-status" data-paid={myShare.paymentStatus === 'paid' ? '' : undefined}>{myShareLine}</p>}
             {you?.hasSlip && <a class="link-btn" href={`${here}/slip?person=${encodeURIComponent(you.key)}`} target="_blank" rel="noopener">Your transfer slip</a>}
           </section>
+        )}
+
+        {bill.items.length > 0 && (
+          <details class="bill-items-closed">
+            <summary class="link-btn">{`What was on the bill (${bill.items.length})`}</summary>
+            <ul class="item-list">
+              {bill.items.map(item => (
+                <li>
+                  <span class="item-row"><span class="item-name">{item.name}</span><span class="item-price amount">{own(item.amountMinor)}</span></span>
+                  <span class="item-who">{claimantsText(item)}</span>
+                  {portionLine(item, bill.currency) && <span class="item-part">{portionLine(item, bill.currency)}</span>}
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
 
         <PaymentDetails payer={bill.payer} here={here} startOpen={payDetailsOpen} />
@@ -379,11 +553,14 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
             <label for="guest-name">Name</label>
             <input id="guest-name" name="name" maxlength="50" autocomplete="off" required />
           </div>
-          <div class="field">
-            <label for="guest-meal">{`Their meal${mealTag}`}</label>
-            <input id="guest-meal" name="meal" inputmode="decimal" autocomplete="off" placeholder={mealPlaceholder} required />
-          </div>
+          {!itemised && (
+            <div class="field">
+              <label for="guest-meal">{`Their meal${mealTag}`}</label>
+              <input id="guest-meal" name="meal" inputmode="decimal" autocomplete="off" placeholder={mealPlaceholder} required />
+            </div>
+          )}
         </div>
+        {itemised && <p class="field-hint">Their items are ticked for them in the list above, once they are added.</p>}
         <div><button class="btn secondary" type="submit">Add</button></div>
       </form>
     )}

@@ -359,6 +359,35 @@
 /* Leaving asks twice: the second question sits inside the first and stands out from it. */
 .confirm-again > .confirm-body { background: var(--tile); }
 
+/* A bill split by item (split-by-item design): the list, what you had, and the payer's controls. */
+.bill-items { display: grid; gap: 12px; }
+.items-sum { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.item-checks { display: grid; gap: 8px; border: 0; min-inline-size: 0; }
+.item-checks legend { margin-bottom: 4px; font-family: var(--display); font-size: 1.125rem; }
+.item-list { display: grid; gap: 4px; padding: 0; list-style: none; }
+.item-list > li { display: grid; gap: 0 12px; padding: 4px 0; }
+.item-check, .item-row { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.item-check input { flex: none; width: 22px; height: 22px; accent-color: var(--strong); }
+.item-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.item-price { flex: none; }
+.item-who, .item-part { padding-left: 34px; font-size: 0.875rem; color: var(--muted); overflow-wrap: anywhere; }
+.item-row + .item-who { padding-left: 0; }
+.claim-form { display: grid; gap: 12px; justify-items: start; }
+.claim-form .item-list { width: 100%; }
+.item-edit-list { display: grid; gap: 8px; padding: 0; list-style: none; }
+.item-edit-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.item-edit { display: flex; flex: 1 1 18rem; flex-wrap: wrap; align-items: center; gap: 6px; }
+.item-name-input { flex: 1 1 8rem; min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
+.their-items { flex-basis: 100%; }
+.their-items summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; }
+.their-items summary::-webkit-details-marker { display: none; }
+.their-items .item-checks { margin: 8px 0; }
+.your-meal-line { font-variant-numeric: tabular-nums; font-weight: 600; }
+.bill-items-closed summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; }
+.bill-items-closed summary::-webkit-details-marker { display: none; }
+.bill-items-closed .item-list { margin-top: 8px; }
+.bill-items-closed .item-who { padding-left: 0; }
+
 /* "I've paid" with an optional transfer slip tucked into a fold (review #21). */
 .slip-form { display: grid; gap: 12px; justify-items: start; }
 .slip-attach { width: 100%; }
