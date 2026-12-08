@@ -11,6 +11,7 @@ import type { Notice } from '../notify';
 import { MAX_PHOTO_BYTES, sniffImageType, type PhotoType } from '../receipts/photo';
 import type { SessionUser } from '../session';
 import { memberName, mustManage, parsePersonKey, withBillLock, type BillContext } from './access';
+import { hasItems, itemsTotal, ITEMISED, recomputeMeals, releaseTicks } from './item-store';
 import { billFacts, recordBillActivity, subjectOf } from './log';
 
 /**
@@ -45,7 +46,7 @@ export interface BillInput {
 type Fields = Record<string, string>;
 type BillPersonRow = typeof billPeople.$inferSelect;
 
-const NOT_ON_BILL = "You're marked as not on this bill.";
+export const NOT_ON_BILL = "You're marked as not on this bill.";
 
 function checkDescription(text: string, fields: Fields): string {
   const description = text.trim();
@@ -140,11 +141,11 @@ function settled(fields: Fields): void {
   if (Object.keys(fields).length > 0) throw validation(fields);
 }
 
-function mustBeOpen(bill: BillContext): void {
+export function mustBeOpen(bill: BillContext): void {
   if (bill.status !== 'open') throw conflict('This bill is closed.');
 }
 
-function mustSplitByMeal(bill: BillContext): void {
+export function mustSplitByMeal(bill: BillContext): void {
   if (bill.splitMode !== 'by_meal') throw conflict('This bill is split equally.');
 }
 
@@ -196,12 +197,12 @@ async function memberRow(tx: Db, bill: BillContext, participantId: string): Prom
   return row;
 }
 
-type Person =
+export type Person =
   | { kind: 'member'; participantId: string; name: string; row: BillPersonRow | undefined }
   | { kind: 'guest'; name: string; row: BillPersonRow };
 
 /** Who a person key names on this bill. Anyone not on it (or in another event) is not_found. */
-async function personOf(tx: Db, bill: BillContext, key: string): Promise<Person> {
+export async function personOf(tx: Db, bill: BillContext, key: string): Promise<Person> {
   const { kind, id } = parsePersonKey(key);
   if (kind === 'member') {
     const name = await memberName(tx, bill.eventId, id);
@@ -221,7 +222,7 @@ const subjectOfPerson = (tx: Db, person: Person) =>
   subjectOf(tx, { participantId: person.kind === 'member' ? person.participantId : null, name: person.name });
 
 /** Whether a member answered Going. */
-async function isGoing(tx: Db, participantId: string): Promise<boolean> {
+export async function isGoing(tx: Db, participantId: string): Promise<boolean> {
   const [row] = await tx.select({ answer: participants.answer }).from(participants).where(eq(participants.id, participantId));
   return row?.answer === 'going';
 }
@@ -272,12 +273,19 @@ export async function updateBill(
     else if (foreign && totalSen !== undefined && totalSen < 1) fields.total = TOTAL_TOO_SMALL_FOR_RINGGIT;
     settled(fields);
 
+    // Items belong to a by-meal bill: they come off first, so nothing is thrown away unseen (Spec §3.7).
+    if (changes.splitMode !== undefined && changes.splitMode !== bill.splitMode && changes.splitMode !== 'by_meal' && await hasItems(tx, bill.billId)) {
+      throw conflict('Stop splitting by item first, then change the split.');
+    }
     const before = await billFacts(tx, bill.billId);
     let newPayerName: string | undefined;
     if (changes.payerParticipantId !== undefined && changes.payerParticipantId !== bill.payerParticipantId) {
       newPayerName = await memberName(tx, bill.eventId, changes.payerParticipantId, 'going');
     }
     if (ownChanged) {
+      // The items can't add up to more than the bill (Spec §3.7).
+      const listedSum = await itemsTotal(tx, bill.billId);
+      if (listedSum > newOwn!) throw validation({ total: `The items add up to ${formatMinor(listedSum, bill.currency)}, more than that. Change the items first.` });
       // Waiting and approved meals count; a sent-back one doesn't, which is why sending it back is the way out.
       const [largest] = await tx.select().from(billPeople)
         .where(and(eq(billPeople.billId, bill.billId), inArray(billPeople.status, ['waiting', 'approved']), gt(billPeople.mealSen, newOwn!)))
@@ -335,6 +343,8 @@ export async function enterMeal(db: Db, actor: SessionUser, billId: string, meal
   await withBillLock(db, actor, billId, async (tx, bill) => {
     mustBeOpen(bill);
     mustSplitByMeal(bill);
+    // On a bill split by item the meal comes from the ticks (Spec §3.6).
+    if (await hasItems(tx, bill.billId)) throw conflict(ITEMISED);
     const fields: Fields = {};
     const mealSen = checkMeal(meal, bill.ownTotal, bill.currency, fields);
     settled(fields);
@@ -361,7 +371,10 @@ export async function clearMeal(db: Db, actor: SessionUser, billId: string): Pro
     const row = await memberRow(tx, bill, bill.actorParticipantId);
     if (!row) return;
     if (row.status === 'not_on_bill') throw conflict(NOT_ON_BILL);
+    // The ticks go with the entry, and what the others shared with them is worked out again (Spec §3.6).
+    const others = await hasItems(tx, bill.billId) ? await releaseTicks(tx, row.id) : new Set<string>();
     await tx.delete(billPeople).where(eq(billPeople.id, row.id));
+    await recomputeMeals(tx, bill, others);
   });
 }
 
@@ -370,6 +383,7 @@ export async function enterMealFor(db: Db, actor: SessionUser, billId: string, p
   await withBillLock(db, actor, billId, async (tx, bill) => {
     mustManage(bill);
     mustBeOpen(bill);
+    if (await hasItems(tx, bill.billId)) throw conflict(ITEMISED);
     const name = await memberName(tx, bill.eventId, participantId);
     const fields: Fields = {};
     const mealSen = checkMeal(meal, bill.ownTotal, bill.currency, fields);
@@ -395,20 +409,23 @@ export async function addGuest(db: Db, actor: SessionUser, billId: string, name:
   await withBillLock(db, actor, billId, async (tx, bill) => {
     mustManage(bill);
     mustBeOpen(bill);
+    // On a bill split by item they are added with no meal, to be given their items (Spec §3.6).
+    const itemised = await hasItems(tx, bill.billId);
+    if (itemised && meal.trim() !== '') throw conflict(ITEMISED);
     const fields: Fields = {};
     const guestName = name.trim();
     if (guestName === '') fields.name = 'Enter their name.';
     else if (guestName.length > GUEST_NAME_MAX) fields.name = 'Keep it to 50 characters or fewer.';
-    const mealSen = checkMeal(meal, bill.ownTotal, bill.currency, fields);
+    const mealSen = itemised ? null : checkMeal(meal, bill.ownTotal, bill.currency, fields);
     settled(fields);
     const [{ n }] = await tx.select({ n: count() }).from(billPeople)
       .where(and(eq(billPeople.billId, bill.billId), isNotNull(billPeople.guestName)));
     if (n >= MAX_GUESTS) throw limitExceeded('A bill can have 10 people not on Kaboom at most.');
     const me = bill.actorParticipantId;
     await tx.insert(billPeople).values({
-      id: newId(), billId: bill.billId, guestName, mealSen, status: 'waiting', enteredByParticipantId: me, decidedByParticipantId: null,
+      id: newId(), billId: bill.billId, guestName, mealSen, status: itemised ? 'not_entered' : 'waiting', enteredByParticipantId: me, decidedByParticipantId: null,
     });
-    await recordBillActivity(tx, actor, bill, 'guest_added', { amountSen: mealSen, subjectName: guestName, subjectUserId: null }, () => []);
+    await recordBillActivity(tx, actor, bill, 'guest_added', { ...(mealSen === null ? {} : { amountSen: mealSen }), subjectName: guestName, subjectUserId: null }, () => []);
   });
 }
 
@@ -497,13 +514,19 @@ export async function markNotOnBill(db: Db, actor: SessionUser, billId: string, 
     const person = await personOf(tx, bill, personKey);
     if (person.row?.status === 'not_on_bill') return;
     const me = bill.actorParticipantId;
+    // On a bill split by item their ticks go, and what they shared is worked out again for the others (Spec §3.8).
+    const itemised = await hasItems(tx, bill.billId);
+    const others = itemised && person.row ? await releaseTicks(tx, person.row.id) : new Set<string>();
     if (person.kind === 'guest') {
-      await tx.update(billPeople).set({ status: 'not_on_bill', decidedByParticipantId: me, updatedAt: new Date() }).where(eq(billPeople.id, person.row.id));
+      await tx.update(billPeople)
+        .set({ status: 'not_on_bill', ...(itemised ? { mealSen: null } : {}), decidedByParticipantId: me, updatedAt: new Date() })
+        .where(eq(billPeople.id, person.row.id));
     } else {
       await saveMemberEntry(tx, bill, person.participantId, person.row, {
         mealSen: null, status: 'not_on_bill', note: null, enteredByParticipantId: null, decidedByParticipantId: me,
       });
     }
+    await recomputeMeals(tx, bill, others);
     const subject = await subjectOfPerson(tx, person);
     await recordBillActivity(tx, actor, bill, 'removed_from_bill', subject, () => [subject.subjectUserId]);
   });
@@ -518,7 +541,7 @@ export async function putBack(db: Db, actor: SessionUser, billId: string, person
     if (person.row?.status !== 'not_on_bill') return;
     if (person.kind === 'guest') {
       await tx.update(billPeople)
-        .set({ status: 'waiting', decidedByParticipantId: null, updatedAt: new Date() })
+        .set({ status: person.row.mealSen === null ? 'not_entered' : 'waiting', decidedByParticipantId: null, updatedAt: new Date() })
         .where(eq(billPeople.id, person.row.id));
     } else {
       await tx.delete(billPeople).where(eq(billPeople.id, person.row.id));

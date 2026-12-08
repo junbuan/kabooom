@@ -27,6 +27,8 @@ function changesText(changes: ActivityDetails['changes']): string {
   return (changes ?? []).map(change => {
     if (change.field === 'plan') return 'plan updated';
     if (change.field === 'photo') return `receipt photo ${change.to}`;
+    // Split by item: `to` is already a phrase ("split by item (7 items)", "items changed").
+    if (change.field === 'items') return change.to ?? 'items changed';
     return `${FIELD[change.field] ?? change.field} ${change.from} → ${change.to}`;
   }).join('; ');
 }
@@ -105,7 +107,7 @@ export function activityText(row: ActivityRow, viewerId: string): string {
     case 'meal_sent_back':
       return `${actor} sent ${whose} meal on ${bill} back${d.note ? `: "${d.note}"` : '.'}`;
     case 'guest_added':
-      return `${actor} added ${subject} to ${bill} with ${own(d)}.`;
+      return d.amountSen === undefined ? `${actor} added ${subject} to ${bill}.` : `${actor} added ${subject} to ${bill} with ${own(d)}.`;
     case 'removed_from_bill':
       return `${actor} marked ${self && byYou ? 'yourself' : aboutYou ? 'you' : subject} as not on ${bill}.`;
     case 'put_back':

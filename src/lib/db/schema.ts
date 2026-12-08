@@ -238,6 +238,28 @@ export const billShares = pgTable('bill_shares', {
 }, t => [index('bill_shares_bill_id_idx').on(t.billId)]);
 
 /**
+ * What a bill lists, when it is split by item (split-by-item design). `amountMinor` is in the bill's currency, like a meal.
+ * A bill is split by item exactly while it has items; what each person ticked is in `billItemClaims`.
+ */
+export const billItems = pgTable('bill_items', {
+  id: text('id').primaryKey(),
+  billId: text('bill_id').notNull().references(() => bills.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  amountMinor: integer('amount_minor').notNull(),
+  position: integer('position').notNull(),
+  createdAt: at('created_at').notNull().defaultNow(),
+}, t => [index('bill_items_bill_id_idx').on(t.billId, t.position)]);
+
+/** One person's tick on one item. A person without a row on the bill can't have one: ticking is what gives a member their row. */
+export const billItemClaims = pgTable('bill_item_claims', {
+  itemId: text('item_id').notNull().references(() => billItems.id, { onDelete: 'cascade' }),
+  billPersonId: text('bill_person_id').notNull().references(() => billPeople.id, { onDelete: 'cascade' }),
+}, t => [
+  primaryKey({ columns: [t.itemId, t.billPersonId] }),
+  index('bill_item_claims_person_idx').on(t.billPersonId),
+]);
+
+/**
  * A transfer slip (review #21): the photo of a bank transfer someone attached to "I've paid", for the payer to match against their
  * bank. Kept only while the payer hasn't answered: "Got it" or "Not yet" removes it, and so does deleting the bill.
  */

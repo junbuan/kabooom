@@ -1,12 +1,13 @@
 import { and, asc, desc, eq, getTableColumns, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
-import { billPeople, billPhotos, billShares, billSlips, bills, events, participants } from '../db/schema';
+import { billItemClaims, billItems, billPeople, billPhotos, billShares, billSlips, bills, events, participants } from '../db/schema';
 import { ownTotalOf } from '../currency';
 import { notFound } from '../errors';
 import { listMembers, listMembersByEvent, memberContext, requireMember, type EventMember, type MemberContext } from '../events';
 import { getPayQrOfParticipant, getProfileOfParticipant, type PayQr } from '../profiles';
 import type { SessionUser } from '../session';
 import { guestKey, memberKey, parsePersonKey } from './access';
+import { itemPortions } from './item-split';
 import { netBetweenPeople, type Netted } from './net';
 
 /** Reading bills as a member sees them (spec §6, §9). */
@@ -28,6 +29,20 @@ export interface BillPersonView {
   share: { amountSen: number; paymentStatus: PaymentStatus } | null;
   /** They said they'd paid with a photo of the transfer slip, which the payer hasn't answered yet; true only for those who may see it (review #21). */
   hasSlip: boolean;
+  /** The ids of the items they ticked, on a bill split by item. */
+  ticked: string[];
+}
+
+/** One item of a bill split by item, with who ticked it. */
+export interface BillItemView {
+  id: string;
+  name: string;
+  /** In the bill's currency, like a meal. */
+  amountMinor: number;
+  /** Who ticked it, in bill order. */
+  claimants: { key: string; name: string; isYou: boolean }[];
+  /** The viewer's portion of it, to the smallest unit; null when they didn't tick it. */
+  yourPortionMinor: number | null;
 }
 
 export interface BillView {
@@ -69,6 +84,11 @@ export interface BillView {
   peopleLeft: number;
   /** Who can be chosen as the payer: the people going, and whoever paid already, whatever they answered. */
   members: { participantId: string; name: string }[];
+  /** What was ordered, when the bill is split by item (it is, exactly while this isn't empty). */
+  items: BillItemView[];
+  /** What the items add up to, and the part of it nobody has ticked; both in the bill's currency. */
+  itemsTotalMinor: number;
+  unclaimedMinor: number;
 }
 
 /** Where the actor stands on one bill, for the event page's list (spec §6.9). */
@@ -227,7 +247,7 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
   const { bill, eventTitle, me } = await billForMember(db, actor, billId);
   const status = bill.status as BillView['status'];
   const splitMode = bill.splitMode as BillView['splitMode'];
-  const [[photo], payTo, members, rows, shares, slips] = await Promise.all([
+  const [[photo], payTo, members, rows, shares, slips, itemRows, tickRows] = await Promise.all([
     db.select({ billId: billPhotos.billId }).from(billPhotos).where(eq(billPhotos.billId, bill.id)),
     getProfileOfParticipant(db, bill.payerParticipantId),
     // Everyone who ever answered, so a payer or a person with a share who has since left keeps their place and name.
@@ -238,10 +258,33 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
     status === 'closed'
       ? db.select({ participantId: billPeople.participantId }).from(billSlips).innerJoin(billPeople, eq(billPeople.id, billSlips.billPersonId)).where(eq(billSlips.billId, bill.id))
       : [],
+    // What was ordered, and who ticked what, when the bill is split by item.
+    db.select().from(billItems).where(eq(billItems.billId, bill.id)).orderBy(asc(billItems.position), asc(billItems.id)),
+    db.select({ itemId: billItemClaims.itemId, billPersonId: billItemClaims.billPersonId })
+      .from(billItemClaims).innerJoin(billItems, eq(billItems.id, billItemClaims.itemId)).where(eq(billItems.billId, bill.id)),
   ]);
   const records = assemblePeople(members, rows, shares);
   const canManage = me.isOrganiser || me.participantId === bill.payerParticipantId;
   const withSlip = new Set(slips.flatMap(slip => (slip.participantId ? [slip.participantId] : [])));
+  // Who ticked each item, in bill order, and each person's ticks.
+  const tickedBy = new Map<string, Set<string>>();
+  const ticksOfRow = new Map<string, string[]>();
+  for (const tick of tickRows) {
+    tickedBy.set(tick.itemId, (tickedBy.get(tick.itemId) ?? new Set()).add(tick.billPersonId));
+    ticksOfRow.set(tick.billPersonId, [...(ticksOfRow.get(tick.billPersonId) ?? []), tick.itemId]);
+  }
+  const items: BillItemView[] = itemRows.map(item => {
+    const claimants = records.filter(p => p.rowId !== null && tickedBy.get(item.id)?.has(p.rowId));
+    const portions = itemPortions(item.amountMinor, claimants.map(p => p.key));
+    const yours = records.find(p => p.participantId === me.participantId);
+    return {
+      id: item.id,
+      name: item.name,
+      amountMinor: item.amountMinor,
+      claimants: claimants.map(p => ({ key: p.key, name: p.name, isYou: p.participantId === me.participantId })),
+      yourPortionMinor: yours && portions.has(yours.key) ? portions.get(yours.key)! : null,
+    };
+  });
 
   const people: BillPersonView[] = records.map(p => ({
     key: p.key,
@@ -255,6 +298,7 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
     share: p.share,
     // Only the person who sent it, the payer and the organiser may know there is one.
     hasSlip: p.participantId !== null && withSlip.has(p.participantId) && (canManage || p.participantId === me.participantId),
+    ticked: p.rowId ? ticksOfRow.get(p.rowId) ?? [] : [],
   }));
   const approvedSen = sum(people.filter(p => p.status === 'approved').map(p => p.mealSen ?? 0));
   const waitingSen = sum(people.filter(p => p.status === 'waiting').map(p => p.mealSen ?? 0));
@@ -291,6 +335,9 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
     // (spec §6.2.4), or the Edit form would quietly hand the bill to someone else.
     members: members.filter(m => m.participantId === bill.payerParticipantId || (!m.left && m.answer === 'going'))
       .map(m => ({ participantId: m.participantId, name: m.name })),
+    items,
+    itemsTotalMinor: sum(items.map(item => item.amountMinor)),
+    unclaimedMinor: sum(items.filter(item => item.claimants.length === 0).map(item => item.amountMinor)),
   };
 }
 
