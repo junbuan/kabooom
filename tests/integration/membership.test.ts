@@ -201,7 +201,9 @@ describe('leaving at the same moment as something else in the event', () => {
   // Activity line (which names the event), while the rule under test needs that same row. If they waited on each other
   // Postgres would end one of them with "deadlock detected".
   const untilSomeoneWaits = async () => {
-    for (let tries = 0; tries < 100; tries += 1) {
+    // Up to 20 seconds: on a loaded machine (the whole suite at once) the rule under test can be slow to start, and what is
+    // being checked is the order of the locks, not how fast it begins.
+    for (let tries = 0; tries < 400; tries += 1) {
       const { rows } = await t.pool.query("select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' limit 1");
       if (rows.length > 0) return;
       await new Promise(resolve => setTimeout(resolve, 50));

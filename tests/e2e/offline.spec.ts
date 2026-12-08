@@ -79,3 +79,24 @@ test('the worker keeps no page for later, so a signed-in page is never shown fro
   await expect(page.locator('body')).not.toContainText('Aina');
   await context.setOffline(false);
 });
+
+// The review's own repro was a tap on a link. Inside the app a tap goes through the page-swapping router, which fetches the next
+// page itself: a request the worker leaves alone. It falls back to opening the page in the ordinary way when that fails, and that
+// is the request the worker answers. Pressed here, so a change to the router that broke the fallback would show.
+test('tapping a link inside the app with no connection shows the offline page, not the browser\'s error page', async ({ page, context }) => {
+  await signIn(page, uniqueEmail('tap'), 'Aina');
+  await workerInCharge(page);
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await expect(nav).toBeVisible();
+
+  await context.setOffline(true);
+  await nav.getByRole('link', { name: 'Events' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: "You're offline" })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/events');
+
+  await context.setOffline(false);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Events' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: "You're offline" })).toHaveCount(0);
+});

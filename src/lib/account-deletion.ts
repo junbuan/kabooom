@@ -95,10 +95,12 @@ export async function deletionBlockers(db: Db, actor: SessionUser): Promise<Dele
  */
 export async function deleteAccount(db: Db, actor: SessionUser, now = new Date()): Promise<void> {
   await db.transaction(async tx => {
-    const [self] = await tx.select({ email: user.email }).from(user).where(eq(user.id, actor.id)).for('no key update');
+    const [self] = await tx.select({ email: user.email }).from(user).where(eq(user.id, actor.id));
     if (!self) throw notFound();
 
-    // Hold what is about to change, in the order every rule holds it: each event, then the people in them, then their bills.
+    // Hold what is about to change, in the order every rule holds it: each event, then the people in them, then their bills, and
+    // the account's own row last: its address is about to change, which only a lock on the whole row allows, and taking that
+    // first would make it wait for rules that hold an event and are about to write a line for this person.
     const mine = await tx.select({ eventId: participants.eventId }).from(participants).where(eq(participants.userId, actor.id));
     const eventIds = [...new Set(mine.map(row => row.eventId))];
     if (eventIds.length > 0) {
@@ -106,6 +108,7 @@ export async function deleteAccount(db: Db, actor: SessionUser, now = new Date()
       await tx.select({ id: participants.id }).from(participants).where(inArray(participants.eventId, eventIds)).orderBy(asc(participants.id)).for('no key update');
       await tx.select({ id: bills.id }).from(bills).where(inArray(bills.eventId, eventIds)).orderBy(asc(bills.id)).for('no key update');
     }
+    await tx.select({ id: user.id }).from(user).where(eq(user.id, actor.id)).for('update');
 
     const blockers = await deletionBlockers(tx, actor);
     if (blockers.organising.length > 0 || blockers.money.length > 0) throw conflict(blockersMessage(blockers));
