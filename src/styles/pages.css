@@ -7,11 +7,11 @@
   min-height: 48px;
   padding: 0 22px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--radius-control);
   background: var(--strong);
   color: var(--on-strong);
   font: inherit;
-  font-size: 1rem;
+  font-size: var(--text-md);
   font-weight: 600;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -40,19 +40,21 @@
 
 .field { display: grid; gap: 6px; }
 .field label { font-size: 0.875rem; font-weight: 600; color: var(--ink); }
-.field input {
+/* Every box you type in: slip-white with an olive edge that stands out from the page (3:1), and 16px so iOS does not zoom. */
+.field input, .field textarea, .field select, .meal-form input, .guest-form input {
   width: 100%;
+  border: 1px solid var(--khaki);
+  border-radius: var(--radius-field);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-md);
+}
+.field input, .meal-form input, .guest-form input {
   /* A date or time field otherwise keeps its own width and spills past a narrow column. */
   min-width: 0;
   min-height: 48px;
   padding: 0 14px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--tile);
-  color: var(--ink);
-  font: inherit;
-  /* 16px keeps iOS from zooming the page when the field is focused. */
-  font-size: 1rem;
 }
 .field input::placeholder { color: var(--muted); }
 .field input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -61,18 +63,18 @@
 
 .notice {
   padding: 10px 14px;
-  border-radius: 12px;
+  border-radius: var(--radius-field);
   background: var(--panel);
   color: var(--ink);
   font-size: 0.9375rem;
 }
 .empty { padding: 32px 0; font-size: 1.0625rem; color: var(--muted); }
 /* The heading at the top of a signed-in page. */
-.page-title { font-size: clamp(2rem, 5vw, 2.75rem); line-height: 1.1; }
+.page-title { font-size: var(--title-lg); line-height: var(--leading-display); letter-spacing: var(--track-display); }
 
 /* Sign-in, welcome and other short form pages. */
 .auth { display: grid; gap: 20px; padding-top: 24px; }
-.auth h1 { margin-top: 12px; font-size: clamp(1.875rem, 6vw, 2.375rem); line-height: 1.1; }
+.auth h1 { margin-top: 12px; font-size: var(--title-lg); line-height: var(--leading-display); letter-spacing: var(--track-display); }
 .auth-lead { color: var(--body-text); }
 .auth-form { display: grid; gap: 16px; }
 .auth-error { font-size: 0.9375rem; color: var(--danger); }
@@ -120,50 +122,11 @@
   .google-btn { border-color: #8E918F; background: #131314; color: #E3E3E3; }
 }
 
-/* Landing page. */
-.landing { display: grid; gap: 56px; }
-.landing-hero { display: grid; gap: 22px; justify-items: start; padding-top: 40px; }
-.tagline {
-  font-size: clamp(2.75rem, 7.4vw, 4.5rem);
-  line-height: 1.04;
-  letter-spacing: -.01em;
-}
-.tagline .t1 { color: var(--tagline-1); }
-.tagline .t2 { color: var(--tagline-2); }
-.tagline .t3 { color: var(--tagline-3); }
-.tagline .dot { color: var(--muted); }
-.pitch {
-  max-width: 36ch;
-  font-size: clamp(1.125rem, 2.3vw, 1.3125rem);
-  line-height: 1.45;
-  color: var(--body-text);
-}
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
-.tile { padding: 28px; border-radius: 28px; background: var(--tile); }
-.tile h2 { font-size: 1.375rem; line-height: 1.2; }
-.tile p { margin-top: 6px; font-size: 0.9375rem; color: var(--muted); }
-
-/* Phones: the three phrases stack, so the dots between them are not needed. */
-@media (max-width: 599px) {
-  .landing { gap: 40px; }
-  .landing-hero { padding-top: 24px; }
-  .tagline { font-size: clamp(3rem, 15vw, 4rem); }
-  .tagline span { display: block; }
-  .tagline .dot { display: none; }
-}
-
 /* Hints under a field, and a textarea that matches the inputs. */
 .field-hint { font-size: 0.875rem; color: var(--muted); }
 .field textarea {
-  width: 100%;
   min-height: 96px;
   padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--tile);
-  color: var(--ink);
-  font: inherit;
-  font-size: 1rem;
   line-height: 1.4;
   resize: vertical;
 }
@@ -182,23 +145,28 @@
 
 /* Your events. */
 .events-empty { display: grid; gap: 4px; justify-items: start; }
-.event-groups { display: grid; gap: 40px; margin-top: 28px; }
-.event-group { display: grid; gap: 14px; }
-.event-group h2, .event-section h2 { font-size: 1.5rem; line-height: 1.2; }
-.event-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; padding: 0; list-style: none; }
+.event-groups { display: grid; gap: 56px; margin-top: 32px; }
+.event-group { display: grid; gap: var(--gap-m); align-content: start; }
+.event-group h2, .event-section h2 { font-size: var(--title-md); line-height: 1.15; }
+/* Tickets in one column: a date is what you scan an event list for, and a column of them reads as a calendar. */
+.event-list { display: grid; gap: 14px; max-width: 44rem; padding: 0; list-style: none; }
 .event-item { display: grid; gap: 10px; align-content: start; }
 .event-item form .btn { width: 100%; }
-.event-tile { display: grid; gap: 6px; padding: 24px; border-radius: 24px; }
-.event-tile h3 { font-size: 1.375rem; line-height: 1.2; }
 .event-tile p { margin-top: 0; }
-.event-people { font-size: 0.875rem; color: var(--muted); }
-@media (hover: hover) { .event-tile:hover { background: var(--tile-hover); } }
+.event-people { font-size: var(--text-sm); color: var(--muted); }
 .event-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.event-note { font-size: 0.9375rem; color: var(--muted); }
+.event-note { font-size: var(--text-sm); color: var(--muted); }
+/* Home, wide: what is coming up on the left, the money to sort out beside it. */
+@media (min-width: 1150px) {
+  .home-groups { grid-template-columns: minmax(0, 1fr) minmax(0, 26rem); column-gap: 72px; row-gap: 56px; align-items: start; }
+  .home-groups > .event-group { grid-column: 1; }
+  .home-groups > .event-group[aria-labelledby="home-bills"] { grid-column: 2; grid-row: 1 / span 3; }
+}
 
 /* An event's page. */
-.event-page { display: grid; gap: 36px; max-width: 640px; }
-.event-head { display: grid; gap: 8px; }
+.event-page { display: grid; gap: 44px; max-width: 640px; }
+.event-head { display: grid; gap: 10px; }
+.event-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
 .event-when { color: var(--body-text); }
 /* The place opens a map search; it reads as a link. */
 .event-when .place-link { color: var(--link); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
@@ -215,14 +183,33 @@
 .more-people .when-open, .more-people[open] .when-closed { display: none; }
 .more-people[open] .when-open { display: inline; }
 .more-people .member-list { margin-top: 2px; }
-.member-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 40px; }
+.member-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; }
+/* Each person is a disc with their initial (the logo's three discs, as friends), in turn, so a long list has a rhythm to scan. */
+.member-list li::before {
+  content: attr(data-initial);
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--friend-1);
+  color: var(--on-friend-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1;
+}
+.member-list li:nth-child(3n + 2)::before { background: var(--friend-2); color: var(--on-friend-2); }
+.member-list li:nth-child(3n)::before { background: var(--friend-3); color: var(--on-friend-3); }
 /* The organiser's Remove sits at the end of a row; opened, its question takes the whole row beneath the name. */
 .member-remove, .invite-remove { margin-left: auto; }
 .member-remove[open], .invite-remove[open] { flex-basis: 100%; margin-left: 0; }
 .member-list .member-remove[open] summary, .invite-list .invite-remove[open] summary { background: none; }
-.tag { padding: 2px 10px; border-radius: 99px; background: var(--panel); font-size: 0.8125rem; color: var(--ink); }
+.tag { padding: 2px 10px; border-radius: 99px; background: var(--panel); font-size: var(--text-xs); color: var(--ink); }
 .invite-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; }
-.sub-heading { margin-top: 8px; font-size: 1.125rem; line-height: 1.2; }
+/* Offered with the answer, not as a section of its own, so it sits close under it. */
+.event-section[aria-labelledby="answer-heading"] + .vote-start { margin-top: -28px; }
+.sub-heading { margin-top: 8px; font-size: var(--text-lg); line-height: 1.2; }
 /* The pending invitations' heading, with Nudge everyone beside it. */
 .invites-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .invite-email { overflow-wrap: anywhere; }
@@ -239,7 +226,7 @@
   white-space: nowrap;
 }
 .amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.btn.small { min-height: 44px; padding: 0 16px; border-radius: 12px; font-size: 0.9375rem; }
+.btn.small { min-height: 44px; padding: 0 16px; border-radius: var(--radius-field); font-size: var(--text-sm); }
 .btn.danger { background: var(--danger); }
 @media (hover: hover) { .btn.danger:not([disabled]):hover { background: color-mix(in srgb, var(--danger) 86%, #000); } }
 .btn svg { width: 18px; height: 18px; }
@@ -247,15 +234,8 @@
 .back-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); font-size: 0.9375rem; overflow-wrap: anywhere; }
 .notice-error { background: color-mix(in srgb, var(--danger) 12%, var(--bg)); color: var(--ink); }
 .field select {
-  width: 100%;
   min-height: 48px;
   padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--tile);
-  color: var(--ink);
-  font: inherit;
-  font-size: 1rem;
 }
 .field select:focus-visible, .file-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .file-input { min-height: 44px; font: inherit; font-size: 0.9375rem; color: var(--body-text); }
@@ -267,24 +247,37 @@
 
 /* An event's bills. */
 .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.bill-list { display: grid; gap: 10px; padding: 0; list-style: none; }
-.bill-row { display: grid; gap: 4px; padding: 16px 18px; border-radius: 18px; background: var(--tile); }
-@media (hover: hover) { .bill-row:hover { background: var(--tile-hover); } }
-.bill-row:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* A list of things is rows ruled on the page, not a stack of boxes: the row is the whole tap target, with a chevron at its end. */
+.bill-list, .event-rows, .debt-list { display: grid; gap: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.bill-list > li, .event-rows > li, .debt-list > li { border-bottom: 1px solid var(--line); }
+.bill-row { position: relative; display: grid; gap: 3px; margin: 0 -12px; padding: 14px 40px 14px 12px; border-radius: var(--radius-field); }
+.bill-row::after, .event-rows .event-tile.compact::after, .todo-link::after {
+  content: "›";
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  translate: 0 -50%;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--muted);
+}
+@media (hover: hover) { .bill-row:hover { background: var(--tile); } }
+.bill-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .bill-row-title { font-weight: 600; overflow-wrap: anywhere; }
-.bill-row-status { font-size: 0.9375rem; color: var(--body-text); overflow-wrap: anywhere; }
-.bill-totals { font-size: 0.9375rem; color: var(--body-text); font-variant-numeric: tabular-nums; }
+.bill-row-status { font-size: var(--text-sm); color: var(--body-text); overflow-wrap: anywhere; }
+.bill-totals { font-size: var(--text-sm); color: var(--body-text); font-variant-numeric: tabular-nums; }
 /* An event's Bills page: four numbers across the top, then who still owes whom. */
 .bills-dashboard { display: grid; gap: 20px; }
-.bill-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0; }
-/* `align-content: start` keeps a tile's lines together when a neighbour's longer note makes the row taller, so values line up. */
-.bill-stat { display: grid; align-content: start; gap: 2px; padding: 16px 18px; border-radius: 18px; background: var(--tile); }
+/* The four figures are one ledger line, not four boxes: a single outline with hairlines between them (2 by 2 on a phone). */
+.bill-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; margin: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-paper); background: var(--line); }
+@media (min-width: 720px) { .bill-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* `align-content: start` keeps a figure's lines together when a neighbour's longer note makes the row taller, so values line up. */
+.bill-stat { display: grid; align-content: start; gap: 2px; padding: 16px 18px; background: var(--bg); }
 .bill-stat dt { font-size: 0.875rem; color: var(--body-text); }
 .bill-stat dd { margin: 0; }
-.bill-stat-value { font-size: 1.375rem; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.bill-stat-value { font-family: var(--display); font-size: var(--title-sm); color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .bill-stat-note { font-size: 0.875rem; color: var(--muted); }
-.debt-list { display: grid; gap: 8px; padding: 0; list-style: none; }
-.debt-list li { display: grid; gap: 2px; padding: 12px 16px; border-radius: 14px; background: var(--tile); }
+.debt-list li { display: grid; gap: 2px; padding: 12px 0; }
 .debt-line { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .debt-note { font-size: 0.875rem; color: var(--muted); }
 
@@ -295,22 +288,21 @@
 .amount-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; align-items: start; }
 .field .field-label { font-size: 0.875rem; font-weight: 600; color: var(--ink); }
 .field-static { margin: 0; min-height: 44px; display: flex; align-items: center; color: var(--ink); }
-.bill-page { display: grid; gap: 28px; max-width: 760px; }
+.bill-page { display: grid; gap: 32px; max-width: 760px; }
 .bill-head { display: grid; gap: 8px; }
 .bill-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 20px; }
-.bill-total { font-family: var(--display); font-size: clamp(1.5rem, 4vw, 2rem); font-variant-numeric: tabular-nums; }
+.bill-total { font-family: var(--display); font-size: clamp(1.75rem, 5vw, 2.5rem); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .bill-meta { color: var(--body-text); }
 .rate-line { color: var(--body-text); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
 .bill-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; margin-top: 6px; }
 .confirm summary { list-style: none; cursor: pointer; }
 .confirm summary::-webkit-details-marker { display: none; }
 .confirm[open] summary { background: var(--tile-hover); }
-.confirm-body { display: grid; gap: 10px; margin-top: 10px; padding: 14px; border-radius: 14px; background: var(--panel); }
-.pool { display: grid; gap: 4px; max-width: 420px; padding: 16px 18px; border-radius: 18px; background: var(--panel); }
+.confirm-body { display: grid; gap: 10px; margin-top: 10px; padding: 14px; border-radius: var(--radius-field); background: var(--panel); }
+.pool { display: grid; gap: 4px; max-width: 420px; padding: 16px 18px; border-radius: var(--radius-paper); background: var(--panel); }
 .pool-line { display: flex; justify-content: space-between; gap: 16px; }
 .meal-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .meal-form .field { flex: 1 1 180px; max-width: 260px; }
-.meal-form input { width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--tile); color: var(--ink); font: inherit; font-size: 1rem; }
 .meal-buttons { display: flex; gap: 8px; }
 .people { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
 .people th, .people td { padding: 12px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
@@ -329,22 +321,22 @@
 .row-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; vertical-align: middle; margin-left: 8px; }
 .row-actions form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 /* A percentage in its width lets it give way on a narrow screen: a waiting meal's note box held the whole people table wider than a 320 px phone. */
-.small-input { width: min(9.5rem, 100%); min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 1rem; }
+.small-input { width: min(9.5rem, 100%); min-height: 44px; padding: 0 10px; border: 1px solid var(--khaki); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 1rem; }
 .amount-input { width: 6.5rem; }
 .small-input:focus-visible, .meal-form input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .guest-form, .close-form { display: grid; gap: 12px; }
 .guest-form h2, .bill-section h2 { font-size: 1.375rem; line-height: 1.2; }
-.guest-form input { width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--tile); color: var(--ink); font: inherit; font-size: 1rem; }
 .guest-form input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .close-form .btn { justify-self: start; }
-.share-list { display: grid; gap: 6px; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+.share-list { display: grid; gap: 6px; padding: 0; list-style: none; font-variant-numeric: tabular-nums; border-top: 1px solid var(--line); }
 
 /* A closed bill someone has paid on: why it can't change any more, and the way round it (review F1). */
-.locked-bill { display: grid; gap: 8px; justify-items: start; padding: 16px 18px; border-radius: 18px; background: var(--panel); }
+.locked-bill { display: grid; gap: 8px; justify-items: start; padding: 16px 18px; border-radius: var(--radius-paper); background: var(--panel); }
 
 /* A closed bill. */
-.your-share { display: grid; gap: 8px; justify-items: start; padding: 20px 22px; border-radius: 22px; background: var(--panel); }
-.your-share-amount { font-family: var(--display); font-size: clamp(1.375rem, 4vw, 1.75rem); font-variant-numeric: tabular-nums; }
+/* Your share is the slip (paper.css): what you owe, in the biggest figure on the page, and how to pay it. */
+.your-share { display: grid; gap: 10px; justify-items: start; padding: 22px 24px 26px; }
+.your-share-amount { font-family: var(--display); font-size: clamp(1.75rem, 6vw, 2.5rem); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .share-detail, .pay-details { color: var(--body-text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 /* "How to pay me" keeps its lines, one way to pay on each (review suggestion 13). */
 .pay-details, .pay-note { white-space: pre-line; }
@@ -375,13 +367,15 @@
 .item-price { flex: none; }
 .item-who, .item-part { padding-left: 34px; font-size: 0.875rem; color: var(--muted); overflow-wrap: anywhere; }
 .item-row + .item-who { padding-left: 0; }
-.claim-form { display: grid; gap: 12px; justify-items: start; }
+/* The items stretch to the form's width so each price ends at the right edge; the button below stays at the left. */
+.claim-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: start; }
+.claim-form .item-checks { justify-self: stretch; }
 .claim-form .item-list { width: 100%; }
 .item-edit-list { display: grid; gap: 8px; padding: 0; list-style: none; }
 .item-edit-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .item-edit { display: flex; flex: 1 1 18rem; flex-wrap: wrap; align-items: center; gap: 6px; }
 /* width: 100% as well as the flex basis: an input's own width is what the fold needs at least, and on a 320 px phone that is wider than the fold. */
-.item-name-input { flex: 1 1 8rem; width: 100%; min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
+.item-name-input { flex: 1 1 8rem; width: 100%; min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid var(--khaki); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
 .their-items { flex-basis: 100%; }
 .their-items summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; }
 .their-items summary::-webkit-details-marker { display: none; }
@@ -415,18 +409,17 @@
 .link-more { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; font-size: 0.9375rem; font-weight: 600; color: var(--ink); }
 
 /* History: the most recent past event in more detail, then the earlier ones as single rows. */
-.recap-card { display: grid; gap: 4px; padding: 28px; border-radius: 28px; }
-.recap-card h3 { font-size: 1.5rem; line-height: 1.2; }
-.recap-card { color: inherit; text-decoration: none; }
+.recap-card { display: grid; gap: 4px; padding: 22px 24px 26px; max-width: 44rem; color: inherit; text-decoration: none; }
+.recap-card h3 { font-size: var(--title-md); line-height: 1.15; }
 .recap-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-@media (hover: hover) { .recap-card:hover { background: var(--tile-hover); } }
-.tag-now { justify-self: start; }
+.tag-now { justify-self: start; background: var(--accent); color: var(--on-accent); font-weight: 600; }
 /* Cancelled: said in words and a line through nothing, so it never relies on colour alone. */
 .tag-cancelled { background: color-mix(in srgb, var(--danger) 14%, var(--bg)); }
 .recap-card .recap-standing { color: var(--ink); font-weight: 600; }
-.event-rows { display: grid; gap: 10px; padding: 0; list-style: none; }
-.event-tile.compact { gap: 2px; padding: 16px 20px; border-radius: 18px; }
-.event-tile.compact h3 { font-size: 1.125rem; }
+.event-rows { max-width: 44rem; }
+.event-rows .event-tile.compact { position: relative; margin: 0 -12px; padding: 14px 40px 14px 12px; border-radius: var(--radius-field); }
+.event-tile.compact h3 { font-size: var(--text-lg); }
+@media (hover: hover) { .event-rows .event-tile.compact:hover { background: var(--tile); } }
 
 /* Home: which event a bill belongs to. */
 .bill-row-event { font-size: 0.875rem; color: var(--muted); overflow-wrap: anywhere; }
@@ -461,7 +454,7 @@
 
 /* Payment details: closed until tapped. */
 /* The whole bar opens it, and it's at least 44px tall (review U14). */
-.pay-details-box { border-radius: 18px; background: var(--tile); padding: 0 18px; }
+.pay-details-box { border-radius: var(--radius-field); background: var(--tile); padding: 0 18px; }
 .pay-details-box summary { display: flex; align-items: center; min-height: 52px; cursor: pointer; font-weight: 600; color: var(--ink); }
 .pay-details-body { display: grid; gap: 10px; padding-bottom: 16px; }
 
@@ -480,28 +473,26 @@
 .tile-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* A date vote (spec §6.3): each date with who can make it, and its buttons underneath. */
-.date-options { display: grid; gap: 10px; padding: 0; list-style: none; }
-.date-option { display: grid; gap: 6px; padding: 14px 18px; border-radius: 18px; background: var(--tile); }
+.date-options { display: grid; gap: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.date-option { display: grid; gap: 6px; padding: 14px 0 14px 14px; border-bottom: 1px solid var(--line); border-left: 4px solid transparent; }
 .date-option-when { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-weight: 600; color: var(--ink); }
-/* The date with the most ticks stands out: a tag and an outline, so it never relies on colour alone (review F5). */
-.date-option.leading { outline: 2px solid var(--ink); outline-offset: -2px; }
-.tag-leading { background: var(--ink); color: var(--bg); font-weight: 600; }
+/* The date with the most ticks stands out: the highlight bar and a tag in words, so it never relies on colour alone (review F5). */
+.date-option.leading { border-left-color: var(--accent); }
+.tag-leading { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .date-confirm[open] { flex-basis: 100%; }
 .date-option-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 4px; }
-/* On the card's fill, the plain buttons take the page colour so they still read as buttons. */
-.date-option .btn.secondary { background: var(--bg); }
 .add-date-form { margin-top: 6px; }
 
 /* Who made Kaboom, at the bottom of every page (spec §6.1). */
-.site-footer { margin-top: 72px; padding-top: 20px; border-top: 1px solid var(--line); text-align: center; font-size: 0.875rem; color: var(--muted); }
+.site-footer { margin-top: 72px; padding-top: 20px; border-top: 1px solid var(--line); font-size: var(--text-sm); color: var(--muted); }
 
 /* Events: History and New event side by side in the header (spec §6.4). */
 .head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .events-coming-up { margin-top: 24px; }
 
 /* Account, read-only (spec §6.3): each setting's name above what it's set to. */
-.profile { display: grid; gap: 14px; margin: 0; padding: 18px 20px; border-radius: 18px; background: var(--tile); }
-.profile-row { display: grid; gap: 2px; }
+.profile { display: grid; gap: 0; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.profile-row { display: grid; gap: 2px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .profile dt { font-size: 0.875rem; font-weight: 600; color: var(--body-text); }
 .profile dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 .profile .pay-qr { margin-top: 6px; }
@@ -511,18 +502,18 @@
 /* Activity (spec §6.5): what's waiting on you, then the log, in one column. */
 .activity { max-width: 760px; }
 .activity-alert { margin-top: 20px; max-width: 760px; }
-.todo-list { display: grid; gap: 10px; padding: 0; list-style: none; }
-.todo-item { display: grid; gap: 8px; padding: 16px 18px; border-radius: 18px; background: var(--tile); }
+.todo-list { display: grid; gap: 0; padding: 0; list-style: none; }
+.todo-item { display: grid; gap: 8px; padding: 16px 0; border-bottom: 1px solid var(--line); }
 .todo-text { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .todo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-/* On the card's fill, the plain buttons take the page colour so they still read as buttons. */
-.todo-item .btn.secondary { background: var(--bg); }
 .todo-more { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.9375rem; font-weight: 600; color: var(--link); }
 /* A to-do that's done somewhere else is one tap through to it. */
-.todo-link { display: block; font-weight: 600; overflow-wrap: anywhere; }
-@media (hover: hover) { .todo-link:hover { background: var(--tile-hover); } }
+/* Its hairline is on the list item: a bottom border on a rounded row would curl up at both ends. */
+.todo-link { position: relative; display: block; margin: 0 -12px; padding: 16px 40px 16px 12px; border-bottom: 0; border-radius: var(--radius-field); font-weight: 600; overflow-wrap: anywhere; }
+.todo-list > li:has(> .todo-link) { border-bottom: 1px solid var(--line); }
+@media (hover: hover) { .todo-link:hover { background: var(--tile); } }
 /* An invitation: its event's box, with Going, Maybe and Can't go in a row underneath. */
-.todo-invitation { padding-bottom: 6px; }
+.todo-invitation { padding: 8px 0 6px; border-bottom: 0; }
 
 .log-days { display: grid; gap: 24px; }
 .log-day { display: grid; gap: 2px; }

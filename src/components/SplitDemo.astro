@@ -1,0 +1,70 @@
+---
+import { DEMO_DISHES, DEMO_FRIENDS, DEMO_START_CLAIMS, DEMO_TOTAL_SEN, demoSplit } from '../lib/landing-split';
+import { formatAmount } from '../lib/money';
+
+// The landing page's live split: a made-up supper that visitors tick through. It is drawn here in its settled state, from the
+// same sums the script re-runs on every tick (src/scripts/split-demo.ts), so it is a true bill before and without JavaScript.
+const claims = DEMO_START_CLAIMS;
+const result = demoSplit(claims);
+const first = DEMO_FRIENDS[0];
+const itemsSen = DEMO_DISHES.reduce((sum, dish) => sum + dish.amountMinor, 0);
+const initial = (name: string) => Array.from(name)[0];
+---
+<section class="split-demo" aria-label="Try splitting a bill" data-split-demo>
+  <div class="slip demo-slip">
+    <div class="demo-head">
+      <p class="demo-title">Mamak supper</p>
+      {/* Only said once the script is there to answer: without it the ticks do nothing. */}
+      <p class="demo-hint" data-demo-hint hidden>Tap a friend, then tick what they had.</p>
+    </div>
+
+    <div class="demo-friends" role="group" aria-label="Whose dishes">
+      {DEMO_FRIENDS.map(friend => (
+        <button class="demo-friend" type="button" data-friend-pick={friend.key} aria-pressed={friend.key === first.key ? 'true' : 'false'}>
+          <span class="disc" data-friend={friend.key} aria-hidden="true">{initial(friend.name)}</span>
+          {friend.name}
+        </button>
+      ))}
+    </div>
+
+    <fieldset class="demo-dishes">
+      <legend data-demo-legend>{`What ${first.name} had`}</legend>
+      {DEMO_DISHES.map(dish => (
+        <label class="demo-dish">
+          <input type="checkbox" data-dish={dish.id} checked={claims[dish.id].includes(first.key)} />
+          <span class="dish-name">{dish.name}</span>
+          <span class="dish-price amount">{formatAmount(dish.amountMinor)}</span>
+          <span class="dish-who" data-dish-who={dish.id} aria-hidden="true">
+            {DEMO_FRIENDS.filter(friend => claims[dish.id].includes(friend.key)).map(friend => <span class="mini-disc" data-friend={friend.key}></span>)}
+          </span>
+        </label>
+      ))}
+    </fieldset>
+
+    <div class="demo-sums">
+      <p class="demo-sum"><span>Service charge and tax</span><span class="amount">{formatAmount(DEMO_TOTAL_SEN - itemsSen)}</span></p>
+      <p class="demo-sum demo-sum-total"><span>Total</span><span class="amount">{formatAmount(DEMO_TOTAL_SEN)}</span></p>
+      <p class="demo-note" data-demo-unclaimed hidden={result.unclaimedSen === 0 || !result.anyTicked}>Dishes nobody ticked are shared like the service charge.</p>
+    </div>
+
+    <div class="demo-bar" aria-hidden="true">
+      {result.people.map(person => <span class="demo-seg" data-friend={person.key} data-seg={person.key} style={`flex-grow: ${person.shareSen}`}></span>)}
+    </div>
+    <p class="demo-label">Each pays</p>
+    <ul class="demo-shares">
+      {result.people.map(person => (
+        <li class="demo-share">
+          <span class="disc" data-friend={person.key} aria-hidden="true">{initial(person.name)}</span>
+          <span class="share-who">
+            <span class="share-name">{person.name}</span>
+            <span class="share-extra" data-share-extra={person.key} hidden={person.extraSen === 0}>{`+${person.extraSen} sen`}</span>
+          </span>
+          <span class="share-amount amount" data-share-amount={person.key}>{formatAmount(person.shareSen)}</span>
+        </li>
+      ))}
+    </ul>
+    <p class="demo-proof" data-demo-proof>{`Adds up to ${formatAmount(DEMO_TOTAL_SEN)}, with the odd sen shared out.`}</p>
+    <p class="visually-hidden" role="status" data-demo-status></p>
+  </div>
+  <p class="demo-caption">These are the same sums Kaboom does on a real bill.</p>
+</section>

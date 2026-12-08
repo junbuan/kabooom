@@ -1,0 +1,33 @@
+/*
+ * Type, shape and space: the measures every page draws from. Colours are in tokens.css (which a test pins, light and dark).
+ *
+ * Type is on a 1.25 scale from 1rem for what is read and tapped, then fluid for the headings, which grow with the screen between
+ * a 320px phone and a wide desktop. Bree Serif carries the headings and the figures that matter (a date, a total, a share);
+ * the body face is chosen for amounts and codes, where 0/O and 1/l/I must never be confused.
+ */
+:root {
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  /* A title inside a card or row, a section heading, a page title, and the landing page's tagline. */
+  --title-sm: 1.375rem;
+  --title-md: 1.75rem;
+  --title-lg: clamp(2.25rem, 1.6rem + 3vw, 3.5rem);
+  --title-xl: clamp(3.25rem, 1.1rem + 9.4vw, 6.75rem);
+  --leading-body: 1.55;
+  --leading-display: 1.05;
+  /* Large Bree Serif is set a little tight. */
+  --track-display: -0.015em;
+
+  /* Shape follows what a thing is: paper (a ticket, a slip) is squarer than a control, which is squarer than a pill. */
+  --radius-paper: 10px;
+  --radius-control: 14px;
+  --radius-field: 12px;
+
+  /* Space between the things on a page: inside a group, between groups, between sections. */
+  --gap-s: 8px;
+  --gap-m: 16px;
+  --gap-l: 28px;
+  --gap-xl: 48px;
+}
