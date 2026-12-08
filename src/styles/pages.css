@@ -314,6 +314,8 @@
 .meal-buttons { display: flex; gap: 8px; }
 .people { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
 .people th, .people td { padding: 12px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+/* On the narrowest phones (320 px) three columns of cells can need more room than the page has, so the cells give up some of their sides. */
+@media (max-width: 359px) { .people th, .people td { padding-left: 4px; padding-right: 4px; } }
 .people thead th { font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
 .people tbody th { font-weight: 600; overflow-wrap: break-word; }
 .people .amount { text-align: right; }
@@ -326,7 +328,8 @@
 /* Beside the status when they fit on a line, under it when they don't, so a person's row is no taller than it must be (review U11). */
 .row-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; vertical-align: middle; margin-left: 8px; }
 .row-actions form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.small-input { width: 9.5rem; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 1rem; }
+/* A percentage in its width lets it give way on a narrow screen: a waiting meal's note box held the whole people table wider than a 320 px phone. */
+.small-input { width: min(9.5rem, 100%); min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 1rem; }
 .amount-input { width: 6.5rem; }
 .small-input:focus-visible, .meal-form input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .guest-form, .close-form { display: grid; gap: 12px; }
@@ -377,7 +380,8 @@
 .item-edit-list { display: grid; gap: 8px; padding: 0; list-style: none; }
 .item-edit-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .item-edit { display: flex; flex: 1 1 18rem; flex-wrap: wrap; align-items: center; gap: 6px; }
-.item-name-input { flex: 1 1 8rem; min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
+/* width: 100% as well as the flex basis: an input's own width is what the fold needs at least, and on a 320 px phone that is wider than the fold. */
+.item-name-input { flex: 1 1 8rem; width: 100%; min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
 .their-items { flex-basis: 100%; }
 .their-items summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; }
 .their-items summary::-webkit-details-marker { display: none; }

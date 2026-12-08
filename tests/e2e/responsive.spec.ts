@@ -180,7 +180,29 @@ test('every page that changed holds up at five widths, in light and in dark', as
           await page.goto(view.path);
           await view.prepare?.(page);
           const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-          expect(sideways, 'the page scrolls sideways').toBeLessThanOrEqual(0);
+          // When it does, name what reaches past the edge, so the fix starts from the culprit.
+          const past = sideways > 0 ? await page.evaluate(() => {
+            const edge = document.documentElement.clientWidth;
+            const depth = (el: Element) => { let d = 0; for (let n = el.parentElement; n; n = n.parentElement) d += 1; return d; };
+            // The deepest first: the container that is too wide only follows the thing inside it that is.
+            return [...document.querySelectorAll('body *')]
+              .filter(el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().right > edge + 1)
+              .sort((a, b) => depth(b) - depth(a))
+              .slice(0, 8).map(el => `${el.tagName.toLowerCase()}.${String(el.className).split(' ').join('.')} (${Math.round(el.getBoundingClientRect().right)} px: ${(el.textContent ?? '').trim().slice(0, 40)})`);
+          }) : [];
+          const wide = sideways > 0 ? await page.evaluate(() => {
+            // What could not be squeezed under the room the page has, however narrow it is made.
+            const main = document.querySelector('main')!;
+            const room = main.clientWidth - parseFloat(getComputedStyle(main).paddingLeft) - parseFloat(getComputedStyle(main).paddingRight);
+            return [...document.querySelectorAll('main *')].map(el => {
+              const style = (el as HTMLElement).style.cssText;
+              (el as HTMLElement).style.width = 'min-content'; (el as HTMLElement).style.maxWidth = 'none';
+              const w = Math.round(el.getBoundingClientRect().width);
+              (el as HTMLElement).style.cssText = style;
+              return { w, label: `${el.tagName.toLowerCase()}.${String(el.className).split(' ').join('.')}` };
+            }).filter(entry => entry.w > room).slice(0, 6).map(entry => `${entry.w}px ${entry.label}`);
+          }) : [];
+          expect(sideways, `the page scrolls sideways; past the edge: ${past.join(', ')}; needing more than the room: ${wide.join(', ')}`).toBeLessThanOrEqual(0);
           await expectAccessible(page);
           looked += 1;
         });
