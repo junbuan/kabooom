@@ -1,0 +1,196 @@
+import { test, expect, type Page } from '@playwright/test';
+import { AINA, expectAccessible } from './helpers';
+
+// The light and dark button, from the personal site: it turns every page light or dark, remembers the choice, and where there is no
+// choice yet the device decides. (tests/e2e/dark.spec.ts is about a device set to dark; these are about the button.)
+
+const LIGHT_BG = 'rgb(253, 247, 234)';
+const DARK_BG = 'rgb(27, 29, 21)';
+const background = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+const toggle = (page: Page) => page.getByRole('button', { name: 'Dark mode' });
+const browserBar = (page: Page) => page.evaluate(() => [...document.querySelectorAll('meta[name="theme-color"]')].map(meta => meta.getAttribute('content')));
+const saved = (page: Page) => page.evaluate(() => localStorage.getItem('theme'));
+
+test.describe('signed out', () => {
+  test('a device set to light: the button turns the landing page dark, and it stays dark after a reload', async ({ page }) => {
+    await page.goto('/');
+    await expect(toggle(page)).toBeVisible();
+    await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false');
+    expect(await background(page)).toBe(LIGHT_BG);
+
+    await toggle(page).click();
+    await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect.poll(() => background(page)).toBe(DARK_BG);
+    expect(await saved(page)).toBe('dark');
+    // The browser's own bar follows the page, not the device: both tags say dark now.
+    expect(await browserBar(page)).toEqual(['#1B1D15', '#1B1D15']);
+    await expectAccessible(page);
+
+    await page.reload();
+    // No wrong colours first: already dark when the page is first looked at.
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    expect(await background(page)).toBe(DARK_BG);
+    await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
+
+    await toggle(page).click();
+    await expect.poll(() => background(page)).toBe(LIGHT_BG);
+    expect(await saved(page)).toBe('light');
+    expect(await browserBar(page)).toEqual(['#FDF7EA', '#FDF7EA']);
+    await expectAccessible(page);
+  });
+
+  test('the choice goes with you to the next page, and the next page\'s own button agrees', async ({ page }) => {
+    await page.goto('/');
+    await toggle(page).click();
+    await expect.poll(() => background(page)).toBe(DARK_BG);
+    await page.getByRole('link', { name: /sign in/i }).first().click();
+    await page.waitForURL('**/signin');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    expect(await background(page)).toBe(DARK_BG);
+    await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
+    expect(await browserBar(page)).toEqual(['#1B1D15', '#1B1D15']);
+    await expectAccessible(page);
+  });
+
+  test('it works from the keyboard', async ({ page }) => {
+    await page.goto('/signin');
+    await toggle(page).focus();
+    await expect(toggle(page)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Space');
+    await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('is a small button in the corner, easy to hit, clear of the page', async ({ page }) => {
+    await page.goto('/');
+    const box = (await toggle(page).boundingBox())!;
+    const { width } = page.viewportSize()!;
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+  });
+});
+
+test.describe('a device set to dark', () => {
+  test.use({ colorScheme: 'dark' });
+
+  test('is followed until a choice is made, and the choice beats it', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
+    expect(await saved(page)).toBeNull();
+
+    await toggle(page).click();
+    await expect.poll(() => background(page)).toBe(LIGHT_BG);
+    expect(await saved(page)).toBe('light');
+    // Scrollbars and form controls are drawn light too, though the device says dark.
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('light');
+    await page.reload();
+    expect(await background(page)).toBe(LIGHT_BG);
+    await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false');
+  });
+});
+
+test.describe('signed in', () => {
+  test.use({ storageState: AINA });
+
+  test('the button is in the nav, and the choice holds across page changes without a reload', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('.rail').getByRole('button', { name: 'Dark mode' })).toBeVisible();
+    await toggle(page).click();
+    await expect.poll(() => background(page)).toBe(DARK_BG);
+
+    // Client-side page changes: the nav stays, and so does the theme.
+    for (const name of ['Events', 'Activity', 'Account', 'Home']) {
+      await page.locator('.rail nav').getByRole('link', { name }).click();
+      await expect(page.locator('.rail nav').getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+      expect(await background(page), name).toBe(DARK_BG);
+      await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
+      expect(await browserBar(page), name).toEqual(['#1B1D15', '#1B1D15']);
+    }
+    await expectAccessible(page);
+
+    // The same choice is waiting on a brand new page.
+    await page.goto('/events');
+    expect(await background(page)).toBe(DARK_BG);
+    await expectAccessible(page);
+  });
+
+  test('pressing it does not move the nav\'s highlight or count as a page', async ({ page }) => {
+    await page.goto('/events');
+    await expect(page.locator('.rail nav [aria-current="page"]')).toHaveCount(1);
+    await toggle(page).click();
+    await expect(page.locator('.rail nav [aria-current="page"]')).toHaveCount(1);
+    await expect(page.locator('.rail nav [aria-current="page"]')).toHaveAttribute('data-nav', 'events');
+    await expect(page).toHaveURL(/\/events$/);
+  });
+});
+
+test.describe('where it sits', () => {
+  test.skip(({ isMobile }) => isMobile, 'It sets its own sizes.');
+  test.use({ storageState: AINA });
+
+  // The system font on Linux is one of the widest in common use; asking for it by name makes a layout that only fits a narrow font fail here.
+  const WIDE_FONT = ':root { --font: "DejaVu Sans", sans-serif; }';
+  const box = async (page: Page, selector: string) => (await page.locator(selector).first().boundingBox())!;
+
+  for (const width of [320, 340, 360, 375, 390, 768, 1149]) {
+    test(`${width} px: the nav and the button sit side by side, both on the screen, and neither overlaps the other`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/');
+      await page.addStyleTag({ content: WIDE_FONT });
+      const nav = await box(page, '.rail nav');
+      const button = await box(page, '.rail .theme-btn');
+      expect(nav.x, 'nav left').toBeGreaterThanOrEqual(0);
+      expect(button.x + button.width, 'button right').toBeLessThanOrEqual(width);
+      expect(nav.x + nav.width, 'nav ends before the button').toBeLessThan(button.x);
+      expect(button.width).toBeGreaterThanOrEqual(44);
+      expect(button.height).toBeGreaterThanOrEqual(44);
+      // Level with the nav, and neither is cut off at the bottom.
+      expect(Math.abs((button.y + button.height / 2) - (nav.y + nav.height / 2))).toBeLessThanOrEqual(1);
+      expect(nav.y + nav.height).toBeLessThanOrEqual(800);
+      // Every nav item still has room for its name and is still a target worth hitting.
+      for (const item of await page.locator('.rail nav a').all()) {
+        const itemBox = (await item.boundingBox())!;
+        expect(itemBox.width).toBeGreaterThanOrEqual(44);
+        const label = (await item.locator('.label').boundingBox())!;
+        expect(label.x, 'a name is cut off on the left').toBeGreaterThanOrEqual(itemBox.x - 0.5);
+        expect(label.x + label.width, 'a name is cut off on the right').toBeLessThanOrEqual(itemBox.x + itemBox.width + 0.5);
+      }
+      // The pair of pills is centred on the screen.
+      const pill = await box(page, '.rail .theme-wrap');
+      expect(Math.abs(nav.x - (width - (pill.x + pill.width)))).toBeLessThanOrEqual(2);
+    });
+  }
+
+  test('wide screen: under the nav, lined up with it, and its name slides out beside it', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/');
+    const nav = await box(page, '.rail nav');
+    const button = await box(page, '.rail .theme-btn');
+    expect(button.y).toBeGreaterThan(nav.y + nav.height);
+    expect(Math.abs((button.x + button.width / 2) - (nav.x + nav.width / 2))).toBeLessThanOrEqual(1);
+    await expect(page.locator('.rail .theme-btn .label')).toBeHidden();
+    await toggle(page).hover();
+    await expect(page.locator('.rail .theme-btn .label')).toBeVisible();
+    await expect(page.locator('.rail .theme-btn .label')).toHaveText('Light mode');
+    await toggle(page).click();
+    await expect(page.locator('.rail .theme-btn .label')).toHaveText('Dark mode');
+  });
+
+  test('the page is not pushed sideways by it, in either theme', async ({ page }) => {
+    for (const width of [320, 1150]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/');
+      for (const press of [false, true]) {
+        if (press) await toggle(page).click();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${width} px`).toBe(true);
+      }
+      await page.evaluate(() => localStorage.clear());
+    }
+  });
+});

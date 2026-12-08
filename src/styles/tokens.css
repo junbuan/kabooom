@@ -43,13 +43,60 @@
 }
 
 /*
- * Dark (review #18): the same warm palette turned over, for phones set to a dark appearance. Surfaces are deep olive instead of
- * cream, and text is cream instead of olive. The button colours swap (--strong is a light tan with dark writing on it), and the
- * colours for text and links are lighter than the light ones so that they keep their contrast. tests/unit/tokens.test.ts pins
- * every value and its contrast here too.
+ * Light or dark. The page is given one of them before it is first painted (a script in BaseHead.astro: what was chosen with the
+ * light and dark button, or else the device's setting), as data-theme on <html>. Each says which of the two the browser should draw
+ * its own parts in too, such as scrollbars and form controls, so they follow the choice and not the device.
+ */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+/*
+ * Dark (review #18): the same warm palette turned over. Surfaces are deep olive instead of cream, and text is cream instead of
+ * olive. The button colours swap (--strong is a light tan with dark writing on it), and the colours for text and links are lighter
+ * than the light ones so that they keep their contrast. tests/unit/tokens.test.ts pins every value and its contrast here too.
+ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1B1D15;
+  --tile: #25281D;
+  --tile-hover: #2E3224;
+  --panel: #3B3523;
+  --strong: #E9DDBF;
+  --on-strong: #1B1D15;
+  --ink: #F3ECDA;
+  --body-text: #E0D9C4;
+  --muted: #B1AA93;
+  --brand: #E0A878;
+  --link: #E6B98A;
+  --olive: #A8A47F;
+  --khaki: #8C8466;
+  --tan: #AEA284;
+  --accent: #F6A426;
+  --focus: #7DB3FF;
+  --danger: #F29988;
+  --success: #A7CC86;
+  --tagline-1: #CDBF98;
+  --tagline-2: #B8AE8B;
+  --tagline-3: #A39E7C;
+  --rail-icon: #A7A07F;
+  --indicator: var(--panel);
+  --indicator-shadow: 0 1px 2px rgba(0, 0, 0, .4);
+  --nav-hover-bg: rgba(243, 236, 218, .07);
+  --frost: rgba(27, 29, 21, .82);
+  --surface: #2A2D21;
+  --line: rgba(243, 236, 218, .16);
+  --shadow-rgb: 0 0 0;
+}
+
+/*
+ * The same colours again for a visitor whose browser runs no script, so nothing has given the page a theme: the device decides, as
+ * it did before the button. Word for word the block above (tests/unit/tokens.test.ts holds them together), and only while the page
+ * has no theme, so a choice always beats the device.
  */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme]) {
+    color-scheme: dark;
     --bg: #1B1D15;
     --tile: #25281D;
     --tile-hover: #2E3224;

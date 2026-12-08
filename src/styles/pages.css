@@ -115,9 +115,11 @@
 /* The button stays 40px; the tap target is 44px. */
 .google-btn::before { content: ""; position: absolute; inset: -2px 0; }
 .google-btn[disabled] { opacity: .6; cursor: default; }
-/* Google's own dark version of its button (its branding rules): a dark fill, a grey outline and light writing. */
+/* Google's own dark version of its button (its branding rules): a dark fill, a grey outline and light writing. For a page set to
+   dark, and for a device set to dark while the page has no theme (a browser running no script). */
+:root[data-theme="dark"] .google-btn { border-color: #8E918F; background: #131314; color: #E3E3E3; }
 @media (prefers-color-scheme: dark) {
-  .google-btn { border-color: #8E918F; background: #131314; color: #E3E3E3; }
+  :root:not([data-theme]) .google-btn { border-color: #8E918F; background: #131314; color: #E3E3E3; }
 }
 
 /* Landing page. */

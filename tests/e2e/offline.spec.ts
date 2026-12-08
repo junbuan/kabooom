@@ -69,7 +69,7 @@ test('the worker keeps no page for later, so a signed-in page is never shown fro
     for (const name of await caches.keys()) result[name] = (await (await caches.open(name)).keys()).map(entry => new URL(entry.url).pathname);
     return result;
   });
-  expect(kept).toEqual({ 'kaboom-offline-1': ['/offline.html'] });
+  expect(kept).toEqual({ 'kaboom-offline-2': ['/offline.html'] });
 
   // Offline, a page opened a moment ago is not served again: the offline page comes, with nothing of the account in it.
   await context.setOffline(true);

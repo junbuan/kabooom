@@ -1,5 +1,6 @@
 ---
 import Icon from './Icon.astro';
+import ThemeToggle from './ThemeToggle.astro';
 import { NAV_ITEMS, type Section } from '../lib/nav';
 
 interface Props {
@@ -31,6 +32,10 @@ const index = NAV_ITEMS.findIndex(item => item.key === current);
       );
     })}
   </nav>
+  <!-- Light or dark. Beside the nav, not in it: it is a switch, not a page, and the nav's highlight and arrows belong to pages. -->
+  <div class="theme-wrap">
+    <ThemeToggle />
+  </div>
 </aside>
 
 <style>
@@ -55,6 +60,14 @@ const index = NAV_ITEMS.findIndex(item => item.key === current);
     border-radius: 26px;
     border: 1px solid transparent;
     transition: background-color .5s var(--ease-out);
+  }
+  /* Under the nav, lined up with it: the same inset either side, so the button sits under the icons. */
+  .theme-wrap {
+    --btn-w: var(--item);
+    --btn-h: var(--item);
+    padding: 0 4px;
+    border: 1px solid transparent;
+    border-radius: 26px;
   }
   .indicator {
     position: absolute;
@@ -117,17 +130,19 @@ const index = NAV_ITEMS.findIndex(item => item.key === current);
   }
 
   /* Narrower screens: a floating frosted pill at the bottom, within thumb reach and clear of a
-     phone's home indicator, each icon with its name under it (review U15). (The personal site this came from puts it at the top.) */
+     phone's home indicator, each icon with its name under it (review U15), and the light and dark button in a pill of its own beside it.
+     (The personal site this came from puts them at the top.) */
   @media (max-width: 1149px) {
     .rail { --item-w: 72px; --item-h: 58px; left: 50%; top: auto; bottom: max(14px, env(safe-area-inset-bottom)); translate: -50% 0; flex-direction: row; gap: 8px; }
-    nav {
-      flex-direction: row;
+    nav, .theme-wrap {
       background: var(--frost);
       backdrop-filter: blur(16px) saturate(180%);
       -webkit-backdrop-filter: blur(16px) saturate(180%);
       border-color: var(--line);
       box-shadow: 0 10px 24px -8px rgb(var(--shadow-rgb) / .28);
     }
+    nav { flex-direction: row; }
+    .theme-wrap { --btn-w: 48px; --btn-h: var(--item-h); padding: 4px; }
     .indicator { width: var(--item-w); height: var(--item-h); box-shadow: none; transform: translate(calc(var(--i, 0) * var(--item-w)), 0); }
     a { width: var(--item-w); height: var(--item-h); align-content: center; gap: 4px; }
     .dot { top: 8px; right: calc(50% - 22px); }
@@ -150,15 +165,18 @@ const index = NAV_ITEMS.findIndex(item => item.key === current);
       a:hover .label { translate: none; color: var(--ink); }
     }
   }
-  /* Smallest phones: slightly narrower items (still at least 44px to tap). */
-  @media (max-width: 374px) {
-    .rail { --item-w: 64px; gap: 6px; }
+  /* Smaller phones: the two pills side by side have to fit with room either side, so the items give a little. Still at least 44px to tap. */
+  @media (max-width: 379px) {
+    .rail { --item-w: 66px; gap: 6px; }
+  }
+  @media (max-width: 349px) {
+    .rail { --item-w: 56px; }
   }
   @media (max-width: 1149px) and (prefers-reduced-transparency: reduce) {
-    nav, nav:hover { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+    nav, nav:hover, .theme-wrap { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
   }
   @media (prefers-contrast: more) {
-    nav { border-color: color-mix(in srgb, var(--ink) 45%, transparent); }
+    nav, .theme-wrap { border-color: color-mix(in srgb, var(--ink) 45%, transparent); }
     a { color: var(--muted); }
   }
 </style>

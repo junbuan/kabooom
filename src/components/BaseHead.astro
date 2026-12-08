@@ -6,6 +6,7 @@ import '../styles/global.css';
 import '../styles/tiles.css';
 import '../styles/pages.css';
 import '../styles/transitions.css';
+import { THEME_COLORS, THEME_KEY } from '../lib/theme';
 
 interface Props {
   /** Page name; the tab shows "<title> · Kaboom". Omit on the landing page. */
@@ -29,6 +30,16 @@ const previewImage = new URL('/og.png', Astro.site ?? Astro.url).href;
 <meta name="color-scheme" content="light dark" />
 <meta name="theme-color" content="#FDF7EA" media="(prefers-color-scheme: light)" />
 <meta name="theme-color" content="#1B1D15" media="(prefers-color-scheme: dark)" />
+<!-- Light or dark, chosen before anything is painted so that nobody sees the wrong colours first: what was chosen with the button, or else
+     the device's setting. It must stay a plain inline script (a bundled one would be deferred), and it does what resolveTheme() in
+     src/lib/theme.ts does; src/scripts/theme.ts takes over once the page has loaded. Both browser-bar tags above are set to the one colour. -->
+<script is:inline define:vars={{ key: THEME_KEY, colors: THEME_COLORS }}>
+  let theme = null;
+  try { theme = localStorage.getItem(key); } catch {}
+  if (theme !== 'dark' && theme !== 'light') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.dataset.theme = theme;
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.setAttribute('content', colors[theme]);
+</script>
 <title>{fullTitle}</title>
 <meta name="description" content={description} />
 <!-- What WhatsApp, Telegram and other apps show when a link to the page is pasted in. -->
