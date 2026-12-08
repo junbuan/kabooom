@@ -11,8 +11,10 @@ interface Props {
   canRemove: boolean;
 }
 const { member, eventId, eventTitle, canRemove } = Astro.props;
+// The disc before a name wears its first letter (drawn by the stylesheet, from this, so it is not part of the row's text).
+const initial = Array.from(member.name.trim())[0]?.toUpperCase() ?? '';
 ---
-<li>
+<li data-initial={initial}>
   <span>{member.name}</span>
   {member.isOrganiser && <span class="tag">Organiser</span>}
   {canRemove && !member.isOrganiser && (

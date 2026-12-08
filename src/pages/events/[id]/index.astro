@@ -170,6 +170,7 @@ const whenText = [eventWhenText(event), optionsNote].filter(Boolean).join(' · '
 // Who the organiser can hand the event to: another member who has said Going (review #19).
 const handOverChoices = event.you.isOrganiser && !event.cancelled ? event.members.filter(member => member.answer === 'going' && !member.isOrganiser) : [];
 const canAddToCalendar = event.you.joined && !event.dateVoteOpen && !event.cancelled;
+const canEdit = event.you.isOrganiser && !event.cancelled;
 ---
 <AppLayout title={event.title}>
   <div class="event-page">
@@ -182,7 +183,12 @@ const canAddToCalendar = event.you.joined && !event.dateVoteOpen && !event.cance
       )}
       <p class="event-when">{whenText} · <a class="place-link" href={mapLink} target="_blank" rel="noopener noreferrer">{event.place}</a></p>
       {showsATime && <p class="event-note">Times are Malaysian time (MYT).</p>}
-      {canAddToCalendar && <div><a class="btn secondary small" href={`/events/${event.id}/event.ics`} data-astro-reload>Add to calendar</a></div>}
+      {(canAddToCalendar || canEdit) && (
+        <div class="event-actions">
+          {canAddToCalendar && <a class="btn secondary small" href={`/events/${event.id}/event.ics`} data-astro-reload>Add to calendar</a>}
+          {canEdit && <a class="btn secondary small" href={`/events/${event.id}/edit`} data-lift>Edit event</a>}
+        </div>
+      )}
     </header>
     {event.cancelled && (
       <p class="notice" role={justCancelled ? 'status' : undefined}>
@@ -197,7 +203,6 @@ const canAddToCalendar = event.you.joined && !event.dateVoteOpen && !event.cance
     {handedOver && !event.you.isOrganiser && <p class="notice" role="status">{`You handed ${event.title} to ${event.organiserName}. You're still in it, as a member.`}</p>}
     {removeError && <p class="notice notice-error" role="alert">{removeError}</p>}
     {leaveError && <p class="notice notice-error" role="alert">{leaveError}</p>}
-    {event.you.isOrganiser && !event.cancelled && <div><a class="btn secondary small" href={`/events/${event.id}/edit`} data-lift>Edit event</a></div>}
 
     <section class="event-section" aria-labelledby="answer-heading">
       <h2 id="answer-heading">Your answer</h2>

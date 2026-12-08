@@ -202,7 +202,7 @@ test.describe('where it sits', () => {
 test.describe('the pages without a nav', () => {
   test.skip(({ isMobile }) => isMobile, 'It sets its own sizes.');
 
-  for (const [name, path, signedIn] of [['sign-in', '/signin', false], ['page not found', '/no-such-page', true]] as const) {
+  for (const [name, path, signedIn] of [['the landing page', '/', false], ['sign-in', '/signin', false], ['page not found', '/no-such-page', true]] as const) {
     test(`the corner button is clear of the words on ${name}, at three widths`, async ({ browser }) => {
       const context = await browser.newContext({ storageState: signedIn ? AINA : { cookies: [], origins: [] } });
       const page = await context.newPage();

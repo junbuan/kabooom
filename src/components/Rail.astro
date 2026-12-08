@@ -75,7 +75,8 @@ const index = NAV_ITEMS.findIndex(item => item.key === current);
     top: 4px;
     width: var(--item);
     height: var(--item);
-    border-radius: 18px;
+    /* A disc on the side rail, like the logo's; a rounded pill behind each label on a phone. */
+    border-radius: 50%;
     background: var(--indicator);
     box-shadow: var(--indicator-shadow);
     /* Server-rendered position; the script takes over with an inline transform. */
@@ -143,7 +144,7 @@ const index = NAV_ITEMS.findIndex(item => item.key === current);
     }
     nav { flex-direction: row; }
     .theme-wrap { --btn-w: 48px; --btn-h: var(--item-h); padding: 4px; }
-    .indicator { width: var(--item-w); height: var(--item-h); box-shadow: none; transform: translate(calc(var(--i, 0) * var(--item-w)), 0); }
+    .indicator { width: var(--item-w); height: var(--item-h); border-radius: 18px; box-shadow: none; transform: translate(calc(var(--i, 0) * var(--item-w)), 0); }
     a { width: var(--item-w); height: var(--item-h); align-content: center; gap: 4px; }
     .dot { top: 8px; right: calc(50% - 22px); }
     /* Under the icon, always: a row of unlabelled icons leaves people guessing. */

@@ -7,6 +7,7 @@ import { registerOfflinePage } from './offline';
 import { initRail } from './rail';
 import { initPhotoShrink, initReceiptForm } from './receipt';
 import { initShareLinks } from './share-link';
+import { initSplitDemo } from './split-demo';
 import { initSubmitOnce } from './submit-once';
 import { initContentSwap } from './swap';
 import { initTheme } from './theme';
@@ -44,4 +45,5 @@ document.addEventListener('astro:page-load', () => {
   initCurrencyForm();
   initPhotoShrink();
   initShareLinks();
+  initSplitDemo();
 });

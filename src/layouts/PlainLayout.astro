@@ -6,9 +6,11 @@ import ThemeToggle from '../components/ThemeToggle.astro';
 interface Props {
   title?: string;
   description?: string;
+  /** Room for two columns, as the landing page has. */
+  wide?: boolean;
 }
 
-const { title, description } = Astro.props;
+const { title, description, wide = false } = Astro.props;
 ---
 <!doctype html>
 <html lang="en">
@@ -19,7 +21,7 @@ const { title, description } = Astro.props;
     <a class="skip-link" href="#main">Skip to content</a>
     <!-- These pages have no nav to hold the light and dark button, so it floats in the corner. -->
     <div class="theme-corner"><ThemeToggle /></div>
-    <main class="plain" id="main" tabindex="-1">
+    <main class:list={['plain', { wide }]} id="main" tabindex="-1">
       <div class="page-body"><slot /></div>
       <Footer />
     </main>
