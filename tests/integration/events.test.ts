@@ -192,6 +192,38 @@ describe('Your events', () => {
     expect(history.past.map(e => e.startsAt.toISOString())).toEqual(lists.past.map(e => e.startsAt.toISOString()));
     expect(history.olderPastHidden).toBe(true);
   });
+
+  // Review F11: History stopped at 30 with no way to see the rest.
+  it('shows as many more past events as it is asked for, newest first, and stops saying older ones are hidden once all show', async () => {
+    const aina = await addUser(t.db, 'Aina');
+    // 35 days in a row, 1 August to 4 September: all before `now`.
+    for (let i = 0; i < 35; i++) {
+      await createEvent(t.db, aina, { ...details, startDate: new Date(Date.UTC(2026, 7, 1 + i)).toISOString().slice(0, 10) }, now);
+    }
+    const first = await listEventsForUser(t.db, aina, now, 'past');
+    expect(first.past).toHaveLength(30);
+    expect(first.olderPastHidden).toBe(true);
+    const more = await listEventsForUser(t.db, aina, now, 'past', 60);
+    expect(more.past).toHaveLength(35);
+    expect(more.olderPastHidden).toBe(false);
+    // The first 30 are the same 30, in the same order, and the five older ones follow them.
+    expect(more.past.slice(0, 30).map(e => e.id)).toEqual(first.past.map(e => e.id));
+    expect(more.past.at(-1)!.startsAt.toISOString()).toBe('2026-08-01T11:00:00.000Z');
+    // Asking for exactly as many as there are is not "more hidden".
+    expect((await listEventsForUser(t.db, aina, now, 'past', 35)).olderPastHidden).toBe(false);
+    expect((await listEventsForUser(t.db, aina, now, 'past', 34)).olderPastHidden).toBe(true);
+  });
+
+  it('keeps the number it is asked for between one and its largest', async () => {
+    const aina = await addUser(t.db, 'Aina');
+    for (let n = 0; n < 5; n++) await createEvent(t.db, aina, { ...details, startDate: `2026-09-${String(n + 1).padStart(2, '0')}` }, now);
+    expect((await listEventsForUser(t.db, aina, now, 'past', 2)).past).toHaveLength(2);
+    expect((await listEventsForUser(t.db, aina, now, 'past', 2)).olderPastHidden).toBe(true);
+    expect((await listEventsForUser(t.db, aina, now, 'past', 0)).past).toHaveLength(5);
+    expect((await listEventsForUser(t.db, aina, now, 'past', Number.NaN)).past).toHaveLength(5);
+    expect((await listEventsForUser(t.db, aina, now, 'past', -4)).past).toHaveLength(1);
+    expect((await listEventsForUser(t.db, aina, now, 'past', 1e9)).past).toHaveLength(5);
+  });
 });
 
 describe("the organiser's own rules", () => {

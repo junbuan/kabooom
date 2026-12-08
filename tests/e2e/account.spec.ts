@@ -54,6 +54,37 @@ test.describe('account page', () => {
     await expect(page.locator('main')).not.toContainText('Typed but not saved');
   });
 
+  // Review #13: "DuitNow, or a bank transfer, or cash" did not fit on one line.
+  test('How to pay me takes several lines, shows them as written, and refuses a note that is too long', async ({ page }) => {
+    await page.goto('/account/edit');
+    const note = 'DuitNow 012-345 6789\nMaybank 5123 4567 8901\nOr cash, any time';
+    await page.getByLabel('How to pay me').fill(note);
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page).toHaveURL(/\/account\?saved=1$/);
+    expect(await page.locator('.pay-note').innerText()).toBe(note);
+    await page.goto('/account/edit');
+    await expect(page.getByLabel('How to pay me')).toHaveValue(note);
+
+    // Too long: the box stops typing at 600, and a note sent past that (without the box's own limit) is refused beside the
+    // field, with what was typed kept.
+    const tooLong = 'x'.repeat(601);
+    await expect(page.getByLabel('How to pay me')).toHaveAttribute('maxlength', '600');
+    await page.getByLabel('How to pay me').evaluate(box => box.removeAttribute('maxlength'));
+    await page.getByLabel('How to pay me').fill(tooLong);
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('Keep it to 600 characters or fewer.')).toBeVisible();
+    await expect(page.getByLabel('How to pay me')).toHaveValue(tooLong);
+    await page.goto('/account');
+    expect(await page.locator('.pay-note').innerText()).toBe(note);
+
+    // Leave the account as it was.
+    await page.goto('/account/edit');
+    await page.getByLabel('How to pay me').fill('');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page).toHaveURL(/\/account\?saved=1$/);
+    await expect(page.locator('.pay-note')).toHaveText('Not added yet');
+  });
+
   test('Cancel goes back to Account without changing anything', async ({ page }) => {
     await page.goto('/account/edit');
     await page.getByLabel('Display name').fill('Someone else');

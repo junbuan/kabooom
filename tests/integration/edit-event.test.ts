@@ -3,9 +3,11 @@ import { eq } from 'drizzle-orm';
 import { createTestDb, type TestDb } from './helpers/db';
 import { addUser, eventWithMembers } from './helpers/people';
 import { refusal } from './helpers/rules';
-import { events } from '../../src/lib/db/schema';
+import { activity, events, participants } from '../../src/lib/db/schema';
 import { getEventForUser, updateEvent } from '../../src/lib/events';
 import { eventFormValues } from '../../src/lib/event-form';
+import { newId } from '../../src/lib/ids';
+import type { Notice } from '../../src/lib/notify';
 import type { SessionUser } from '../../src/lib/session';
 
 let t: TestDb;
@@ -57,5 +59,61 @@ describe('editing an event', () => {
     expect((await refusal(updateEvent(t.db, sam, eventId, input, now))).kind).toBe('not_found');
     expect(await refusal(updateEvent(t.db, aina, eventId, { ...input, endDate: '2027-01-29' }, now)))
       .toMatchObject({ kind: 'validation', fields: { endDate: 'The end must be after the start.' } });
+  });
+});
+
+describe('letting members share the invite link (review #14)', () => {
+  const base = { title: 'Steamboat Night', startDate: '2027-01-30', startTime: '19:00', place: 'Haidilao SS15' };
+
+  it('keeps the link to the organiser until they say otherwise', async () => {
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq]);
+    const asAina = await getEventForUser(t.db, aina, eventId, now);
+    expect(asAina).toMatchObject({ membersCanInvite: false, joinToken: expect.any(String) });
+    expect((await getEventForUser(t.db, fariq, eventId, now)).joinToken).toBeNull();
+  });
+
+  it('shows the same link to every member once the organiser lets them, and hides it again when they stop', async () => {
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq]);
+    const token = (await getEventForUser(t.db, aina, eventId, now)).joinToken;
+
+    await updateEvent(t.db, aina, eventId, { ...base, membersCanInvite: true }, now);
+    const asFariq = await getEventForUser(t.db, fariq, eventId, now);
+    expect(asFariq).toMatchObject({ membersCanInvite: true, joinToken: token });
+
+    await updateEvent(t.db, aina, eventId, { ...base, membersCanInvite: false }, now);
+    expect(await getEventForUser(t.db, fariq, eventId, now)).toMatchObject({ membersCanInvite: false, joinToken: null });
+  });
+
+  it("is shown to someone who answered Can't go, but not to someone who hasn't answered", async () => {
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq]);
+    await updateEvent(t.db, aina, eventId, { ...base, membersCanInvite: true }, now);
+    await t.db.update(participants).set({ answer: 'declined' }).where(eq(participants.userId, fariq.id));
+    expect((await getEventForUser(t.db, fariq, eventId, now)).joinToken).not.toBeNull();
+    await t.db.insert(participants).values({ id: newId(), eventId, email: sam.email, userId: sam.id, role: 'guest' });
+    expect(await getEventForUser(t.db, sam, eventId, now)).toMatchObject({ membersCanInvite: true, joinToken: null });
+  });
+
+  it('is left as it is by a save that does not mention it, and saving it alone tells nobody', async () => {
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq]);
+    await updateEvent(t.db, aina, eventId, { ...base, membersCanInvite: true }, now);
+    await updateEvent(t.db, aina, eventId, { ...base, place: 'Sunway Pyramid' }, now);
+    expect((await row(eventId)).membersCanInvite).toBe(true);
+
+    // The place change above told Aina and Fariq (a line each); switching the setting alone adds nothing.
+    const linesNow = async () => (await t.db.select().from(activity).where(eq(activity.eventId, eventId))).length;
+    const before = await linesNow();
+    expect(before).toBeGreaterThan(0);
+    const outbox: Notice[] = [];
+    await updateEvent(t.db, aina, eventId, { ...base, place: 'Sunway Pyramid', membersCanInvite: false }, now, outbox);
+    expect((await row(eventId)).membersCanInvite).toBe(false);
+    expect(outbox).toEqual([]);
+    expect(await linesNow()).toBe(before);
+  });
+
+  it('is the organiser\'s to change: a member may not, and neither may a stranger', async () => {
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq]);
+    expect((await refusal(updateEvent(t.db, fariq, eventId, { ...base, membersCanInvite: true }, now))).kind).toBe('forbidden');
+    expect((await refusal(updateEvent(t.db, sam, eventId, { ...base, membersCanInvite: true }, now))).kind).toBe('not_found');
+    expect((await row(eventId)).membersCanInvite).toBe(false);
   });
 });

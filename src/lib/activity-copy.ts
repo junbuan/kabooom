@@ -50,6 +50,10 @@ export function activityText(row: ActivityRow, viewerId: string): string {
       return `${actor} created ${event}.`;
     case 'event_edited':
       return `${actor} changed ${event}: ${changesText(d.changes)}.`;
+    case 'event_cancelled':
+      return `${actor} cancelled ${event}.`;
+    case 'organiser_changed':
+      return byYou ? `You made ${subject} the organiser of ${event}.` : aboutYou ? `${actor} made you the organiser of ${event}.` : `${actor} made ${subject} the organiser of ${event}.`;
     case 'answered': {
       const link = d.via === 'link' ? ' through the invite link' : '';
       if (d.previous === 'invited' || d.previous === undefined) {
@@ -196,7 +200,10 @@ export function todoText(item: TodoItem): string {
     case 'confirm':
       return `${item.name} marked ${money(item.amountSen)} for ${item.billDescription} as paid to you`;
     case 'approve':
-      return `${item.name} entered ${formatMinor(item.mealSen, item.currency)} on ${item.billDescription}`;
+      // Someone not on Kaboom enters nothing: the payer or organiser typed their meal, so it wasn't "entered" by them (review F3).
+      return item.personKey.startsWith('guest:')
+        ? `${item.name} (not on Kaboom) was added to ${item.billDescription} with ${formatMinor(item.mealSen, item.currency)}, ready for you to approve`
+        : `${item.name} entered ${formatMinor(item.mealSen, item.currency)} on ${item.billDescription}`;
     case 'enter_meal':
       return `Enter your meal on ${item.billDescription}`;
     case 'close':

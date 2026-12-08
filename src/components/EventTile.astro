@@ -16,16 +16,18 @@ const people = `${event.memberCount} going`;
 const ANSWER_TAG = { going: 'Going', maybe: 'Maybe', declined: "Can't go" } as const;
 const answerTag = event.isOrganiser ? 'Organiser' : event.answer === 'invited' ? null : ANSWER_TAG[event.answer];
 // While the date is being voted on, the stored date is only a guess, so it can't be happening now.
-const happeningNow = !event.dateVoteOpen && isHappeningNow(event, new Date());
+const happeningNow = !event.cancelled && !event.dateVoteOpen && isHappeningNow(event, new Date());
 ---
 <a class:list={['tile', 'event-tile', { compact }]} href={`/events/${event.id}`} data-lift data-morph-key={`event-${event.id}`}>
   <h3 data-morph-title>{event.title}</h3>
   <p class="event-when">{when}</p>
   <p class="event-people">{people}</p>
-  {!compact && (answerTag || happeningNow) && (
+  {!compact && (answerTag || happeningNow || event.cancelled) && (
     <p class="tile-tags">
       {answerTag && <span class="tag">{answerTag}</span>}
       {happeningNow && <span class="tag tag-now">Happening now</span>}
+      {event.cancelled && <span class="tag tag-cancelled">Cancelled</span>}
     </p>
   )}
+  {compact && event.cancelled && <p class="tile-tags"><span class="tag tag-cancelled">Cancelled</span></p>}
 </a>

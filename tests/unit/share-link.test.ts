@@ -34,4 +34,23 @@ describe('the invite link box', () => {
     q('[data-share-button]').click();
     expect(share).toHaveBeenCalledWith({ title: 'Steamboat Night', url: LINK });
   });
+
+  // Review suggestion 4: a message for someone not on Kaboom is copied, or shared, as the words in it.
+  it('copies and shares a message as text, and says Copied', async () => {
+    const writeText = vi.fn(async () => {});
+    const share = vi.fn(async () => {});
+    set('clipboard', { writeText });
+    set('share', share);
+    document.body.innerHTML = `<div data-share-link data-share-text data-share-title="Message for Uncle Tan">
+      <textarea data-link-input readonly>Hi Uncle Tan!\n\nThanks!</textarea>
+      <button type="button" data-copy-link hidden>Copy message</button>
+      <button type="button" data-share-button hidden>Share…</button>
+      <p data-copy-status aria-live="polite"></p></div>`;
+    initShareLinks();
+    q('[data-copy-link]').click();
+    await vi.waitFor(() => expect(q('[data-copy-status]').textContent).toBe('Copied'));
+    expect(writeText).toHaveBeenCalledWith('Hi Uncle Tan!\n\nThanks!');
+    q('[data-share-button]').click();
+    expect(share).toHaveBeenCalledWith({ title: 'Message for Uncle Tan', text: 'Hi Uncle Tan!\n\nThanks!' });
+  });
 });

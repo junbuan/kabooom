@@ -2,7 +2,7 @@
 import { actions } from 'astro:actions';
 import AppLayout from '../../../../../layouts/AppLayout.astro';
 import PaymentDetails from '../../../../../components/PaymentDetails.astro';
-import { billHeadline, billRateLine, closeHint, lockedLine, personStatusLabel, shareDetail, shareStatusLine, yourStatusLine } from '../../../../../lib/bills/copy';
+import { billHeadline, billRateLine, closeHint, guestMessage, lockedLine, personStatusLabel, remindedLine, shareDetail, shareStatusLine, yourStatusLine } from '../../../../../lib/bills/copy';
 import { getBillForUser, type BillPersonView, type BillView } from '../../../../../lib/bills/read';
 import { getDb } from '../../../../../lib/db/client';
 import { RuleError } from '../../../../../lib/errors';
@@ -20,11 +20,21 @@ const here = `/events/${eventId}/bills/${billId}`;
 // Every button on this page posts `bills.act`. Success lands on a fresh copy of the page, so a reload never posts again.
 const acted = Astro.getActionResult(actions.bills.act);
 if (acted && !acted.error) {
-  return Astro.redirect(acted.data.deleted ? `/events/${acted.data.eventId}` : acted.data.reminded ? `${here}?reminded=1` : here);
+  const done = acted.data;
+  return Astro.redirect(
+    done.deleted ? `/events/${done.eventId}`
+    : done.reminded !== undefined ? `${here}?reminded=${done.reminded}&already=${done.already ?? 0}&failed=${done.failed ?? 0}`
+    : done.nudged ? `${here}?nudged=1`
+    : here,
+  );
 }
 const actError = acted?.error ? actionErrorMessage(acted.error) : undefined;
-// A reminder sent lands on a fresh copy of the page, which says so.
-const reminded = !acted && Astro.url.searchParams.get('reminded') === '1';
+// A reminder or a nudge sent lands on a fresh copy of the page, which says so.
+const count = (name: string) => Math.max(0, Math.floor(Number(Astro.url.searchParams.get(name))) || 0);
+const reminded = !acted && Astro.url.searchParams.has('reminded')
+  ? remindedLine({ reminded: count('reminded'), already: count('already'), failed: count('failed') })
+  : undefined;
+const nudged = !acted && Astro.url.searchParams.get('nudged') === '1';
 
 let bill: BillView;
 try {
@@ -50,6 +60,8 @@ const you = bill.you;
 const showMealForm = open && byMeal && you !== null && you.status !== 'not_on_bill';
 const hint = manage ? closeHint(bill, bill.splitMode) : null;
 const participantOf = (person: BillPersonView) => person.key.replace(/^member:/, '');
+// Two or more meals waiting for you to approve: one button for all of them, each as shown (review F3, suggestion 9).
+const waitingMeals = manage && byMeal ? bill.people.filter(person => person.status === 'waiting' && person.mealSen !== null) : [];
 // Closed: what the viewer owes, if anything. The payer's own share was paid when they paid the bill.
 const myShare = !open && you?.share && !you.isPayer ? you.share : null;
 const myShareLine = myShare ? shareStatusLine(myShare, bill.payer.name) : null;
@@ -57,6 +69,9 @@ const myShareLine = myShare ? shareStatusLine(myShare, bill.payer.name) : null;
 const others = bill.people.filter(person => !person.isYou);
 // Payment details start open where you still have something to pay.
 const payDetailsOpen = myShare !== null && myShare.paymentStatus !== 'paid';
+// Closed, run by you, with someone on Kaboom still to be reminded: Remind everyone unpaid (review suggestion 4).
+const canRemindAll = !open && bill.canManage && bill.people.some(person =>
+  !person.isGuest && !person.isYou && !person.isPayer && person.share?.paymentStatus === 'owed' && person.share.amountSen > 0);
 // Closed, run by you, and no longer reopenable: someone has paid (or says so). Say so, and how to add what was missed (review F1).
 const lockedBy = !open && bill.canManage && !bill.canReopen
   ? bill.people.filter(person => !person.isPayer && person.share && person.share.amountSen > 0 && person.share.paymentStatus !== 'owed').map(person => person.name)
@@ -66,7 +81,8 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
   <div class="bill-page">
     <a class="back-link" href={`/events/${bill.eventId}`}>‹ {bill.eventTitle}</a>
     {actError && <p class="notice notice-error" role="alert">{actError}</p>}
-    {reminded && <p class="notice" role="status">Reminder sent.</p>}
+    {reminded && <p class="notice" role="status">{reminded}</p>}
+    {nudged && <p class="notice" role="status">Nudge sent.</p>}
 
     <header class="bill-head">
       <div class="bill-title">
@@ -133,6 +149,14 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
 
     {open ? (
       <>
+      {waitingMeals.length >= 2 && (
+        <form method="POST" action={act}>
+          <input type="hidden" name="op" value="approveAll" />
+          <input type="hidden" name="billId" value={bill.id} />
+          {waitingMeals.map(person => <input type="hidden" name="approvals" value={`${person.key}=${person.mealSen}`} />)}
+          <button class="btn secondary small" type="submit">{`Approve all waiting (${waitingMeals.length})`}</button>
+        </form>
+      )}
       {others.length > 0 && <table class="people">
         <caption class="visually-hidden">Who's on this bill</caption>
         <thead>
@@ -174,13 +198,22 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                     </>
                   )}
                   {byMeal && !person.isGuest && person.status === 'not_entered' && (
-                    <form method="POST" action={act}>
-                      <input type="hidden" name="op" value="enterMealFor" />
-                      <input type="hidden" name="billId" value={bill.id} />
-                      <input type="hidden" name="participantId" value={participantOf(person)} />
-                      <input class="small-input amount-input" name="meal" inputmode="decimal" autocomplete="off" placeholder={mealPlaceholder} required aria-label={`Meal for ${person.name}`} />
-                      <button class="btn small" type="submit">Enter for them</button>
-                    </form>
+                    <>
+                      <form method="POST" action={act}>
+                        <input type="hidden" name="op" value="enterMealFor" />
+                        <input type="hidden" name="billId" value={bill.id} />
+                        <input type="hidden" name="participantId" value={participantOf(person)} />
+                        <input class="small-input amount-input" name="meal" inputmode="decimal" autocomplete="off" placeholder={mealPlaceholder} required aria-label={`Meal for ${person.name}`} />
+                        <button class="btn small" type="submit">Enter for them</button>
+                      </form>
+                      {/* An email asking for their meal, once a day (review suggestion 3). */}
+                      <form method="POST" action={act}>
+                        <input type="hidden" name="op" value="nudgeMeal" />
+                        <input type="hidden" name="billId" value={bill.id} />
+                        <input type="hidden" name="participantId" value={participantOf(person)} />
+                        <button class="link-btn" type="submit" aria-label={`Nudge ${person.name}`}>Nudge</button>
+                      </form>
+                    </>
                   )}
                   <form method="POST" action={act}>
                     <input type="hidden" name="op" value={person.status === 'not_on_bill' ? 'putBack' : 'notOnBill'} />
@@ -218,6 +251,13 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
 
         <section class="bill-section" aria-labelledby="everyone-heading">
           <h2 id="everyone-heading">Everyone</h2>
+          {canRemindAll && (
+            <form method="POST" action={act}>
+              <input type="hidden" name="op" value="remindAll" />
+              <input type="hidden" name="billId" value={bill.id} />
+              <button class="btn secondary small" type="submit">Remind everyone unpaid</button>
+            </form>
+          )}
           <ul class="share-list">
             {bill.people.map(person => person.share && (
               <li>
@@ -273,6 +313,23 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                       </form>
                     )}
                   </span>
+                )}
+                {/* Someone not on Kaboom has no address here: a message to copy into their chat (review suggestion 4). */}
+                {bill.canManage && person.isGuest && person.share.paymentStatus === 'owed' && (
+                  <details class="confirm guest-message">
+                    <summary class="btn secondary small">{`Message ${person.name}`}</summary>
+                    <div class="confirm-body">
+                      <p>{`Send this to ${person.name}:`}</p>
+                      <div class="link-box" data-share-link data-share-text data-share-title={`Message for ${person.name}`}>
+                        <textarea class="message-input" rows="6" readonly data-link-input aria-label={`Message for ${person.name}`}>{guestMessage({ name: person.name, billDescription: bill.description, eventTitle: bill.eventTitle, amountSen: person.share.amountSen, payerName: bill.payer.name, payDetails: bill.payer.payDetails })}</textarea>
+                        <div class="link-actions">
+                          <button class="btn small" type="button" data-copy-link hidden>Copy message</button>
+                          <button class="btn secondary small" type="button" data-share-button hidden>Share…</button>
+                        </div>
+                        <p class="link-status" aria-live="polite" data-copy-status></p>
+                      </div>
+                    </div>
+                  </details>
                 )}
               </li>
             ))}

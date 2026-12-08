@@ -4,10 +4,11 @@ import { createTestAuth } from './helpers/auth';
 import { addUser, eventWithMembers, participantOf } from './helpers/people';
 import { refusal } from './helpers/rules';
 import { createCaptureMailer, readCaptured } from '../../src/lib/mail/capture';
-import { emailLog, participants } from '../../src/lib/db/schema';
-import { createEvent, setAnswer } from '../../src/lib/events';
+import { billPeople, emailLog, participants } from '../../src/lib/db/schema';
+import { cancelEvent, createEvent, getEventForUser, setAnswer } from '../../src/lib/events';
+import { billFor } from './helpers/people';
 import { hashToken, newId } from '../../src/lib/ids';
-import { inviteByEmail, linkInvitesForUser, openInvite, retryInvite, splitAddresses, type InviteDeps } from '../../src/lib/invites';
+import { INVITES_PER_DAY, inviteByEmail, linkInvitesForUser, nudgeUnanswered, openInvite, removeInvite, retryInvite, splitAddresses, type InviteDeps } from '../../src/lib/invites';
 
 let t: Awaited<ReturnType<typeof createTestAuth>>;
 let deps: InviteDeps;
@@ -100,8 +101,9 @@ describe('inviting by email', () => {
     const retried = await rowFor(eventId, 'x@example.com');
     expect(retried.sendStatus).toBe('sent');
     expect(retried.inviteTokenHash).not.toBe(failed.inviteTokenHash);
+    // Sent just now: it can't go again for ten minutes (review F6).
     await expect(retryInvite(flakyDeps, aina, eventId, failed.id))
-      .rejects.toMatchObject({ kind: 'conflict', message: 'That invitation was sent. Ask them to check their spam folder.' });
+      .rejects.toMatchObject({ kind: 'conflict', message: 'You sent this a moment ago. You can send it again in 10 minutes.' });
   });
 
   it("won't send an invitation again to someone who has answered, even Maybe", async () => {
@@ -190,5 +192,158 @@ describe('linking invitations to an account', () => {
     const res = await t.request('/sign-in/email-otp', { email: 'new@example.com', otp: await t.codeFor('new@example.com') });
     const userId = (await res.json()).user.id as string;
     expect(await rowFor(eventId, 'new@example.com')).toMatchObject({ userId, answer: 'invited' });
+  });
+});
+
+const later = (minutes: number) => new Date(Date.now() + minutes * 60_000);
+/** Makes an invitation look as though it went out `minutes` ago. */
+const sentAgo = (id: string, minutes: number) => t.db.update(participants).set({ lastSentAt: later(-minutes) }).where(eq(participants.id, id));
+
+// Review F6: pending invitations could not be sent again or taken back; the list said "Sent" and nothing more.
+describe('sending an invitation again', () => {
+  it('is allowed once it went out ten minutes ago, with a new link that replaces the old one', async () => {
+    const { aina, eventId } = await organiserWithEvent();
+    await inviteByEmail(deps, aina, eventId, 'x@example.com');
+    const first = await rowFor(eventId, 'x@example.com');
+    const firstToken = await invitedToken('x@example.com');
+    await retryInvite(deps, aina, eventId, first.id, later(11));
+    const again = await rowFor(eventId, 'x@example.com');
+    expect(again.inviteTokenHash).not.toBe(first.inviteTokenHash);
+    expect((await readCaptured(t.mailDir)).filter(m => m.to === 'x@example.com')).toHaveLength(2);
+    expect(await openInvite(t.db, firstToken, null)).toEqual({ kind: 'invalid' });
+    expect((await openInvite(t.db, await invitedToken('x@example.com'), null)).kind).toBe('summary');
+    expect(await t.db.select().from(emailLog).where(eq(emailLog.participantId, first.id))).toHaveLength(2);
+  });
+
+  it('is refused sooner, saying how long to wait', async () => {
+    const { aina, eventId } = await organiserWithEvent();
+    await inviteByEmail(deps, aina, eventId, 'x@example.com');
+    const row = await rowFor(eventId, 'x@example.com');
+    await sentAgo(row.id, 4);
+    const refused = await refusal(retryInvite(deps, aina, eventId, row.id));
+    expect([refused.kind, refused.message]).toEqual(['conflict', 'You sent this a moment ago. You can send it again in 6 minutes.']);
+    await sentAgo(row.id, 9.5);
+    expect((await refusal(retryInvite(deps, aina, eventId, row.id))).message).toBe('You sent this a moment ago. You can send it again in 1 minute.');
+    expect(await readCaptured(t.mailDir)).toHaveLength(1);
+  });
+
+  it('sends once when it is tapped twice at once', async () => {
+    const { aina, eventId } = await organiserWithEvent();
+    const failing = { kind: 'capture' as const, send: vi.fn().mockRejectedValue(new Error('smtp down')) };
+    await inviteByEmail({ ...deps, mailer: failing }, aina, eventId, 'x@example.com');
+    const row = await rowFor(eventId, 'x@example.com');
+    const outcomes = await Promise.allSettled([retryInvite(deps, aina, eventId, row.id), retryInvite(deps, aina, eventId, row.id)]);
+    expect(outcomes.filter(outcome => outcome.status === 'fulfilled')).toHaveLength(1);
+    expect(outcomes.filter(outcome => outcome.status === 'rejected')).toHaveLength(1);
+    expect((await readCaptured(t.mailDir)).filter(m => m.to === 'x@example.com')).toHaveLength(1);
+  });
+
+  it('counts toward the 100 invitations a day', async () => {
+    const { aina, eventId } = await organiserWithEvent();
+    await inviteByEmail(deps, aina, eventId, 'x@example.com');
+    const row = await rowFor(eventId, 'x@example.com');
+    await t.db.insert(emailLog).values(Array.from({ length: INVITES_PER_DAY }, () => ({ kind: 'invite', toEmail: 'y@example.com', sentBy: aina.id, status: 'sent' })));
+    expect((await refusal(retryInvite(deps, aina, eventId, row.id, later(11)))).message).toBe("You've sent 100 invitations today. Try again tomorrow.");
+  });
+
+  it('is for the organiser, and for an invitation nobody has answered', async () => {
+    const { aina, eventId } = await organiserWithEvent();
+    const [fariq, mei] = [await addUser(t.db, 'Fariq'), await addUser(t.db, 'Mei')];
+    await inviteByEmail(deps, aina, eventId, `${fariq.email} ${mei.email}`);
+    await setAnswer(t.db, fariq, eventId, 'going');
+    const fariqsRow = await rowFor(eventId, fariq.email);
+    const meisRow = await rowFor(eventId, mei.email);
+    expect((await refusal(retryInvite(deps, aina, eventId, fariqsRow.id, later(11)))).kind).toBe('not_found');
+    expect((await refusal(retryInvite(deps, fariq, eventId, meisRow.id, later(11)))).kind).toBe('forbidden');
+    await cancelEvent(t.db, aina, eventId);
+    expect((await refusal(retryInvite(deps, aina, eventId, meisRow.id, later(11)))).message).toBe('This event was cancelled.');
+  });
+});
+
+describe('withdrawing an invitation', () => {
+  it('takes it off the list and stops its link working', async () => {
+    const { aina, eventId } = await organiserWithEvent();
+    await inviteByEmail(deps, aina, eventId, 'a@example.com b@example.com');
+    const a = await rowFor(eventId, 'a@example.com');
+    const token = await invitedToken('a@example.com');
+    await removeInvite(t.db, aina, eventId, a.id);
+    expect(await rowFor(eventId, 'a@example.com')).toBeUndefined();
+    expect(await openInvite(t.db, token, null)).toEqual({ kind: 'invalid' });
+    expect((await getEventForUser(t.db, aina, eventId)).invites.map(invite => invite.email)).toEqual(['b@example.com']);
+    // The address can be invited again, as new.
+    expect(results(await inviteByEmail(deps, aina, eventId, 'a@example.com'))).toEqual(['invited']);
+  });
+
+  it('is the organiser\'s, and for an invitation nobody has answered', async () => {
+    const { aina, eventId } = await organiserWithEvent();
+    const [fariq, mei, sam] = [await addUser(t.db, 'Fariq'), await addUser(t.db, 'Mei'), await addUser(t.db, 'Sam')];
+    await inviteByEmail(deps, aina, eventId, `${fariq.email} ${mei.email}`);
+    await setAnswer(t.db, mei, eventId, 'maybe');
+    const fariqsRow = await rowFor(eventId, fariq.email);
+    // A member who isn't the organiser may not; someone only invited, or not in the event at all, can't even see it.
+    expect((await refusal(removeInvite(t.db, mei, eventId, fariqsRow.id))).kind).toBe('forbidden');
+    expect((await refusal(removeInvite(t.db, fariq, eventId, fariqsRow.id))).kind).toBe('not_found');
+    expect((await refusal(removeInvite(t.db, sam, eventId, fariqsRow.id))).kind).toBe('not_found');
+    // Mei answered, so she is a member: Remove on the member list does that.
+    expect((await refusal(removeInvite(t.db, aina, eventId, (await rowFor(eventId, mei.email)).id))).kind).toBe('not_found');
+    expect((await refusal(removeInvite(t.db, aina, eventId, (await rowFor(eventId, aina.email)).id))).kind).toBe('not_found');
+    expect(await rowFor(eventId, mei.email)).toMatchObject({ answer: 'maybe' });
+  });
+
+  it('keeps the row of someone a bill already names, marked as having left, and can invite them again', async () => {
+    const { aina, eventId } = await organiserWithEvent();
+    const mei = await addUser(t.db, 'Mei');
+    const row = { id: newId(), eventId, email: mei.email, userId: mei.id, role: 'guest', answer: 'invited', sendStatus: 'sent' };
+    await t.db.insert(participants).values(row);
+    const billId = await billFor(t.db, aina, eventId);
+    await t.db.insert(billPeople).values({ id: newId(), billId, participantId: row.id, status: 'not_entered' });
+    await removeInvite(t.db, aina, eventId, row.id);
+    expect(await rowFor(eventId, mei.email)).toMatchObject({ leftReason: 'left', inviteTokenHash: null });
+    expect((await getEventForUser(t.db, aina, eventId)).invites).toEqual([]);
+    expect(results(await inviteByEmail(deps, aina, eventId, mei.email))).toEqual(['invited']);
+    expect(await rowFor(eventId, mei.email)).toMatchObject({ leftAt: null, leftReason: null, answer: 'invited' });
+  });
+});
+
+describe('nudging everyone who has not answered', () => {
+  it('sends each invitation that may go again, and says how many went out too recently', async () => {
+    const { aina, eventId } = await organiserWithEvent();
+    const mei = await addUser(t.db, 'Mei');
+    await inviteByEmail(deps, aina, eventId, 'old@example.com failed@example.com fresh@example.com');
+    await inviteByEmail(deps, aina, eventId, mei.email);
+    await sentAgo((await rowFor(eventId, 'old@example.com')).id, 11);
+    await t.db.update(participants).set({ sendStatus: 'failed' }).where(eq(participants.id, (await rowFor(eventId, 'failed@example.com')).id));
+    await setAnswer(t.db, mei, eventId, 'going');
+    const before = (await readCaptured(t.mailDir)).length;
+
+    expect(await nudgeUnanswered(deps, aina, eventId)).toEqual({ sent: 2, waiting: 1 });
+    const mails = (await readCaptured(t.mailDir)).slice(before).map(mail => mail.to).sort();
+    expect(mails).toEqual(['failed@example.com', 'old@example.com']);
+    // Straight away again: nothing is due, and all three are waiting.
+    expect(await nudgeUnanswered(deps, aina, eventId)).toEqual({ sent: 0, waiting: 3 });
+    expect(await readCaptured(t.mailDir)).toHaveLength(before + 2);
+  });
+
+  it('sends nothing, and says so, when nobody is waiting', async () => {
+    const { aina, eventId } = await organiserWithEvent();
+    expect(await nudgeUnanswered(deps, aina, eventId)).toEqual({ sent: 0, waiting: 0 });
+  });
+
+  it('stops at the 100 invitations a day, refusing when there are some to send and none left', async () => {
+    const { aina, eventId } = await organiserWithEvent();
+    await inviteByEmail(deps, aina, eventId, 'old@example.com');
+    await sentAgo((await rowFor(eventId, 'old@example.com')).id, 11);
+    await t.db.insert(emailLog).values(Array.from({ length: INVITES_PER_DAY }, () => ({ kind: 'invite', toEmail: 'y@example.com', sentBy: aina.id, status: 'sent' })));
+    expect((await refusal(nudgeUnanswered(deps, aina, eventId))).message).toBe("You've sent 100 invitations today. Try again tomorrow.");
+  });
+
+  it('is the organiser\'s, and not for a cancelled event', async () => {
+    const { aina, eventId } = await organiserWithEvent();
+    const fariq = await addUser(t.db, 'Fariq');
+    await inviteByEmail(deps, aina, eventId, fariq.email);
+    await setAnswer(t.db, fariq, eventId, 'going');
+    expect((await refusal(nudgeUnanswered(deps, fariq, eventId))).kind).toBe('forbidden');
+    await cancelEvent(t.db, aina, eventId);
+    expect((await refusal(nudgeUnanswered(deps, aina, eventId))).message).toBe('This event was cancelled.');
   });
 });

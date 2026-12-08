@@ -228,6 +228,9 @@ describe('todoText', () => {
     expect(todoText({ kind: 'confirm', ...bill, personKey: 'member:p1', name: 'Fariq', amountSen: 5989 })).toBe('Fariq marked RM 59.89 for Haidilao SS15 as paid to you');
     expect(todoText({ kind: 'approve', ...bill, personKey: 'member:p1', name: 'Fariq', mealSen: 5000, currency: 'MYR' })).toBe('Fariq entered RM 50.00 on Haidilao SS15');
     expect(todoText({ kind: 'approve', ...bill, personKey: 'member:p1', name: 'Fariq', mealSen: 2000, currency: 'CHF' })).toBe('Fariq entered CHF 20.00 on Haidilao SS15');
+    // Someone not on Kaboom enters nothing: the payer typed their meal in, so it doesn't say they entered it (review F3).
+    expect(todoText({ kind: 'approve', ...bill, personKey: 'guest:g1', name: 'Uncle Tan', mealSen: 2500, currency: 'MYR' }))
+      .toBe('Uncle Tan (not on Kaboom) was added to Haidilao SS15 with RM 25.00, ready for you to approve');
     expect(todoText({ kind: 'enter_meal', ...bill })).toBe('Enter your meal on Haidilao SS15');
     expect(todoText({ kind: 'close', ...bill })).toBe('Haidilao SS15 is ready to close');
     expect(todoText({ kind: 'vote', eventId: 'e1', eventTitle: 'Steamboat Night' })).toBe('Tick the dates you can make for Steamboat Night');

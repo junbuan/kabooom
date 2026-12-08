@@ -104,7 +104,7 @@ async function votesToTick(db: Db, actor: SessionUser, limit?: number) {
     .from(participants)
     .innerJoin(events, eq(events.id, participants.eventId))
     .where(and(
-      eq(participants.userId, actor.id), ne(participants.answer, 'invited'), isNull(participants.leftAt),
+      eq(participants.userId, actor.id), ne(participants.answer, 'invited'), isNull(participants.leftAt), isNull(events.cancelledAt),
       sql`exists (select 1 from ${eventDateOptions} o where o.event_id = ${events.id})`,
       sql`not exists (select 1 from ${eventDateVotes} v join ${eventDateOptions} o on o.id = v.option_id where o.event_id = ${events.id} and v.participant_id = ${participants.id})`,
     ))

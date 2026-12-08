@@ -117,6 +117,26 @@ export function shareStatusLine(share: { amountSen: number; paymentStatus: Payme
 }
 
 /**
+ * What to send someone who isn't on Kaboom, to ask for their share (review suggestion 4): a message to copy into a chat. They have
+ * no address here, so the payer sends it. How to pay is the payer's own note, line breaks and all, when they have written one.
+ */
+export function guestMessage(input: { name: string; billDescription: string; eventTitle: string; amountSen: number; payerName: string; payDetails: string }): string {
+  const how = input.payDetails.trim() ? `How to pay ${input.payerName}: ${input.payDetails.trim()}` : `Please pay ${input.payerName} when you can.`;
+  return `Hi ${input.name}! Your share of ${input.billDescription} (${input.eventTitle}) is ${formatAmount(input.amountSen)}.\n\n${how}\n\nThanks!`;
+}
+
+/** How a round of Remind everyone unpaid went, in one line. */
+export function remindedLine({ reminded, already, failed }: { reminded: number; already: number; failed: number }): string {
+  const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
+  const parts: string[] = [];
+  if (reminded === 1 && already === 0 && failed === 0) return 'Reminder sent.';
+  if (reminded > 0) parts.push(`Reminded ${people(reminded)}.`);
+  if (already > 0) parts.push(reminded === 0 && failed === 0 ? `${already === 1 ? 'That person was' : 'Everyone who owes was'} already reminded today.` : `${already} had already been reminded today.`);
+  if (failed > 0) parts.push(`${failed} couldn't be reached by email.`);
+  return parts.length > 0 ? parts.join(' ') : 'Nobody is left to remind.';
+}
+
+/**
  * Why a closed bill can't be reopened any more, for the people who run it (review F1): who has paid, so its shares are
  * locked. Names more than two are cut to two and a count.
  */

@@ -12,9 +12,10 @@ const token = Astro.params.token ?? '';
 const result = await openInvite(getDb(), token, Astro.locals.user);
 if (result.kind === 'ok') return Astro.redirect(`/events/${result.eventId}`);
 
-const HEADINGS = {
-  invalid: "This invitation link doesn't work",
-  used: 'This invitation was already used',
+const PANELS = {
+  invalid: { heading: "This invitation link doesn't work", text: 'Ask the organiser to send you a new invitation.' },
+  used: { heading: 'This invitation was already used', text: 'Ask the organiser to send you a new invitation.' },
+  cancelled: { heading: 'This event was cancelled', text: "The organiser cancelled it, so there's nothing to answer." },
 } as const;
 if (result.kind === 'invalid') Astro.response.status = 404;
 const signInHref = `/signin?next=${encodeURIComponent(`/invite/${token}`)}`;
@@ -33,6 +34,6 @@ const lead = result.kind === 'summary' ? `${eventWhenText({ ...result.when, date
   </PlainLayout>
 ) : (
   <PlainLayout title="Invitation">
-    <ErrorPanel heading={HEADINGS[result.kind]} text="Ask the organiser to send you a new invitation." href="/" label="Back to Kaboom" />
+    <ErrorPanel heading={PANELS[result.kind].heading} text={PANELS[result.kind].text} href="/" label="Back to Kaboom" />
   </PlainLayout>
 )}

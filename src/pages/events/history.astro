@@ -3,36 +3,48 @@ import AppLayout from '../../layouts/AppLayout.astro';
 import EventTile from '../../components/EventTile.astro';
 import RecapCard from '../../components/RecapCard.astro';
 import { getDb } from '../../lib/db/client';
-import { listEventsForUser } from '../../lib/events';
+import { listEventsForUser, PAST_MAX, PAST_SHOWN } from '../../lib/events';
 import { getEventRecap } from '../../lib/recap';
 
 // History (spec §6.4): past events on a page of their own, reached from Events and back again.
 // The middleware only lets signed-in people reach this page; this check is a second lock.
 const user = Astro.locals.user;
 if (!user) return Astro.redirect(`/signin?next=${encodeURIComponent(Astro.url.pathname)}`);
-const lists = await listEventsForUser(getDb(), user, new Date(), 'past');
-const [latest, ...earlier] = lists.past;
+// `?shown=` is how many past events to list: the newest 30, and each "Show older" adds 30 more (review F11). Anything else in it shows 30.
+const shownParam = Astro.url.searchParams.get('shown') ?? '';
+const shown = /^[1-9]\d{0,3}$/.test(shownParam) ? Math.min(Math.max(Number(shownParam), PAST_SHOWN), PAST_MAX) : PAST_SHOWN;
+const lists = await listEventsForUser(getDb(), user, new Date(), 'past', shown);
+// The most recent event that happened gets the full card; a cancelled one is a row, marked, whenever it was to be.
+const latest = lists.past.find(event => !event.cancelled);
+const earlier = lists.past.filter(event => event !== latest);
 const recap = latest ? await getEventRecap(getDb(), user, latest.id) : null;
+// Showing older ones keeps the page where the new rows begin: the link lands on the last row you could see before.
+const lastShown = lists.past.at(-1);
+const showOlder = lists.olderPastHidden && shown < PAST_MAX && lastShown
+  ? `/events/history?shown=${Math.min(shown + PAST_SHOWN, PAST_MAX)}#past-${lastShown.id}` : null;
 ---
 <AppLayout title="History">
   <a class="back-link" href="/events">‹ Events</a>
   <h1 class="page-title">History</h1>
 
-  {!latest || !recap ? (
+  {lists.past.length === 0 ? (
     <p class="empty">No past events yet.</p>
   ) : (
     <div class="event-groups">
-      <section class="event-group" aria-labelledby="group-recent">
-        <h2 id="group-recent">Most recent</h2>
-        <RecapCard event={latest} recap={recap} />
-      </section>
+      {latest && recap && (
+        <section class="event-group" aria-labelledby="group-recent">
+          <h2 id="group-recent">Most recent</h2>
+          <RecapCard event={latest} recap={recap} />
+        </section>
+      )}
       {earlier.length > 0 && (
         <section class="event-group" aria-labelledby="group-earlier">
-          <h2 id="group-earlier">Earlier</h2>
+          <h2 id="group-earlier">{latest ? 'Earlier' : 'Cancelled'}</h2>
           <ul class="event-rows">
-            {earlier.map(event => <li><EventTile event={event} compact /></li>)}
+            {earlier.map(event => <li id={`past-${event.id}`}><EventTile event={event} compact /></li>)}
           </ul>
-          {lists.olderPastHidden && <p class="event-note">Only your 30 most recent past events are shown.</p>}
+          {showOlder && <div><a class="btn secondary" href={showOlder}>Show older</a></div>}
+          {lists.olderPastHidden && !showOlder && <p class="event-note">{`Only your ${PAST_MAX} most recent past events are shown.`}</p>}
         </section>
       )}
     </div>

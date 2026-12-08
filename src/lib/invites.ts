@@ -1,15 +1,15 @@
 import { z } from 'zod';
-import { and, count, eq, gte, inArray, isNull } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, isNull, or } from 'drizzle-orm';
 import { recordActivity } from './activity';
 import type { Db } from './db/client';
-import { emailLog, events, participants, user } from './db/schema';
+import { billPeople, bills, emailLog, events, participants, user } from './db/schema';
 import { conflict, limitExceeded, notFound, validation } from './errors';
 import { newId, newInviteToken, hashToken } from './ids';
 import { recordEmails } from './mail/log';
 import type { Mailer } from './mail/mailer';
 import { inviteEmail } from './mail/templates';
 import type { EventWhen } from './datetime';
-import { canRetryInvite, hasDateVote, requireOrganiser } from './events';
+import { CANCELLED, canRetryInvite, hasDateVote, minutesUntilResend, requireOrganiser } from './events';
 import type { SessionUser } from './session';
 
 /** Inviting friends by email and joining through the link (Phase 1 §7.2; spec §5). */
@@ -25,6 +25,8 @@ export type OpenInviteResult =
   | { kind: 'invalid' }
   | { kind: 'used' }
   | { kind: 'ok'; eventId: string }
+  /** The organiser cancelled the event; the person isn't in it. */
+  | { kind: 'cancelled'; title: string }
   | { kind: 'summary'; title: string; when: EventWhen; place: string; hostName: string; dateVoteOpen: boolean };
 
 const emailSchema = z.email();
@@ -54,6 +56,15 @@ export function summariseInvites(results: readonly InviteResult[]): string {
     .filter(part => part.count > 0)
     .map(part => part.say(part.count))
     .join(' · ');
+}
+
+/** How a round of nudges went, in one line (review F6): how many invitations went out again, and how many had gone out too recently. */
+export function summariseNudge({ sent, waiting }: { sent: number; waiting: number }): string {
+  const invitations = (n: number) => `${n} ${n === 1 ? 'invitation' : 'invitations'}`;
+  if (sent === 0 && waiting === 0) return 'Nobody is waiting to answer.';
+  if (sent === 0) return `${waiting === 1 ? 'That invitation was' : `All ${waiting} invitations were`} sent less than 10 minutes ago. Try again a little later.`;
+  const again = `Sent ${invitations(sent)} again.`;
+  return waiting === 0 ? again : `${again} ${waiting === 1 ? '1 more was' : `${waiting} more were`} sent less than 10 minutes ago, so ${waiting === 1 ? 'it was' : 'they were'} left.`;
 }
 
 /** The event, for its organiser. Members who aren't the organiser get `forbidden`. */
@@ -126,6 +137,7 @@ export async function inviteByEmail(
   now = new Date(),
 ): Promise<{ email: string; result: InviteResult }[]> {
   const event = await organiserOf(deps.db, actor, eventId);
+  if (event.cancelledAt) throw conflict(CANCELLED);
   const addresses = splitAddresses(text);
   if (addresses.length === 0) throw validation({ addresses: 'Enter at least one email address.' });
   if (addresses.length > MAX_ADDRESSES) throw validation({ addresses: 'Invite up to 20 people at a time.' });
@@ -134,7 +146,8 @@ export async function inviteByEmail(
   // conflicts with this one, so an invitation and a join can't both take the last place (spec §6.7). The emails go out
   // afterwards, outside the lock.
   const { outcomes, toSend } = await deps.db.transaction(async tx => {
-    await tx.select({ id: events.id }).from(events).where(eq(events.id, eventId)).for('update');
+    const [locked] = await tx.select({ cancelledAt: events.cancelledAt }).from(events).where(eq(events.id, eventId)).for('update');
+    if (locked?.cancelledAt) throw conflict(CANCELLED);
     const valid = new Set(addresses.filter(email => email.length <= 254 && emailSchema.safeParse(email).success));
     // Who is in the event already, and which addresses have accounts: each read once for every address.
     const existing = await tx.select({ id: participants.id, email: participants.email, userId: participants.userId, leftAt: participants.leftAt }).from(participants)
@@ -226,21 +239,83 @@ export async function inviteByEmail(
   return outcomes;
 }
 
-/** Sends a failed or stuck invitation again, with a new link (the old one stops working). */
+const WAIT = (minutes: number) => `You sent this a moment ago. You can send it again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`;
+const DAILY_LIMIT_REACHED = "You've sent 100 invitations today. Try again tomorrow.";
+
+/**
+ * Sends an invitation nobody has answered again, with a new link (the old one stops working): a failed or stuck one at once, one
+ * that went out ten minutes after it did. Counted toward the day's 100. The invitation is claimed under a lock on its row, so a
+ * double tap sends it once.
+ */
 export async function retryInvite(deps: InviteDeps, actor: SessionUser, eventId: string, participantId: string, now = new Date()): Promise<void> {
   const event = await organiserOf(deps.db, actor, eventId);
-  const [row] = await deps.db.select().from(participants)
-    .where(and(eq(participants.id, participantId), eq(participants.eventId, eventId), eq(participants.role, 'guest')));
-  // Only an invitation nobody has answered yet can be sent again; once answered, it isn't in the list any more.
-  if (!row || row.answer !== 'invited') throw notFound();
-  if (!canRetryInvite(row, now)) throw conflict('That invitation was sent. Ask them to check their spam folder.');
-  if ((await invitesSentToday(deps.db, actor, now)) >= INVITES_PER_DAY) {
-    throw limitExceeded("You've sent 100 invitations today. Try again tomorrow.");
-  }
-  const { token, hash } = newInviteToken();
-  await deps.db.update(participants).set({ inviteTokenHash: hash, sendStatus: 'pending' }).where(eq(participants.id, row.id));
-  const delivery = await sendInvitation(deps, actor, { ...event, dateVoteOpen: await hasDateVote(deps.db, eventId) }, { participantId: row.id, email: row.email, token });
+  if (event.cancelledAt) throw conflict(CANCELLED);
+  const invite = await deps.db.transaction(async tx => {
+    const [row] = await tx.select().from(participants)
+      .where(and(eq(participants.id, participantId), eq(participants.eventId, eventId), eq(participants.role, 'guest'))).for('update');
+    // Only an invitation nobody has answered yet can be sent again; once answered, it isn't in the list any more.
+    if (!row || row.answer !== 'invited' || row.leftAt) throw notFound();
+    if (!canRetryInvite(row, now)) throw conflict(WAIT(minutesUntilResend(row, now)));
+    if ((await invitesSentToday(tx, actor, now)) >= INVITES_PER_DAY) throw limitExceeded(DAILY_LIMIT_REACHED);
+    const { token, hash } = newInviteToken();
+    await tx.update(participants).set({ inviteTokenHash: hash, sendStatus: 'pending', lastSentAt: now }).where(eq(participants.id, row.id));
+    return { participantId: row.id, email: row.email, token };
+  });
+  const delivery = await sendInvitation(deps, actor, { ...event, dateVoteOpen: await hasDateVote(deps.db, eventId) }, invite);
   await recordDeliveries(deps.db, actor, [delivery]);
+}
+
+/**
+ * Sends every invitation nobody has answered that may be sent again (see retryInvite), within the day's 100. Says how many went
+ * out and how many were left because they went out too recently.
+ */
+export async function nudgeUnanswered(deps: InviteDeps, actor: SessionUser, eventId: string, now = new Date()): Promise<{ sent: number; waiting: number }> {
+  const event = await organiserOf(deps.db, actor, eventId);
+  if (event.cancelledAt) throw conflict(CANCELLED);
+  const { invites, waiting } = await deps.db.transaction(async tx => {
+    const rows = await tx.select().from(participants)
+      .where(and(eq(participants.eventId, eventId), eq(participants.role, 'guest'), eq(participants.answer, 'invited'), isNull(participants.leftAt)))
+      .orderBy(asc(participants.invitedAt), asc(participants.id)).for('update');
+    const due = rows.filter(row => canRetryInvite(row, now));
+    const left = INVITES_PER_DAY - await invitesSentToday(tx, actor, now);
+    if (due.length > 0 && left <= 0) throw limitExceeded(DAILY_LIMIT_REACHED);
+    const invites: { participantId: string; email: string; token: string }[] = [];
+    for (const row of due.slice(0, left)) {
+      const { token, hash } = newInviteToken();
+      await tx.update(participants).set({ inviteTokenHash: hash, sendStatus: 'pending', lastSentAt: now }).where(eq(participants.id, row.id));
+      invites.push({ participantId: row.id, email: row.email, token });
+    }
+    return { invites, waiting: rows.length - due.length };
+  });
+  if (invites.length === 0) return { sent: 0, waiting };
+  const voting = { ...event, dateVoteOpen: await hasDateVote(deps.db, eventId) };
+  await inBatches(invites, 3, async batch => {
+    await recordDeliveries(deps.db, actor, await Promise.all(batch.map(invite => sendInvitation(deps, actor, voting, invite))));
+  });
+  return { sent: invites.length, waiting };
+}
+
+/**
+ * Withdraws an invitation nobody has answered (review F6): it leaves the list, and its link stops working. Someone who has been
+ * on a bill here before (they left, and were invited again) keeps their row, marked as having left, so the bill keeps their name.
+ * The organiser may, for an invitation only: a member is removed from the member list.
+ */
+export async function removeInvite(db: Db, actor: SessionUser, eventId: string, participantId: string, now = new Date()): Promise<void> {
+  await requireOrganiser(db, actor, eventId);
+  await db.transaction(async tx => {
+    const [row] = await tx.select({ id: participants.id }).from(participants)
+      .where(and(eq(participants.id, participantId), eq(participants.eventId, eventId), eq(participants.role, 'guest'), eq(participants.answer, 'invited'), isNull(participants.leftAt)))
+      .for('update');
+    if (!row) throw notFound();
+    const [onABill] = await tx.select({ id: billPeople.id }).from(billPeople).where(eq(billPeople.participantId, participantId)).limit(1);
+    const [paid] = await tx.select({ id: bills.id }).from(bills)
+      .where(or(eq(bills.payerParticipantId, participantId), eq(bills.createdByParticipantId, participantId))).limit(1);
+    if (onABill || paid) {
+      await tx.update(participants).set({ leftAt: now, leftReason: 'left', inviteTokenHash: null }).where(eq(participants.id, participantId));
+    } else {
+      await tx.delete(participants).where(eq(participants.id, participantId));
+    }
+  });
 }
 
 /**
@@ -253,6 +328,11 @@ export async function openInvite(db: Db, token: string, actor: SessionUser | nul
   if (!row) return { kind: 'invalid' };
   const [event] = await db.select().from(events).where(eq(events.id, row.eventId));
   if (!event) return { kind: 'invalid' };
+  // A cancelled event has nothing to answer; only someone already in it can still open it, to see it and its bills.
+  if (event.cancelledAt) {
+    const [inIt] = actor ? await db.select().from(participants).where(and(eq(participants.eventId, event.id), eq(participants.userId, actor.id))) : [];
+    if (!inIt || inIt.answer === 'invited' || inIt.leftAt) return { kind: 'cancelled', title: event.title };
+  }
 
   if (!actor) {
     const [host] = await db.select({ name: user.name }).from(user).where(eq(user.id, event.hostId));

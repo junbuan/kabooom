@@ -15,7 +15,7 @@ import { addGuest, approveMeal } from '../../src/lib/bills/write';
 import { createCaptureMailer, readCaptured } from '../../src/lib/mail/capture';
 import type { Mailer } from '../../src/lib/mail/mailer';
 import { getProfile, saveProfile } from '../../src/lib/profiles';
-import { remindNow, sendDueReminders, type ReminderDeps } from '../../src/lib/reminders';
+import { nudgeMeal, remindEveryone, remindNow, sendDueReminders, type ReminderDeps } from '../../src/lib/reminders';
 import type { SessionUser } from '../../src/lib/session';
 
 /** Payment reminders (spec §6.4). Every test has a database of its own: the daily job looks at every bill. */
@@ -303,6 +303,146 @@ describe('Remind', () => {
     await closeBill(t.db, aina, open);
     expect((await refusal(remindNow(deps, aina, open, guest.key, now))).message)
       .toBe('Only people on Kaboom can be reminded.');
+    expect(await sent()).toHaveLength(0);
+  });
+});
+
+// Review suggestion 4: a payer chasing a whole table had to press Remind once for each person.
+describe('Remind everyone unpaid', () => {
+  it('reminds each member who still owes, once, and says how many it reached', async () => {
+    const aina = await addUser(t.db, 'Aina');
+    const [fariq, mei, sam] = [await addUser(t.db, 'Fariq'), await addUser(t.db, 'Mei'), await addUser(t.db, 'Sam')];
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq, mei, sam]);
+    const billId = await closedBill(aina, eventId, 0, { total: '80.00' });
+    await markIPaid(t.db, sam, billId);
+    expect(await remindEveryone(deps, aina, billId, now)).toEqual({ reminded: 2, already: 0, failed: 0 });
+    // Fariq and Mei: Sam says he has paid, so he isn't chased; Aina paid, so she isn't either.
+    expect((await sent()).map(mail => mail.to).sort()).toEqual([fariq.email, mei.email].sort());
+    expect((await sent())[0].text).toContain('Aina sent you a reminder.');
+    // Again the same day: everyone has been reminded.
+    expect(await remindEveryone(deps, aina, billId, plusHours(now, 3))).toEqual({ reminded: 0, already: 2, failed: 0 });
+    expect(await sent()).toHaveLength(2);
+    // The next day they can be reminded again.
+    expect(await remindEveryone(deps, aina, billId, plusDays(now, 1))).toEqual({ reminded: 2, already: 0, failed: 0 });
+  });
+
+  it('leaves out people not on Kaboom, the payer, and the organiser who asked', async () => {
+    const [aina, fariq] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq')];
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq]);
+    // Fariq paid. Aina, the organiser, and Uncle Tan, who isn't on Kaboom, owe him; Aina asks to remind everyone.
+    const billId = await billFor(t.db, fariq, eventId, { total: '60.00' });
+    const { enterMeal } = await import('../../src/lib/bills/write');
+    await enterMeal(t.db, fariq, billId, '20.00');
+    await enterMeal(t.db, aina, billId, '20.00');
+    await addGuest(t.db, fariq, billId, 'Uncle Tan', '20.00');
+    const tan = (await getBillForUser(t.db, fariq, billId)).people.find(person => person.name === 'Uncle Tan')!;
+    await approveMeal(t.db, fariq, billId, tan.key, 2000);
+    await closeBill(t.db, fariq, billId);
+    expect(await remindEveryone(deps, aina, billId, now)).toEqual({ reminded: 0, already: 0, failed: 0 });
+    expect(await sent()).toHaveLength(0);
+    // Fariq, the payer, asking, does reach Aina.
+    expect(await remindEveryone(deps, fariq, billId, now)).toEqual({ reminded: 1, already: 0, failed: 0 });
+    expect((await sent()).map(mail => mail.to)).toEqual([aina.email]);
+  });
+
+  it('is for the payer and the organiser, on a closed bill', async () => {
+    const [aina, fariq, mei] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq'), await addUser(t.db, 'Mei')];
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    const billId = await closedBill(aina, eventId, 0, { total: '90.00' });
+    expect((await refusal(remindEveryone(deps, fariq, billId, now))).kind).toBe('forbidden');
+    const open = await billFor(t.db, aina, eventId);
+    expect((await refusal(remindEveryone(deps, aina, open, now))).message).toBe('This bill is still open.');
+    expect(await sent()).toHaveLength(0);
+  });
+
+  it('counts someone it could not email as failed, and goes on to the rest', async () => {
+    const [aina, fariq, mei] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq'), await addUser(t.db, 'Mei')];
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    const billId = await closedBill(aina, eventId, 0, { total: '90.00' });
+    const capture = createCaptureMailer(dir);
+    const flaky: Mailer = { kind: 'capture', send: message => (message.to === fariq.email ? Promise.reject(new Error('smtp down')) : capture.send(message)) };
+    expect(await remindEveryone({ ...deps, mailer: flaky }, aina, billId, now)).toEqual({ reminded: 1, already: 0, failed: 1 });
+    expect((await sent()).map(mail => mail.to)).toEqual([mei.email]);
+    // Fariq's reminder was taken back, so a second try reaches him.
+    expect(await remindEveryone(deps, aina, billId, plusHours(now, 1))).toEqual({ reminded: 1, already: 1, failed: 0 });
+  });
+});
+
+describe('Nudge: asking for a meal', () => {
+  /** Aina pays an open bill split by meal; Fariq and Mei have entered nothing. */
+  async function openBillWith(...names: string[]) {
+    const aina = await addUser(t.db, 'Aina');
+    const people = await Promise.all(names.map(name => addUser(t.db, name)));
+    const { eventId, pid } = await eventWithMembers(t.db, aina, people);
+    const billId = await billFor(t.db, aina, eventId, { description: 'Haidilao SS15' });
+    return { aina, people, eventId, billId, pid };
+  }
+
+  it('emails someone who has not entered a meal, with a link to the bill', async () => {
+    const { aina, people: [fariq], eventId, billId, pid } = await openBillWith('Fariq', 'Mei');
+    await nudgeMeal(deps, aina, billId, pid(fariq), now);
+    const [mail] = await sent();
+    expect(mail.to).toBe(fariq.email);
+    expect(mail.subject).toBe('Aina is waiting for your meal on Haidilao SS15');
+    expect(mail.text).toContain(`http://localhost:4329/events/${eventId}/bills/${billId}`);
+    // A friend asked for it: it doesn't say how to turn emails off, because they can't turn this one off.
+    expect(mail.text).not.toContain('Turn these emails off');
+    expect(await t.db.select().from(emailLog).where(eq(emailLog.billId, billId))).toEqual([
+      expect.objectContaining({ kind: 'nudge', toEmail: fariq.email, sentBy: aina.id, status: 'sent' }),
+    ]);
+  });
+
+  it('goes to someone who turned the automatic emails off, and allows one a day for each person and bill', async () => {
+    const { aina, people: [fariq, mei], eventId, billId, pid } = await openBillWith('Fariq', 'Mei');
+    await saveProfile(t.db, fariq, { payDetails: '', qr: 'keep', autoReminders: false, notices: false });
+    await nudgeMeal(deps, aina, billId, pid(fariq), now);
+    expect((await refusal(nudgeMeal(deps, aina, billId, pid(fariq), plusHours(now, 2)))).message).toBe('Nudged today. You can nudge again tomorrow.');
+    // Someone else is a different nudge, and so is another bill.
+    await nudgeMeal(deps, aina, billId, pid(mei), plusHours(now, 2));
+    const other = await billFor(t.db, aina, eventId, { description: 'Karaoke' });
+    await nudgeMeal(deps, aina, other, pid(fariq), plusHours(now, 2));
+    expect(await sent()).toHaveLength(3);
+    // Tomorrow, the same person and bill can be nudged again.
+    await nudgeMeal(deps, aina, billId, pid(fariq), plusDays(now, 1));
+    expect(await sent()).toHaveLength(4);
+  });
+
+  it('is sent once when it is tapped twice at once, and a nudge that failed can be tried again', async () => {
+    const { aina, people: [fariq], billId, pid } = await openBillWith('Fariq');
+    const results = await Promise.allSettled([nudgeMeal(deps, aina, billId, pid(fariq), now), nudgeMeal(deps, aina, billId, pid(fariq), now)]);
+    expect(results.map(result => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(await sent()).toHaveLength(1);
+
+    const second = await openBillWith('Mei');
+    const down: Mailer = { kind: 'capture', send: () => Promise.reject(new Error('smtp down')) };
+    await expect(nudgeMeal({ ...deps, mailer: down }, second.aina, second.billId, second.pid(second.people[0]), now)).rejects.toThrow('The nudge could not be sent.');
+    expect(await t.db.select().from(emailLog).where(eq(emailLog.billId, second.billId))).toEqual([expect.objectContaining({ status: 'failed', error: 'smtp down' })]);
+    await nudgeMeal(deps, second.aina, second.billId, second.pid(second.people[0]), now);
+    expect((await sent()).filter(mail => mail.to === second.people[0].email)).toHaveLength(1);
+  });
+
+  it('is only for someone with a meal still to enter, on an open bill split by meal', async () => {
+    const { aina, people: [fariq, mei, sam], eventId, billId, pid } = await openBillWith('Fariq', 'Mei', 'Sam');
+    const { enterMeal, markNotOnBill } = await import('../../src/lib/bills/write');
+    await enterMeal(t.db, fariq, billId, '20.00');
+    await markNotOnBill(t.db, aina, billId, memberKey(pid(mei)));
+    const said = async (work: Promise<unknown>) => (await refusal(work)).message;
+    expect(await said(nudgeMeal(deps, aina, billId, pid(fariq), now))).toBe("Fariq isn't one to nudge on this bill.");
+    expect(await said(nudgeMeal(deps, aina, billId, pid(mei), now))).toBe("Mei isn't one to nudge on this bill.");
+    expect(await said(nudgeMeal(deps, aina, billId, pid(aina), now))).toBe("That's you.");
+    const equal = await billFor(t.db, aina, eventId, { splitMode: 'equal', total: '30' });
+    expect(await said(nudgeMeal(deps, aina, equal, pid(sam), now))).toBe('This bill is split equally, so there are no meals to enter.');
+    await closeBill(t.db, aina, equal);
+    expect(await said(nudgeMeal(deps, aina, equal, pid(sam), now))).toBe('This bill is closed.');
+    expect(await sent()).toHaveLength(0);
+  });
+
+  it('is the payer\'s and the organiser\'s to send, and nobody outside the event can name anyone in it', async () => {
+    const { aina, people: [fariq, mei], billId, pid } = await openBillWith('Fariq', 'Mei');
+    const sam = await addUser(t.db, 'Sam');
+    expect((await refusal(nudgeMeal(deps, fariq, billId, pid(mei), now))).kind).toBe('forbidden');
+    expect((await refusal(nudgeMeal(deps, sam, billId, pid(mei), now))).kind).toBe('not_found');
+    expect((await refusal(nudgeMeal(deps, aina, billId, 'not-a-person', now))).kind).toBe('not_found');
     expect(await sent()).toHaveLength(0);
   });
 });

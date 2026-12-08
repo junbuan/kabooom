@@ -78,7 +78,7 @@ export function reminderEmail(input: { lines: ReminderLine[]; accountLink?: stri
       input.lines.map(line =>
         `<p style="margin:0 0 16px;font-size:15px;"><strong>${escapeHtml(owed(line))}</strong><br>` +
         `<a href="${escapeHtml(line.link)}" style="color:#90623C;">View bill</a>` +
-        (line.payDetails ? `<br>${escapeHtml(howToPay(line))}` : '') +
+        (line.payDetails ? `<br>${escapeHtml(howToPay(line)).replace(/\n/g, '<br>')}` : '') +
         `</p>`).join('') +
       (input.accountLink
         ? `<p style="margin:0;font-size:14px;color:#68665A;">Turn these reminders off on your <a href="${escapeHtml(input.accountLink)}" style="color:#68665A;">Account page</a>.</p>`
@@ -98,7 +98,7 @@ export function noticeEmail(input: { subject: string; headline: string; lines: s
     text: `${[input.headline, ...input.lines, `${input.linkLabel}: ${input.link}`, ending].filter(Boolean).join('\n\n')}\n`,
     html: wrap(
       `<p style="margin:0 0 12px;font-size:18px;"><strong>${escapeHtml(input.headline)}</strong></p>` +
-      input.lines.map(line => `<p style="margin:0 0 12px;font-size:15px;color:#4A4936;">${escapeHtml(line)}</p>`).join('') +
+      input.lines.map(line => `<p style="margin:0 0 12px;font-size:15px;color:#4A4936;">${escapeHtml(line).replace(/\n/g, '<br>')}</p>`).join('') +
       `<p style="margin:8px 0 20px;"><a href="${escapeHtml(input.link)}" style="display:inline-block;padding:12px 20px;border-radius:12px;background:#364224;color:#FDF7EA;font-size:15px;font-weight:600;text-decoration:none;">${escapeHtml(input.linkLabel)}</a></p>` +
       (input.accountLink
         ? `<p style="margin:0;font-size:14px;color:#68665A;">Turn these emails off on your <a href="${escapeHtml(input.accountLink)}" style="color:#68665A;">Account page</a>.</p>`

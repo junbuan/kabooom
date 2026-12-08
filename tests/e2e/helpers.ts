@@ -68,6 +68,11 @@ export async function ageEmailLog(interval: string): Promise<void> {
   await sql('update email_log set created_at = created_at - $1::interval', [interval]);
 }
 
+/** Makes every invitation that has been sent look `interval` older, so one that went out "just now" may be sent again. */
+export async function ageInvitations(interval: string): Promise<void> {
+  await sql('update participants set last_sent_at = last_sent_at - $1::interval where last_sent_at is not null', [interval]);
+}
+
 /** Forgets the per-network request counts. Every test comes from one address, so they would add up. */
 export async function resetRateLimits(): Promise<void> {
   await sql('delete from rate_limit');
@@ -130,6 +135,26 @@ export async function seedActivityLines(email: string, count: number): Promise<v
      from "user" u, generate_series(1, $2::int) as n
      where u.email = $1
      order by n`,
+    [email.toLowerCase(), count],
+  );
+}
+
+/**
+ * Gives the account at `email` `count` past events it organised, "Old outing 1" to "… N", a day apart and from 40 days ago back,
+ * so the newest is the highest number. No bills, no one else: enough for History to have a long list.
+ */
+export async function seedPastEvents(email: string, count: number): Promise<void> {
+  await sql(
+    `with made as (
+       insert into events (id, host_id, title, location, starts_at, all_day)
+       select 'seedpast' || n || substr(u.id, 1, 6), u.id, 'Old outing ' || n, 'SS15',
+              now() - interval '40 days' - ($2::int - n) * interval '1 day', false
+       from "user" u, generate_series(1, $2::int) as n
+       where u.email = $1
+       returning id, host_id
+     )
+     insert into participants (id, event_id, email, user_id, role, answer, send_status, invited_at, answered_at)
+     select 'p' || made.id, made.id, $1, made.host_id, 'host', 'going', 'sent', clock_timestamp(), clock_timestamp() from made`,
     [email.toLowerCase(), count],
   );
 }

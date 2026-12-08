@@ -15,9 +15,11 @@ interface Props {
   eventId?: string;
   /** On the New event form: this form's own token, so sending it twice makes one event. */
   submitToken?: string;
+  /** On Edit event: whether members can share the invite link (review #14). Left out, the form has no such box. */
+  membersCanInvite?: boolean;
 }
 
-const { action, values, errors, formError, submitLabel, eventId, submitToken } = Astro.props;
+const { action, values, errors, formError, submitLabel, eventId, submitToken, membersCanInvite } = Astro.props;
 // A new event can start on a best guess and let people vote on the date afterwards (spec §6.3).
 const whenHints = ['Leave the times empty for an all-day plan.'];
 if (!eventId) whenHints.push('Not sure of the date yet? Make your best guess, then let people vote from the event page.');
@@ -41,6 +43,17 @@ if (!eventId) whenHints.push('Not sure of the date yet? Make your best guess, th
     <p class="field-hint" id="field-plan-hint">Itinerary, meeting point, what to bring… Paste links straight in. Everyone in the event can see it.</p>
     <p class="field-error" id="field-plan-error">{errors.plan}</p>
   </div>
+  {membersCanInvite !== undefined && (
+    <div class="field">
+      <label class="check">
+        <input type="checkbox" name="membersCanInvite" value="yes" checked={membersCanInvite} aria-describedby="members-invite-hint" />
+        Members can share the invite link
+      </label>
+      {/* After the box on purpose: an unticked box sends nothing, so this "no" is what says it was left off. */}
+      <input type="hidden" name="membersCanInvite" value="no" />
+      <p class="field-hint" id="members-invite-hint">Everyone who has answered sees the link and can pass it on, handy for a big group. Turning this off hides the link from them; to stop a link they already have, use Reset link on the event page.</p>
+    </div>
+  )}
   <p class="auth-error" role="alert">{formError}</p>
   <div><button class="btn" type="submit">{submitLabel}</button></div>
 </form>

@@ -438,6 +438,30 @@ export async function approveMeal(db: Db, actor: SessionUser, billId: string, pe
   });
 }
 
+/**
+ * Approves every meal in `seen`, each as the approver saw it (review F3, suggestion 9). All or nothing: if any has changed
+ * or has already been dealt with, the round is refused and nobody is approved, like approving one meal that changed. A meal
+ * that came in after the page was shown isn't in `seen`, so it waits for its own look. Returns how many were approved.
+ */
+export async function approveAll(db: Db, actor: SessionUser, billId: string, seen: { personKey: string; mealSen: number }[]): Promise<number> {
+  return withBillLock(db, actor, billId, async (tx, bill) => {
+    mustManage(bill);
+    mustBeOpen(bill);
+    mustSplitByMeal(bill);
+    // Each person once, in the order given.
+    const each = new Map(seen.map(entry => [entry.personKey, entry.mealSen]));
+    for (const [personKey, mealSen] of each) {
+      const { person, row } = await waitingEntry(tx, bill, personKey, mealSen);
+      await tx.update(billPeople)
+        .set({ status: 'approved', note: null, decidedByParticipantId: bill.actorParticipantId, updatedAt: new Date() })
+        .where(eq(billPeople.id, row.id));
+      const subject = await subjectOfPerson(tx, person);
+      await recordBillActivity(tx, actor, bill, 'meal_approved', { amountSen: mealSen, ...subject }, () => [subject.subjectUserId]);
+    }
+    return each.size;
+  });
+}
+
 /** Returns a waiting meal to the person, with an optional note ("you also had the drink"). The person is added to `outbox`, to be emailed. */
 export async function sendBack(
   db: Db, actor: SessionUser, billId: string, personKey: string, expectedMealSen: number, note: string, outbox?: Notice[],

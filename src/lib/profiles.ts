@@ -7,15 +7,20 @@ import { MAX_PHOTO_BYTES, sniffImageType } from './receipts/photo';
 import type { SessionUser } from './session';
 
 /**
- * "How to pay me": a short note, and optionally a DuitNow or bank QR code, shown on closed bills to the
- * people who owe you (spec §6.10).
+ * "How to pay me": a note, and optionally a DuitNow or bank QR code, shown on closed bills to the people who owe you (spec §6.10).
+ * The note can take several lines, one for each way to pay (review suggestion 13).
  */
 
-export const PAY_DETAILS_MAX = 200;
+export const PAY_DETAILS_MAX = 600;
+
+/** A note as stored: browsers send line breaks as CRLF, and each becomes one \n; the ends are trimmed. */
+export function normalisePayDetails(text: string): string {
+  return text.replace(/\r\n?/g, '\n').trim();
+}
 
 /** What's wrong with a "How to pay me" note, or undefined when it can be saved. Edit profile shows it beside the field. */
 export function payDetailsProblem(text: string): string | undefined {
-  return text.trim().length > PAY_DETAILS_MAX ? 'Keep it to 200 characters or fewer.' : undefined;
+  return normalisePayDetails(text).length > PAY_DETAILS_MAX ? 'Keep it to 600 characters or fewer.' : undefined;
 }
 
 /**
@@ -108,7 +113,7 @@ export interface ProfileChanges { payDetails: string; qr: Uint8Array | 'keep' | 
 export async function saveProfile(db: Db, actor: SessionUser, changes: ProfileChanges, now = new Date()): Promise<void> {
   const noteProblem = payDetailsProblem(changes.payDetails);
   if (noteProblem) throw validation({ payDetails: noteProblem });
-  const payDetails = changes.payDetails.trim();
+  const payDetails = normalisePayDetails(changes.payDetails);
   let qr: { payQr: Buffer | null; payQrType: string | null } | undefined;
   if (changes.qr === 'remove') {
     qr = { payQr: null, payQrType: null };

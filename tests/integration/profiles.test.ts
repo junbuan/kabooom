@@ -44,8 +44,8 @@ describe('a profile saved in one go', () => {
   it('refuses a note that is too long or a file that is not a picture, and changes nothing', async () => {
     const sam = await addUser(t.db, 'Sam');
     await saveProfile(t.db, sam, { payDetails: 'Maybank 1234', qr: 'keep', autoReminders: true, notices: true });
-    expect(await refusal(saveProfile(t.db, sam, { payDetails: 'x'.repeat(201), qr: 'keep', autoReminders: false })))
-      .toMatchObject({ kind: 'validation', fields: { payDetails: 'Keep it to 200 characters or fewer.' } });
+    expect(await refusal(saveProfile(t.db, sam, { payDetails: 'x'.repeat(601), qr: 'keep', autoReminders: false })))
+      .toMatchObject({ kind: 'validation', fields: { payDetails: 'Keep it to 600 characters or fewer.' } });
     expect(await refusal(saveProfile(t.db, sam, { payDetails: 'New', qr: new TextEncoder().encode('<html>'), autoReminders: false })))
       .toMatchObject({ kind: 'validation', fields: { payQr: "That photo can't be used. Try another." } });
     expect(await getProfile(t.db, sam.id)).toMatchObject({ payDetails: 'Maybank 1234', autoReminders: true, notices: true });

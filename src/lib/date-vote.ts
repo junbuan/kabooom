@@ -4,7 +4,7 @@ import type { Db } from './db/client';
 import { eventDateOptions, eventDateVotes, events, participants } from './db/schema';
 import { formatEventWhen, parseEventWhen, sameWhen, type EventWhen, type WhenFields } from './datetime';
 import { conflict, limitExceeded, validation } from './errors';
-import { eventAudience, listMembers, requireMember, requireOrganiser } from './events';
+import { CANCELLED, eventAudience, listMembers, mustBeActive, requireMember, requireOrganiser } from './events';
 import { newId } from './ids';
 import type { Notice } from './notify';
 import type { SessionUser } from './session';
@@ -17,8 +17,22 @@ import type { SessionUser } from './session';
 export const MAX_DATE_OPTIONS = 6;
 const GONE = "That date isn't an option any more.";
 
-export interface DateOptionView { id: string; when: EventWhen; names: string[]; youCanMake: boolean }
-export interface DateVoteView { options: DateOptionView[] }
+export interface DateOptionView {
+  id: string;
+  when: EventWhen;
+  names: string[];
+  youCanMake: boolean;
+  /** How many ticked it. */
+  count: number;
+  /** Most ticks (and at least one): a tie marks every date in it. */
+  leading: boolean;
+}
+export interface DateVoteView {
+  options: DateOptionView[];
+  /** How many members have ticked at least one date, of how many members there are (review suggestion 8). */
+  voted: number;
+  members: number;
+}
 
 /** Offers a date, read like the event's own When fields. Counted while the event is locked. */
 export async function addDateOption(db: Db, actor: SessionUser, eventId: string, fields: WhenFields, now = new Date()): Promise<{ id: string }> {
@@ -26,7 +40,8 @@ export async function addDateOption(db: Db, actor: SessionUser, eventId: string,
   const read = parseEventWhen(fields, now);
   if (!read.ok) throw validation(read.errors as Record<string, string>);
   return db.transaction(async tx => {
-    const [event] = await tx.select({ title: events.title }).from(events).where(eq(events.id, eventId)).for('update');
+    const [event] = await tx.select({ title: events.title, cancelledAt: events.cancelledAt }).from(events).where(eq(events.id, eventId)).for('update');
+    if (event.cancelledAt) throw conflict(CANCELLED);
     const existing = await tx.select().from(eventDateOptions).where(eq(eventDateOptions.eventId, eventId));
     if (existing.some(option => sameWhen(option, read.when))) throw validation({ startDate: 'That date is already an option.' });
     if (existing.length >= MAX_DATE_OPTIONS) throw limitExceeded('A vote can have 6 dates at most.');
@@ -45,6 +60,7 @@ export async function addDateOption(db: Db, actor: SessionUser, eventId: string,
 /** Takes a date out of the vote, with its ticks. */
 export async function removeDateOption(db: Db, actor: SessionUser, eventId: string, optionId: string, now = new Date()): Promise<void> {
   await requireOrganiser(db, actor, eventId);
+  await mustBeActive(db, eventId);
   await db.transaction(async tx => {
     // Whoever had ticked this date is told it's gone: their tick goes with it (review #1, F5). Read before the delete takes the ticks.
     const ticked = await tx.select({ userId: participants.userId }).from(eventDateVotes)
@@ -65,6 +81,7 @@ export async function removeDateOption(db: Db, actor: SessionUser, eventId: stri
 /** Ticks or unticks "I can make it". A date that was just picked or removed is reported as gone. */
 export async function setCanMake(db: Db, actor: SessionUser, eventId: string, optionId: string, canMake: boolean): Promise<void> {
   const me = await requireMember(db, actor, eventId);
+  await mustBeActive(db, eventId);
   const [option] = await db.select({ id: eventDateOptions.id }).from(eventDateOptions)
     .where(and(eq(eventDateOptions.id, optionId), eq(eventDateOptions.eventId, eventId)));
   if (!option) throw conflict(GONE);
@@ -88,7 +105,8 @@ export async function setCanMake(db: Db, actor: SessionUser, eventId: string, op
 export async function pickDate(db: Db, actor: SessionUser, eventId: string, optionId: string, now = new Date(), outbox?: Notice[]): Promise<EventWhen> {
   await requireOrganiser(db, actor, eventId);
   return db.transaction(async tx => {
-    const [event] = await tx.select({ title: events.title }).from(events).where(eq(events.id, eventId)).for('update');
+    const [event] = await tx.select({ title: events.title, cancelledAt: events.cancelledAt }).from(events).where(eq(events.id, eventId)).for('update');
+    if (event.cancelledAt) throw conflict(CANCELLED);
     const [option] = await tx.select().from(eventDateOptions)
       .where(and(eq(eventDateOptions.id, optionId), eq(eventDateOptions.eventId, eventId)));
     if (!option) throw conflict(GONE);
@@ -120,15 +138,22 @@ export async function getDateVote(db: Db, actor: SessionUser, eventId: string): 
     listMembers(db, eventId, 'answered'),
   ]);
   if (options.length === 0) return null;
+  const memberIds = new Set(members.map(member => member.participantId));
+  const shown = options.map(option => {
+    const ticked = new Set(votes.filter(vote => vote.optionId === option.id).map(vote => vote.participantId));
+    const names = members.filter(member => ticked.has(member.participantId)).map(member => member.name);
+    return {
+      id: option.id,
+      when: { startsAt: option.startsAt, endsAt: option.endsAt, allDay: option.allDay },
+      names,
+      youCanMake: ticked.has(me.participantId),
+      count: names.length,
+    };
+  });
+  const most = Math.max(...shown.map(option => option.count));
   return {
-    options: options.map(option => {
-      const ticked = new Set(votes.filter(vote => vote.optionId === option.id).map(vote => vote.participantId));
-      return {
-        id: option.id,
-        when: { startsAt: option.startsAt, endsAt: option.endsAt, allDay: option.allDay },
-        names: members.filter(member => ticked.has(member.participantId)).map(member => member.name),
-        youCanMake: ticked.has(me.participantId),
-      };
-    }),
+    options: shown.map(option => ({ ...option, leading: option.count > 0 && option.count === most })),
+    voted: new Set(votes.map(vote => vote.participantId).filter(id => memberIds.has(id))).size,
+    members: members.length,
   };
 }

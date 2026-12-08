@@ -3,8 +3,8 @@ import { z } from 'astro/zod';
 import { addDateOption, pickDate, removeDateOption, setCanMake } from '../lib/date-vote';
 import { getDb } from '../lib/db/client';
 import { siteUrl } from '../lib/env';
-import { checkEvent, createEvent, deleteEvent, eventFields, eventInputSchema, setAnswer, updateEvent } from '../lib/events';
-import { inviteByEmail, retryInvite, type InviteDeps } from '../lib/invites';
+import { cancelEvent, checkEvent, createEvent, deleteEvent, eventFields, eventInputSchema, setAnswer, updateEvent } from '../lib/events';
+import { inviteByEmail, nudgeUnanswered, removeInvite, retryInvite, type InviteDeps } from '../lib/invites';
 import { leaveEvent, removeMember } from '../lib/membership';
 import { joinByLink, resetJoinLink } from '../lib/join-links';
 import { getMailer } from '../lib/mail/mailer';
@@ -28,10 +28,13 @@ export const events = {
   }),
   update: defineAction({
     accept: 'form',
-    input: eventFields.extend({ eventId: id }).superRefine(checkEvent()),
-    handler: async ({ eventId, ...input }, context) => {
+    // The "Members can share the invite link" box sends "yes" when ticked, and a hidden "no" after it either way, so a form
+    // that leaves the field out changes nothing (a form's checkbox that is not ticked sends nothing at all).
+    input: eventFields.extend({ eventId: id, membersCanInvite: z.enum(['yes', 'no']).optional() }).superRefine(checkEvent()),
+    handler: async ({ eventId, membersCanInvite, ...input }, context) => {
       const outbox: Notice[] = [];
-      await runRule(() => updateEvent(getDb(), actorOf(context), eventId, input, new Date(), outbox));
+      const sharing = membersCanInvite === undefined ? undefined : membersCanInvite === 'yes';
+      await runRule(() => updateEvent(getDb(), actorOf(context), eventId, { ...input, membersCanInvite: sharing }, new Date(), outbox));
       await sendNotices(outbox);
     },
   }),
@@ -46,6 +49,18 @@ export const events = {
     input: z.object({ eventId: id, participantId: id }),
     handler: async ({ eventId, participantId }, context) => {
       await runRule(() => retryInvite(inviteDeps(), actorOf(context), eventId, participantId));
+    },
+  }),
+  nudge: defineAction({
+    accept: 'form',
+    input: z.object({ eventId: id }),
+    handler: ({ eventId }, context) => runRule(() => nudgeUnanswered(inviteDeps(), actorOf(context), eventId)),
+  }),
+  removeInvite: defineAction({
+    accept: 'form',
+    input: z.object({ eventId: id, participantId: id }),
+    handler: async ({ eventId, participantId }, context) => {
+      await runRule(() => removeInvite(getDb(), actorOf(context), eventId, participantId));
     },
   }),
   answer: defineAction({
@@ -103,6 +118,15 @@ export const events = {
     input: z.object({ eventId: id }),
     handler: async ({ eventId }, context) => {
       await runRule(() => deleteEvent(getDb(), actorOf(context), eventId));
+    },
+  }),
+  cancel: defineAction({
+    accept: 'form',
+    input: z.object({ eventId: id }),
+    handler: async ({ eventId }, context) => {
+      const outbox: Notice[] = [];
+      await runRule(() => cancelEvent(getDb(), actorOf(context), eventId, new Date(), outbox));
+      await sendNotices(outbox);
     },
   }),
   leave: defineAction({

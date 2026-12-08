@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { expectAccessible, joinedFriend, newEventAsOrganiser, seedMember, signIn, uniqueEmail } from './helpers';
+import { expectAccessible, joinedFriend, mailArrives, mailsTo, newEventAsOrganiser, seedMember, signIn, uniqueEmail } from './helpers';
 
 test('the design example, from receipt to paid', async ({ browser }) => {
   // Aina organises and pays; Fariq joins by link; Jun Hao and Mei are seeded members; Uncle Lim isn't on Kaboom.
@@ -90,6 +90,96 @@ test('the payer can reopen a bill before anyone has paid, and mark a payment by 
   await expect(aina.getByRole('button', { name: 'Reopen bill' })).toHaveCount(0);
   await aina.goto(eventUrl);
   await expect(aina.getByText('Closed · Everyone has paid')).toBeVisible();
+});
+
+// Review suggestions 3 and 4: a payer chasing a table had Remind one person at a time, and nothing at all for a guest or a missing meal.
+test('the payer can nudge for a meal, remind everyone who owes, and message a guest', async ({ browser }) => {
+  const aina = await (await browser.newContext()).newPage();
+  const eventUrl = await newEventAsOrganiser(aina, 'Aina');
+  const mei = await seedMember(new URL(eventUrl).pathname.split('/')[2], 'Mei');
+  await aina.goto(eventUrl);
+  await aina.getByRole('link', { name: 'Add a bill' }).click();
+  await aina.getByLabel('What it was').fill('Haidilao SS15');
+  await aina.getByLabel('Total').fill('100.00');
+  await aina.getByRole('button', { name: 'Save bill' }).click();
+  await expect(aina.getByRole('heading', { level: 1, name: 'Haidilao SS15' })).toBeVisible();
+  await aina.getByLabel('Your meal').fill('40.00');
+  await aina.getByRole('button', { name: 'Save' }).first().click();
+
+  // Mei has entered nothing: a nudge emails her, once a day.
+  await aina.getByRole('button', { name: 'Nudge Mei' }).click();
+  await expect(aina.getByText('Nudge sent.')).toBeVisible();
+  const nudge = await mailArrives(mei.email, 'Aina is waiting for your meal on Haidilao SS15');
+  expect(nudge.text).toContain('Enter my meal:');
+  await aina.getByRole('button', { name: 'Nudge Mei' }).click();
+  await expect(aina.getByText('Nudged today. You can nudge again tomorrow.')).toBeVisible();
+  expect(await mailsTo(mei.email, 'is waiting for your meal')).toHaveLength(1);
+
+  // Then the table: Mei's meal, a guest, and the bill closed.
+  await aina.getByRole('row', { name: /Mei/ }).getByLabel('Meal').fill('30.00');
+  await aina.getByRole('row', { name: /Mei/ }).getByRole('button', { name: 'Enter for them' }).click();
+  await expect(aina.getByRole('row', { name: /Mei/ })).toContainText('Approved');
+  await aina.getByLabel('Name').fill('Uncle Tan');
+  await aina.getByLabel('Their meal').fill('30.00');
+  await aina.getByRole('button', { name: 'Add', exact: true }).click();
+  await aina.getByRole('row', { name: /Uncle Tan/ }).getByRole('button', { name: 'Approve' }).click();
+  await expect(aina.getByRole('row', { name: /Uncle Tan/ })).toContainText('Approved');
+  await aina.getByRole('button', { name: 'Close bill' }).click();
+  await expect(aina.getByRole('button', { name: 'Reopen bill' })).toBeVisible();
+
+  // Remind everyone unpaid: Mei, once; the guest has no address here, and Aina paid.
+  await aina.getByRole('button', { name: 'Remind everyone unpaid' }).click();
+  await expect(aina.getByText('Reminder sent.')).toBeVisible();
+  expect((await mailArrives(mei.email, 'Reminder: you owe')).text).toContain('Aina sent you a reminder.');
+  await aina.getByRole('button', { name: 'Remind everyone unpaid' }).click();
+  await expect(aina.getByText('That person was already reminded today.')).toBeVisible();
+  expect(await mailsTo(mei.email, 'Reminder: you owe')).toHaveLength(1);
+
+  // The guest gets a message to copy into a chat, with the amount and who to pay.
+  await aina.getByText('Message Uncle Tan', { exact: true }).click();
+  const message = aina.getByLabel('Message for Uncle Tan');
+  await expect(message).toHaveValue(/^Hi Uncle Tan! Your share of Haidilao SS15 \(Steamboat Night\) is RM \d+\.\d\d\.\n\nPlease pay Aina when you can\.\n\nThanks!$/);
+  await expect(aina.getByRole('button', { name: 'Copy message' })).toBeVisible();
+  await expectAccessible(aina);
+});
+
+// Review F3 and suggestion 9: one tap for each person was a lot of taps for a table, and a guest the payer typed read as if the guest had.
+test('the payer approves everyone who is waiting in one tap, and the To do says a guest was added', async ({ browser }) => {
+  const aina = await (await browser.newContext()).newPage();
+  const eventUrl = await newEventAsOrganiser(aina, 'Aina');
+  const fariq = await joinedFriend(browser, aina, eventUrl, 'Fariq');
+  const mei = await joinedFriend(browser, aina, eventUrl, 'Mei');
+  await aina.goto(eventUrl);
+  await aina.getByRole('link', { name: 'Add a bill' }).click();
+  await aina.getByLabel('What it was').fill('Haidilao SS15');
+  await aina.getByLabel('Total').fill('100.00');
+  await aina.getByRole('button', { name: 'Save bill' }).click();
+  await expect(aina.getByRole('heading', { level: 1, name: 'Haidilao SS15' })).toBeVisible();
+  const billUrl = aina.url();
+  for (const [friend, meal] of [[fariq, '30.00'], [mei, '20.00']] as const) {
+    await friend.goto(billUrl);
+    await friend.getByLabel('Your meal').fill(meal);
+    await friend.getByRole('button', { name: 'Save' }).first().click();
+    await expect(friend.locator('.your-status')).toHaveText('Waiting for approval');
+  }
+  await aina.reload();
+  await aina.getByLabel('Name').fill('Uncle Tan');
+  await aina.getByLabel('Their meal').fill('25.00');
+  await aina.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(aina.getByRole('row', { name: /Uncle Tan/ })).toContainText('Waiting');
+
+  // The To do says the guest was added, not that they entered anything.
+  await aina.goto('/activity');
+  await expect(aina.getByText('Uncle Tan (not on Kaboom) was added to Haidilao SS15 with RM 25.00, ready for you to approve')).toBeVisible();
+  await expect(aina.getByText('Fariq entered RM 30.00 on Haidilao SS15')).toBeVisible();
+
+  await aina.goto(billUrl);
+  await expect(aina.getByRole('button', { name: 'Approve all waiting (3)' })).toBeVisible();
+  await expectAccessible(aina);
+  await aina.getByRole('button', { name: 'Approve all waiting (3)' }).click();
+  for (const name of ['Fariq', 'Mei', 'Uncle Tan']) await expect(aina.getByRole('row', { name: new RegExp(name) })).toContainText('Approved');
+  await expect(aina.getByRole('button', { name: /Approve all waiting/ })).toHaveCount(0);
+  await expect(aina.getByText('Left in the pool RM 25.00')).toBeVisible();
 });
 
 // Review F1: once a friend has paid, the payer couldn't fix a missed person or amount, and wasn't told why.

@@ -22,7 +22,7 @@ const saved = Astro.url.searchParams.get('saved') === '1';
       </div>
       <div class="profile-row">
         <dt>How to pay me</dt>
-        <dd>{profile.payDetails || 'Not added yet'}</dd>
+        <dd class="pay-note">{profile.payDetails || 'Not added yet'}</dd>
       </div>
       <div class="profile-row">
         <dt>Payment QR code</dt>

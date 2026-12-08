@@ -1,13 +1,14 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { recordActivity, userOfParticipant } from './activity';
 import type { Db } from './db/client';
-import { billPeople, billShares, bills, events, participants, profiles, user } from './db/schema';
-import { parsePersonKey, withBillLock } from './bills/access';
+import { billPeople, billShares, bills, emailLog, events, participants, profiles, user } from './db/schema';
+import { memberKey, mustManage, parsePersonKey, withBillLock } from './bills/access';
+import { billFacts } from './bills/log';
 import { startOfMalaysiaDay } from './datetime';
-import { conflict, forbidden, limitExceeded, notFound } from './errors';
+import { conflict, forbidden, limitExceeded, notFound, RuleError } from './errors';
 import { recordEmail } from './mail/log';
 import type { Mailer } from './mail/mailer';
-import { reminderEmail, type ReminderLine } from './mail/templates';
+import { noticeEmail, reminderEmail, type ReminderLine } from './mail/templates';
 import { getPayDetails } from './profiles';
 import type { SessionUser } from './session';
 
@@ -194,4 +195,81 @@ export async function remindNow(deps: ReminderDeps, actor: SessionUser, billId: 
     // The payer hears about a reminder for money owed to them, even one the organiser sent.
     to: [actor.id, claimed.subject.userId, claimed.payerUserId],
   }, now);
+}
+
+/**
+ * Remind everyone unpaid (review suggestion 4): Remind, for each person on Kaboom who still owes on a closed bill, in one go. Each
+ * is reminded as Remind does it, so someone already reminded today is left, not reminded twice. Someone not on Kaboom has no
+ * address here, and the payer and the actor are never reminded. Says how many were reminded, how many had been already today,
+ * and how many couldn't be reached.
+ */
+export async function remindEveryone(
+  deps: ReminderDeps, actor: SessionUser, billId: string, now = new Date(),
+): Promise<{ reminded: number; already: number; failed: number }> {
+  const keys = await withBillLock(deps.db, actor, billId, async (tx, bill) => {
+    mustManage(bill);
+    if (bill.status !== 'closed') throw conflict('This bill is still open.');
+    const owing = await tx.select({ participantId: billPeople.participantId }).from(billShares)
+      .innerJoin(billPeople, eq(billPeople.id, billShares.billPersonId))
+      .where(and(eq(billShares.billId, bill.billId), eq(billShares.paymentStatus, 'owed'), sql`${billShares.amountSen} > 0`));
+    return owing.flatMap(person => (person.participantId && person.participantId !== bill.payerParticipantId && person.participantId !== bill.actorParticipantId
+      ? [memberKey(person.participantId)] : []));
+  });
+  const outcome = { reminded: 0, already: 0, failed: 0 };
+  for (const key of keys) {
+    try {
+      await remindNow(deps, actor, billId, key, now);
+      outcome.reminded += 1;
+    } catch (error) {
+      // Reminded today: counted, and left. Paid in the meantime: nothing to remind. Anything else is a person who couldn't be reached.
+      if (error instanceof RuleError) outcome.already += error.kind === 'limit' ? 1 : 0;
+      else outcome.failed += 1;
+    }
+  }
+  return outcome;
+}
+
+/**
+ * Nudge (review suggestion 3): the payer or the organiser emails someone on Kaboom who hasn't entered their meal on an open bill
+ * split by meal, once a day for each person and bill. It goes though they turned the automatic emails off: a friend asked.
+ * It is written down as pending under the bill's lock, so a double tap sends one, and sent after the lock is released.
+ */
+export async function nudgeMeal(deps: ReminderDeps, actor: SessionUser, billId: string, participantId: string, now = new Date()): Promise<void> {
+  const claimed = await withBillLock(deps.db, actor, billId, async (tx, bill) => {
+    mustManage(bill);
+    if (bill.status !== 'open') throw conflict('This bill is closed.');
+    if (bill.splitMode !== 'by_meal') throw conflict('This bill is split equally, so there are no meals to enter.');
+    if (participantId === bill.actorParticipantId) throw conflict("That's you.");
+    const [person] = await tx.select({ name: user.name, email: user.email, answer: participants.answer })
+      .from(participants).innerJoin(user, eq(user.id, participants.userId))
+      .where(and(eq(participants.id, participantId), eq(participants.eventId, bill.eventId), isNull(participants.leftAt), ne(participants.answer, 'invited')));
+    if (!person) throw notFound();
+    const [entry] = await tx.select({ status: billPeople.status }).from(billPeople)
+      .where(and(eq(billPeople.billId, bill.billId), eq(billPeople.participantId, participantId)));
+    // Someone not going isn't on the bill, and anyone with an entry (waiting, approved, sent back, marked off) has been dealt with.
+    if (entry ? entry.status !== 'not_entered' : person.answer !== 'going') throw conflict(`${person.name} isn't one to nudge on this bill.`);
+    const [recent] = await tx.select({ id: emailLog.id }).from(emailLog).where(and(
+      eq(emailLog.kind, 'nudge'), eq(emailLog.billId, bill.billId), eq(emailLog.participantId, participantId),
+      ne(emailLog.status, 'failed'), gte(emailLog.createdAt, startOfMalaysiaDay(now)),
+    )).limit(1);
+    if (recent) throw limitExceeded('Nudged today. You can nudge again tomorrow.');
+    const [log] = await tx.insert(emailLog).values({ kind: 'nudge', toEmail: person.email, sentBy: actor.id, participantId, billId: bill.billId, status: 'pending', createdAt: now }).returning({ id: emailLog.id });
+    return { logId: log.id, email: person.email, facts: await billFacts(tx, bill.billId), eventId: bill.eventId };
+  });
+
+  const content = noticeEmail({
+    subject: `${actor.name} is waiting for your meal on ${claimed.facts.billDescription}`,
+    headline: `${actor.name} is waiting for your meal on ${claimed.facts.billDescription} (${claimed.facts.eventTitle}).`,
+    lines: ['Enter what you ate, so the bill can be split.'],
+    link: `${deps.baseUrl}/events/${claimed.eventId}/bills/${billId}`,
+    linkLabel: 'Enter my meal',
+  });
+  try {
+    await deps.mailer.send({ to: claimed.email, ...content });
+    await deps.db.update(emailLog).set({ status: 'sent' }).where(eq(emailLog.id, claimed.logId));
+  } catch (error) {
+    // A nudge that didn't go doesn't count: it can be tried again.
+    await deps.db.update(emailLog).set({ status: 'failed', error: error instanceof Error ? error.message : String(error) }).where(eq(emailLog.id, claimed.logId));
+    throw new Error('The nudge could not be sent.');
+  }
 }

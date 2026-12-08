@@ -46,15 +46,20 @@ if (result?.error) {
     <h1 class="page-title">Edit profile</h1>
     <form class="auth-form" method="POST" action={actions.account.saveProfile} enctype="multipart/form-data">
       <Field label="Display name" name="name" value={values.name} maxlength="50" autocomplete="name" required error={errors.name} />
-      <Field
-        label="How to pay me"
-        name="payDetails"
-        value={values.payDetails}
-        maxlength={PAY_DETAILS_MAX}
-        autocomplete="off"
-        hint="Shown to people who owe you, for example a DuitNow number."
-        error={errors.payDetails}
-      />
+      <div class="field">
+        <label for="field-payDetails">How to pay me</label>
+        <textarea
+          id="field-payDetails"
+          name="payDetails"
+          rows="4"
+          maxlength={PAY_DETAILS_MAX}
+          autocomplete="off"
+          aria-invalid={errors.payDetails ? 'true' : undefined}
+          aria-describedby={errors.payDetails ? 'field-payDetails-hint field-payDetails-error' : 'field-payDetails-hint'}
+        >{values.payDetails}</textarea>
+        <p class="field-hint" id="field-payDetails-hint">Shown to people who owe you. One way to pay on each line, for example a DuitNow number, then your bank account.</p>
+        <p class="field-error" id="field-payDetails-error">{errors.payDetails}</p>
+      </div>
       <div class="field">
         <label for="field-payQr">Payment QR code (optional)</label>
         {profile.qrVersion !== null && <img class="pay-qr" src={`/account/pay-qr?v=${profile.qrVersion}`} alt="Your payment QR code" />}

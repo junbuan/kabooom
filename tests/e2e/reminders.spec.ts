@@ -24,8 +24,9 @@ test("the payer reminds someone who hasn't paid, once a day", async ({ browser }
   await host.getByRole('button', { name: 'Save bill' }).click();
   await host.getByRole('button', { name: 'Close bill' }).click();
   await expect(host.getByText('Fariq RM 10.00')).toBeVisible();
-  // Only people who still owe can be reminded: not the payer, who paid with the bill.
-  await expect(host.getByRole('button', { name: /^Remind/ })).toHaveCount(1);
+  // Only people who still owe can be reminded: not the payer, who paid with the bill. (Remind everyone unpaid is one button for all.)
+  await expect(host.getByRole('button', { name: /^Remind (?!everyone)/ })).toHaveCount(1);
+  await expect(host.getByRole('button', { name: 'Remind everyone unpaid' })).toBeVisible();
   await host.getByRole('button', { name: 'Remind Fariq' }).click();
   await expect(host.getByRole('status')).toHaveText('Reminder sent.');
   await expectAccessible(host);
@@ -38,20 +39,22 @@ test.describe('the Account page', () => {
 
   test('turns automatic reminders off and on', async ({ page }) => {
     await page.goto('/account');
-    await expect(page.getByText('On', { exact: true })).toBeVisible();
+    // Two settings read On or Off now; this one is Automatic reminders.
+    const reminders = page.locator('.profile-row', { hasText: 'Automatic reminders' });
+    await expect(reminders).toContainText('On');
     await page.getByRole('link', { name: 'Edit profile' }).click();
     const box = page.getByLabel('Email me automatic reminders about money I owe');
     await expect(box).toBeChecked();
     await box.uncheck();
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByRole('status')).toHaveText('Saved.');
-    await expect(page.getByText('Off', { exact: true })).toBeVisible();
+    await expect(reminders).toContainText('Off');
     await expectAccessible(page);
     await page.getByRole('link', { name: 'Edit profile' }).click();
     await expect(page.getByLabel('Email me automatic reminders about money I owe')).not.toBeChecked();
     await page.getByLabel('Email me automatic reminders about money I owe').check();
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByRole('status')).toHaveText('Saved.');
-    await expect(page.getByText('On', { exact: true })).toBeVisible();
+    await expect(reminders).toContainText('On');
   });
 });

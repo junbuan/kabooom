@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { recordActivity } from './activity';
 import type { Db } from './db/client';
@@ -18,9 +18,17 @@ import type { SessionUser } from './session';
  * row stays so the bills they were on keep their names.
  */
 
+/** What a rule says when the organiser has cancelled the event it was asked to change (review F8). */
+export const CANCELLED = 'This event was cancelled.';
+
 /** An invitation still sending after this long is taken to be stuck, and can be sent again. */
 export const RETRY_AFTER_MS = 2 * 60 * 1000;
-const PAST_SHOWN = 30;
+/** An invitation that went out can be sent again once it is this old (Phase 1 §7.2: a 10-minute cooldown). */
+export const RESEND_AFTER_MS = 10 * 60 * 1000;
+/** How many past events History shows at first, and how many more each "Show older" adds. */
+export const PAST_SHOWN = 30;
+/** The most past events History will show, however far "Show older" has been pressed. */
+export const PAST_MAX = 300;
 
 /** An optional field of the event form. Astro sends one left empty as undefined, which reads as ''. */
 const optionalText = z.string().max(20).optional();
@@ -83,6 +91,8 @@ export interface EventInput {
   plan?: string;
   /** The New event form's token (review U1): sending the same form twice makes one event. Not part of editing. */
   submitToken?: string;
+  /** Editing only (review #14): whether members see the invite link too. Absent leaves it as it is. */
+  membersCanInvite?: boolean;
 }
 export interface EventTile extends EventWhen {
   id: string;
@@ -95,6 +105,8 @@ export interface EventTile extends EventWhen {
   answer: AnswerState;
   /** True while the event's date is being voted on (spec §6.3): its time reads "Date to be decided". */
   dateVoteOpen: boolean;
+  /** True once the organiser has cancelled it. */
+  cancelled: boolean;
 }
 export interface EventLists { invitations: EventTile[]; upcoming: EventTile[]; past: EventTile[]; olderPastHidden: boolean }
 /** An answer someone gave (spec §6.2); `invited` means they haven't answered yet. */
@@ -121,10 +133,16 @@ export interface EventView extends EventWhen {
   waitingCount: number;
   /** For the organiser: everyone invited who hasn't joined yet. Empty for anyone else. */
   invites: PendingInvite[];
-  /** For the organiser: the invite link's secret (spec §6.7). Null for anyone else. */
+  /** The invite link's secret (spec §6.7): the organiser's, and every member's when the organiser lets members share it. Null for anyone else. */
   joinToken: string | null;
+  /** Whether the organiser lets members share the invite link (review #14). */
+  membersCanInvite: boolean;
   /** True while the event's date is being voted on (spec §6.3). Everyone invited sees it, answered or not. */
   dateVoteOpen: boolean;
+  /** True once the organiser has cancelled it: it takes no more answers, invitations or edits (review F8). */
+  cancelled: boolean;
+  /** True once its last day is over and its date isn't being voted on (review F7). It still takes answers: bills are split afterwards. */
+  ended: boolean;
 }
 export interface MemberContext { eventId: string; participantId: string; isOrganiser: boolean }
 
@@ -199,7 +217,10 @@ export async function updateEvent(db: Db, actor: SessionUser, eventId: string, i
   await db.transaction(async tx => {
     const [before] = await tx.select().from(events).where(eq(events.id, eventId)).for('update');
     if (!before) throw notFound();
-    await tx.update(events).set({ title, location: place, description: plan, ...when, updatedAt: now }).where(eq(events.id, eventId));
+    if (before.cancelledAt) throw conflict(CANCELLED);
+    // Who may share the link is a setting, not a change to the event: nobody is told about it, and a form that doesn't send it keeps it.
+    const sharing = input.membersCanInvite === undefined ? {} : { membersCanInvite: input.membersCanInvite };
+    await tx.update(events).set({ title, location: place, description: plan, ...when, ...sharing, updatedAt: now }).where(eq(events.id, eventId));
     const changes = eventChanges(before, { title, place, plan, when }, now);
     if (changes.length > 0) {
       const audience = await eventAudience(tx, eventId);
@@ -274,10 +295,23 @@ export function memberContext(eventId: string, row: { id: string; role: string; 
   return { eventId, participantId: row.id, isOrganiser: row.role === 'host' };
 }
 
-/** Whether an unanswered invitation may be sent again: its email failed, or it has been sending for too long. */
-export function canRetryInvite(row: { sendStatus: string; lastSentAt: Date | null; invitedAt: Date }, now: Date): boolean {
+type Sending = { sendStatus: string; lastSentAt: Date | null; invitedAt: Date };
+
+/**
+ * Whether an unanswered invitation may be sent again (review F6): its email failed, it has been sending for too long, or it went
+ * out at least ten minutes ago. Sent again, it gets a new link, and the old one stops working.
+ */
+export function canRetryInvite(row: Sending, now: Date): boolean {
   if (row.sendStatus === 'failed') return true;
-  return row.sendStatus === 'pending' && now.getTime() - (row.lastSentAt ?? row.invitedAt).getTime() > RETRY_AFTER_MS;
+  const since = now.getTime() - (row.lastSentAt ?? row.invitedAt).getTime();
+  return row.sendStatus === 'pending' ? since > RETRY_AFTER_MS : since >= RESEND_AFTER_MS;
+}
+
+/** Whole minutes until an invitation may be sent again, at least 1; 0 when it already may. */
+export function minutesUntilResend(row: Sending, now: Date): number {
+  if (canRetryInvite(row, now)) return 0;
+  const since = now.getTime() - (row.lastSentAt ?? row.invitedAt).getTime();
+  return Math.max(1, Math.ceil(((row.sendStatus === 'pending' ? RETRY_AFTER_MS : RESEND_AFTER_MS) - since) / 60_000));
 }
 
 /**
@@ -289,6 +323,37 @@ export async function eventAudience(db: Db, eventId: string): Promise<string[]> 
   const rows = await db.select({ userId: participants.userId }).from(participants)
     .where(and(eq(participants.eventId, eventId), isNull(participants.leftAt), isNotNull(participants.userId)));
   return rows.map(row => row.userId!);
+}
+
+/**
+ * Refuses with "This event was cancelled." once the organiser has cancelled it. A rule that adds to or changes the event calls it
+ * after it has let the actor in, so an outsider still can't tell that an event exists.
+ */
+export async function mustBeActive(db: Db, eventId: string): Promise<void> {
+  const [event] = await db.select({ cancelledAt: events.cancelledAt }).from(events).where(eq(events.id, eventId));
+  if (!event) throw notFound();
+  if (event.cancelledAt) throw conflict(CANCELLED);
+}
+
+/**
+ * Cancels an event (review F8): it takes no more answers, invitations, joins, date votes or edits, leaves Coming up and
+ * Invitations, and is kept in History marked cancelled. Its bills are untouched: a cancelled trip can still leave one to split.
+ * Only the organiser may; cancelling twice changes nothing. Everyone in the event is told in Activity, and by `outbox`.
+ */
+export async function cancelEvent(db: Db, actor: SessionUser, eventId: string, now = new Date(), outbox?: Notice[]): Promise<void> {
+  await db.transaction(async tx => {
+    // The event's row first, "for no key update", like every rule that changes what an event is (see deleteEvent).
+    const [event] = await tx.select({ title: events.title, cancelledAt: events.cancelledAt }).from(events).where(eq(events.id, eventId)).for('no key update');
+    if (!event) throw notFound();
+    await requireOrganiser(tx, actor, eventId);
+    if (event.cancelledAt) return;
+    await tx.update(events).set({ cancelledAt: now, updatedAt: now }).where(eq(events.id, eventId));
+    const audience = await eventAudience(tx, eventId);
+    await recordActivity(tx, {
+      kind: 'event_cancelled', eventId, actorUserId: actor.id, details: { actorName: actor.name, eventTitle: event.title }, to: [actor.id, ...audience],
+    }, now);
+    outbox?.push({ kind: 'event_cancelled', eventId, actorUserId: actor.id, actorName: actor.name, eventTitle: event.title, to: audience });
+  });
 }
 
 /** Whether an event's date vote is open, as a column: exactly when it has date options (spec §6.3). */
@@ -326,8 +391,12 @@ export async function getEventForUser(db: Db, actor: SessionUser, eventId: strin
     members: [],
     waitingCount: 0,
     invites: [],
-    joinToken: isOrganiser ? event.joinToken : null,
+    // Members see the link when the organiser lets them; someone invited who hasn't answered is not a member yet.
+    joinToken: isOrganiser || (joined && event.membersCanInvite) ? event.joinToken : null,
+    membersCanInvite: event.membersCanInvite,
     dateVoteOpen: Boolean(found.dateVoteOpen),
+    cancelled: event.cancelledAt !== null,
+    ended: !found.dateVoteOpen && isPastEvent(event, now),
   };
   if (!joined) return view;
 
@@ -336,7 +405,7 @@ export async function getEventForUser(db: Db, actor: SessionUser, eventId: strin
   const [members, waiting] = await Promise.all([
     listMembers(db, eventId, 'answered'),
     db.select().from(participants)
-      .where(and(eq(participants.eventId, eventId), eq(participants.role, 'guest'), eq(participants.answer, 'invited')))
+      .where(and(eq(participants.eventId, eventId), eq(participants.role, 'guest'), eq(participants.answer, 'invited'), isNull(participants.leftAt)))
       .orderBy(asc(participants.invitedAt), asc(participants.id)),
   ]);
   view.members = members.sort((a, b) => rank[a.answer] - rank[b.answer]);
@@ -360,47 +429,52 @@ export type EventScope = 'all' | 'current' | 'past';
 
 /**
  * The actor's events (spec §5): invitations not yet joined, whatever their date, since bills are often split
- * after the event; then upcoming and past ones they've joined.
+ * after the event; then upcoming and past ones they've joined. `pastShown` is how many of the most recent past events to list
+ * (History's "Show older" raises it); it is kept between 1 and PAST_MAX.
  */
-export async function listEventsForUser(db: Db, actor: SessionUser, now = new Date(), scope: EventScope = 'all'): Promise<EventLists> {
+export async function listEventsForUser(
+  db: Db, actor: SessionUser, now = new Date(), scope: EventScope = 'all', pastShown: number = PAST_SHOWN,
+): Promise<EventLists> {
+  const shown = Math.min(Math.max(Math.trunc(pastShown) || PAST_SHOWN, 1), PAST_MAX);
   const memberCount = sql<number>`(select count(*)::int from ${participants} p2 where p2.event_id = ${events.id} and p2.answer = 'going' and p2.left_at is null)`;
   const endOrStart = sql`coalesce(${events.endsAt}, ${events.startsAt})`;
   // Over, as isPast below: it ended (or started) before today began in Malaysia, and its date isn't being voted on.
   const over = sql`(not ${voteOpen} and ${endOrStart} < ${startOfMalaysiaDay(now)})`;
-  const inScope = scope === 'current' ? sql`(${participants.answer} = 'invited' or not ${over})`
-    : scope === 'past' ? and(inArray(participants.answer, ['going', 'maybe']), over)
+  // A cancelled event isn't coming up and isn't an invitation to answer; it is History's, whenever it was to be (review F8).
+  const inScope = scope === 'current' ? and(isNull(events.cancelledAt), sql`(${participants.answer} = 'invited' or not ${over})`)
+    : scope === 'past' ? and(inArray(participants.answer, ['going', 'maybe']), or(over, isNotNull(events.cancelledAt)))
     : undefined;
   const query = db
     .select({
       id: events.id, title: events.title, startsAt: events.startsAt, endsAt: events.endsAt, allDay: events.allDay,
-      place: events.location, answer: participants.answer, role: participants.role, memberCount, dateVoteOpen: voteOpen,
+      place: events.location, answer: participants.answer, role: participants.role, memberCount, dateVoteOpen: voteOpen, cancelledAt: events.cancelledAt,
     })
     .from(participants)
     .innerJoin(events, eq(events.id, participants.eventId))
     .where(and(eq(participants.userId, actor.id), isNull(participants.leftAt), inScope));
   // History shows the most recent past events, so only those (and one more, to know whether any are hidden) are read.
   const rows = scope === 'past'
-    ? await query.orderBy(desc(endOrStart), desc(events.startsAt), asc(events.id)).limit(PAST_SHOWN + 1)
+    ? await query.orderBy(desc(endOrStart), desc(events.startsAt), asc(events.id)).limit(shown + 1)
     : await query.orderBy(asc(events.startsAt), asc(events.id));
 
   const tile = (r: (typeof rows)[number]): EventTile => ({
     id: r.id, title: r.title, startsAt: r.startsAt, endsAt: r.endsAt, allDay: r.allDay, place: r.place,
     memberCount: Number(r.memberCount), isOrganiser: r.role === 'host', answer: r.answer as AnswerState,
-    dateVoteOpen: Boolean(r.dateVoteOpen),
+    dateVoteOpen: Boolean(r.dateVoteOpen), cancelled: r.cancelledAt !== null,
   });
-  const invitations = rows.filter(r => r.answer === 'invited').map(tile);
+  const invitations = rows.filter(r => r.answer === 'invited' && r.cancelledAt === null).map(tile);
   // While the date is being voted on, the stored date is only a guess: the event stays upcoming, so people can
   // find it to vote, until a date is picked (spec §6.3).
   const isPast = (r: (typeof rows)[number]) => !r.dateVoteOpen && isPastEvent(r, now);
   // An event that started earlier but hasn't ended yet, like a trip, is still upcoming (spec §6.4).
   // Everything you've answered, Can't go included, so you can change your mind (spec §6.1).
-  const upcoming = rows.filter(r => r.answer !== 'invited' && !isPast(r)).map(tile);
+  const upcoming = rows.filter(r => r.answer !== 'invited' && r.cancelledAt === null && !isPast(r)).map(tile);
   // Most recent first, by when each ended.
   const endOf = (e: EventTile) => (e.endsAt ?? e.startsAt).getTime();
   // History keeps the events you went to, or might have: Going and Maybe.
-  const allPast = rows.filter(r => (r.answer === 'going' || r.answer === 'maybe') && isPast(r)).map(tile)
+  const allPast = rows.filter(r => (r.answer === 'going' || r.answer === 'maybe') && (r.cancelledAt !== null || isPast(r))).map(tile)
     .sort((a, b) => endOf(b) - endOf(a) || b.startsAt.getTime() - a.startsAt.getTime());
-  return { invitations, upcoming, past: allPast.slice(0, PAST_SHOWN), olderPastHidden: allPast.length > PAST_SHOWN };
+  return { invitations, upcoming, past: allPast.slice(0, shown), olderPastHidden: allPast.length > shown };
 }
 
 /**
@@ -410,8 +484,9 @@ export async function listEventsForUser(db: Db, actor: SessionUser, now = new Da
 export async function setAnswer(db: Db, actor: SessionUser, eventId: string, answer: Answer, now = new Date()): Promise<void> {
   const row = await myRow(db, actor, eventId);
   if (!row || row.leftAt) throw notFound();
-  const [event] = await db.select({ title: events.title, hostId: events.hostId }).from(events).where(eq(events.id, eventId));
+  const [event] = await db.select({ title: events.title, hostId: events.hostId, cancelledAt: events.cancelledAt }).from(events).where(eq(events.id, eventId));
   if (!event) throw notFound();
+  if (event.cancelledAt) throw conflict(CANCELLED);
   if (row.role === 'host') throw conflict("You're organising, so you're always going.");
   if (row.answer === answer) return;
   await db.transaction(async tx => {
