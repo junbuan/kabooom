@@ -2,7 +2,7 @@
 import { actions } from 'astro:actions';
 import AppLayout from '../../../../../layouts/AppLayout.astro';
 import PaymentDetails from '../../../../../components/PaymentDetails.astro';
-import { billHeadline, billRateLine, closeHint, personStatusLabel, shareDetail, shareStatusLine, yourStatusLine } from '../../../../../lib/bills/copy';
+import { billHeadline, billRateLine, closeHint, lockedLine, personStatusLabel, shareDetail, shareStatusLine, yourStatusLine } from '../../../../../lib/bills/copy';
 import { getBillForUser, type BillPersonView, type BillView } from '../../../../../lib/bills/read';
 import { getDb } from '../../../../../lib/db/client';
 import { RuleError } from '../../../../../lib/errors';
@@ -57,6 +57,10 @@ const myShareLine = myShare ? shareStatusLine(myShare, bill.payer.name) : null;
 const others = bill.people.filter(person => !person.isYou);
 // Payment details start open where you still have something to pay.
 const payDetailsOpen = myShare !== null && myShare.paymentStatus !== 'paid';
+// Closed, run by you, and no longer reopenable: someone has paid (or says so). Say so, and how to add what was missed (review F1).
+const lockedBy = !open && bill.canManage && !bill.canReopen
+  ? bill.people.filter(person => !person.isPayer && person.share && person.share.amountSen > 0 && person.share.paymentStatus !== 'owed').map(person => person.name)
+  : [];
 ---
 <AppLayout title={bill.description}>
   <div class="bill-page">
@@ -282,6 +286,14 @@ const payDetailsOpen = myShare !== null && myShare.paymentStatus !== 'paid';
             <button class="btn secondary" type="submit">Reopen bill</button>
             <p class="field-hint">Nobody has paid yet, so the shares can still change.</p>
           </form>
+        )}
+        {lockedBy.length > 0 && (
+          <section class="locked-bill" aria-labelledby="locked-heading">
+            <h2 id="locked-heading" class="visually-hidden">This bill is locked</h2>
+            <p>{lockedLine(lockedBy)}</p>
+            <p class="event-note">Forgot someone, or got an amount wrong? Add a bill for the difference.</p>
+            <div><a class="btn secondary small" href={`/events/${bill.eventId}/bills/new?extra=${bill.id}`}>Add a bill for the difference</a></div>
+          </section>
         )}
       </>
     )}

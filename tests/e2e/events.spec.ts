@@ -26,6 +26,20 @@ test('an organiser creates an event and finds it on Home under Coming up', async
   await expectAccessible(page);
 });
 
+// Review U1: a double tap on Create event used to make two events.
+test('a double tap on Create event makes one event', async ({ page }) => {
+  await signIn(page, uniqueEmail('host'), 'Aina');
+  await page.goto('/events/new');
+  await page.getByLabel('Title').fill('Double Tap Dinner');
+  await page.getByLabel('Start date').fill(EVENT_DATE);
+  await page.getByLabel('Start time').fill('19:00');
+  await page.getByLabel('Place').fill('Haidilao SS15');
+  await page.getByRole('button', { name: 'Create event' }).dblclick();
+  await expect(page.getByRole('heading', { level: 1, name: 'Double Tap Dinner' })).toBeVisible();
+  await page.goto('/events');
+  await expect(page.getByRole('link', { name: /Double Tap Dinner/ })).toHaveCount(1);
+});
+
 test('the new event form keeps what was typed and explains a mistake beside the field', async ({ page }) => {
   await signIn(page, uniqueEmail('host'), 'Aina');
   await page.goto('/events/new');
@@ -69,6 +83,9 @@ test('the plan keeps its lines, shows HTML as text and opens links in a new tab'
   const drive = plan.getByRole('link', { name: 'https://drive.google.com/drive/folders/abc' });
   await expect(drive).toHaveAttribute('target', '_blank');
   await expect(drive).toHaveAttribute('rel', 'noopener noreferrer nofollow');
+  // Review U5: a link in the plan looks like a link, not like the words around it.
+  await expect(drive).toHaveCSS('text-decoration-line', 'underline');
+  await expect(drive).not.toHaveCSS('color', await plan.evaluate(el => getComputedStyle(el).color));
   await expect(plan).toContainText('<b>not bold</b>');
   await expect(plan.locator('b')).toHaveCount(0);
   await expectAccessible(page);

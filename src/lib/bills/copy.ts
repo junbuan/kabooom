@@ -116,6 +116,16 @@ export function shareStatusLine(share: { amountSen: number; paymentStatus: Payme
   return null;
 }
 
+/**
+ * Why a closed bill can't be reopened any more, for the people who run it (review F1): who has paid, so its shares are
+ * locked. Names more than two are cut to two and a count.
+ */
+export function lockedLine(names: readonly string[]): string {
+  const rest = names.length - 2;
+  const who = names.length <= 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')} and ${rest} ${rest === 1 ? 'other' : 'others'}`;
+  return `${who} ${names.length === 1 ? 'has' : 'have'} already paid, so this bill is locked and its shares can't change.`;
+}
+
 /** The totals under a list of bills, showing only what isn't zero (spec §6.1); null when nothing is owed either way. */
 export function totalsLine(youOweSen: number, owedToYouSen: number): string | null {
   const parts = [

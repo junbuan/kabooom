@@ -13,15 +13,18 @@ interface Props {
   submitLabel: string;
   /** Which event, when editing one. */
   eventId?: string;
+  /** On the New event form: this form's own token, so sending it twice makes one event. */
+  submitToken?: string;
 }
 
-const { action, values, errors, formError, submitLabel, eventId } = Astro.props;
+const { action, values, errors, formError, submitLabel, eventId, submitToken } = Astro.props;
 // A new event can start on a best guess and let people vote on the date afterwards (spec §6.3).
 const whenHints = ['Leave the times empty for an all-day plan.'];
 if (!eventId) whenHints.push('Not sure of the date yet? Make your best guess, then let people vote from the event page.');
 ---
 <form class="auth-form event-form" method="POST" action={action}>
   {eventId && <input type="hidden" name="eventId" value={eventId} />}
+  {submitToken && <input type="hidden" name="submitToken" value={submitToken} />}
   <Field label="Title" name="title" value={values.title} maxlength="80" required error={errors.title} />
   <WhenFields values={values} errors={errors} hints={whenHints} />
   <Field label="Place" name="place" value={values.place} maxlength="120" required error={errors.place} />

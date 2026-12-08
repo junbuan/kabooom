@@ -59,6 +59,40 @@ describe('creating an event', () => {
     const aina = await addUser(t.db, 'Aina');
     await expect(createEvent(t.db, aina, { ...details, startDate: '2026-01-10' }, now)).resolves.toHaveProperty('id');
   });
+
+  // Review U1: a double tap on Create event sent the form twice, and made two events.
+  it('makes one event when the same form is sent twice at once', async () => {
+    const aina = await addUser(t.db, 'Aina');
+    const form = { ...details, submitToken: 'form-0001' };
+    const [first, second, third] = await Promise.all([createEvent(t.db, aina, form, now), createEvent(t.db, aina, form, now), createEvent(t.db, aina, form, now)]);
+    expect(second.id).toBe(first.id);
+    expect(third.id).toBe(first.id);
+    expect(await t.db.select({ id: events.id }).from(events).where(eq(events.hostId, aina.id))).toHaveLength(1);
+    expect(await t.db.select({ id: participants.id }).from(participants).where(eq(participants.eventId, first.id))).toHaveLength(1);
+  });
+
+  it('gives back the same event when the same form is sent again afterwards', async () => {
+    const aina = await addUser(t.db, 'Aina');
+    const first = await createEvent(t.db, aina, { ...details, submitToken: 'form-0002' }, now);
+    expect((await createEvent(t.db, aina, { ...details, submitToken: 'form-0002' }, new Date(now.getTime() + 60_000))).id).toBe(first.id);
+  });
+
+  it('makes an event for each form, and for every send that has no token', async () => {
+    const aina = await addUser(t.db, 'Aina');
+    const ids = new Set([
+      (await createEvent(t.db, aina, { ...details, submitToken: 'form-0003' }, now)).id,
+      (await createEvent(t.db, aina, { ...details, submitToken: 'form-0004' }, now)).id,
+      (await createEvent(t.db, aina, details, now)).id,
+      (await createEvent(t.db, aina, details, now)).id,
+    ]);
+    expect(ids.size).toBe(4);
+  });
+
+  it("never mistakes someone else's form for the same send", async () => {
+    const [aina, mei] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Mei')];
+    const first = await createEvent(t.db, aina, { ...details, submitToken: 'form-0005' }, now);
+    expect((await createEvent(t.db, mei, { ...details, submitToken: 'form-0005' }, now)).id).not.toBe(first.id);
+  });
 });
 
 describe('seeing an event', () => {

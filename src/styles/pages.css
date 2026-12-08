@@ -192,6 +192,9 @@
 .event-section { display: grid; gap: 14px; }
 /* A plan keeps its author's line breaks; a long address may break anywhere. */
 .plan-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Its web addresses look like what they are, or nobody taps them (review U5). */
+.plan-text a { color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .plan-text a:hover { text-decoration-thickness: 2px; } }
 .member-list, .invite-list { display: grid; gap: 2px; padding: 0; list-style: none; }
 .member-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 40px; }
 /* The organiser's Remove sits at the end of a row; opened, its question takes the whole row beneath the name. */
@@ -309,6 +312,9 @@
 .guest-form input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .close-form .btn { justify-self: start; }
 .share-list { display: grid; gap: 6px; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+
+/* A closed bill someone has paid on: why it can't change any more, and the way round it (review F1). */
+.locked-bill { display: grid; gap: 8px; justify-items: start; padding: 16px 18px; border-radius: 18px; background: var(--panel); }
 
 /* A closed bill. */
 .your-share { display: grid; gap: 8px; justify-items: start; padding: 20px 22px; border-radius: 22px; background: var(--panel); }

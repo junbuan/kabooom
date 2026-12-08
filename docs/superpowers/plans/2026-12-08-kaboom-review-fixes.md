@@ -11,7 +11,7 @@
 - A task starts from a failing test where one can pin the behaviour (the review's own repro where it gave one), and ends with that test passing. Layout fixes are measured in a browser at 320, 390, 1149, 1150 and 1920 px, before and after.
 - Every existing test passes unchanged unless a task names the edit. `npm run check` stays at 0 errors.
 - The split arithmetic, stored shares and every sum of money are not touched.
-- One additive migration (Task C1). No column is dropped, renamed or made stricter.
+- Migrations are additive (Tasks A2 and C1). No column is dropped, renamed or made stricter.
 - Every new rule that changes more than one row locks the event first, then the person, then the bills, each "for no key update", as `membership.ts` and `events.ts` do; a test per rule uses `tests/integration/helpers/locks.ts`.
 - Everything still works without JavaScript; scripts only add to it.
 - Copy is plain and never assumes anyone's pronouns.
@@ -25,7 +25,7 @@ After a part's last task: `npx astro check`; `npx vitest run`; the browser specs
 ## Part A: fix first
 
 - **A1 (U2).** `src/middleware.ts` sets `Cache-Control: no-store` on every response while `locals.user` is set, unless the response already carries its own. Test (`tests/e2e/session.spec.ts`): sign in, open Account, Sign out, press Back: the page doesn't show the name or email.
-- **A2 (U1, #11).** `src/scripts/submit-once.ts` (disables a form's buttons a moment after the first send, ignores a second, undoes it when the page is restored); wired in `main.ts`. `createEvent` takes a per-person advisory lock and returns an event the same person made with the same fields in the last 15 seconds. Tests: `tests/unit/submit-once.test.ts`; `tests/integration/events.test.ts`; `tests/e2e/events.spec.ts` (a double-click leaves one event).
+- **A2 (U1, #11).** `src/scripts/submit-once.ts` (disables a form's buttons a moment after the first send, ignores a second, undoes it when the page is restored); wired in `main.ts`. The New event form carries a token (`events.submit_token`, migration `0012`); `createEvent` takes a per-person advisory lock and gives back the event a token already made. Tests: `tests/unit/submit-once.test.ts`; `tests/integration/events.test.ts`; `tests/e2e/events.spec.ts` (a double-click leaves one event).
 - **A3 (U5).** `.plan-text a` underlined and coloured. Test: computed style in `events.spec.ts`.
 - **A4 (F1, #2).** The closed bill's page, for the payer and organiser, when it can't be reopened: a notice naming who has paid and saying the bill is locked, and **Add a bill for the difference** linking to `bills/new?extra=<bill id>`, which fills the description (`<description> (extra)`, within 80 characters) and the currency. Test: `tests/e2e/settle.spec.ts`.
 - **A5 (F2, #10).** `BillForm` shows "Same currency as the last bill in this event (CHF). Change" when the currency was carried over. Test: `tests/e2e/currency.spec.ts`.
@@ -42,7 +42,7 @@ After a part's last task: `npx astro check`; `npx vitest run`; the browser specs
 
 ## Part C: telling people (#1)
 
-- **C1.** Migration `0012`: `events.cancelled_at`, `events.members_can_invite`, `profiles.notices_off`. Generated with `npm run db:generate`.
+- **C1.** Migration `0013`: `events.cancelled_at`, `events.members_can_invite`, `profiles.notices_off`. Generated with `npm run db:generate`.
 - **C2.** An audience helper (`src/lib/events.ts`: `eventAudience`), and `updateEvent`, `pickDate`, `addDateOption`, `removeDateOption` write their lines to it. Tests: `tests/integration/activity-events.test.ts`, `date-vote.test.ts`.
 - **C3.** `hasTodo` in `src/lib/todo.ts`; `AppLayout` puts `data-todo` on `<main>` and the dot on the nav's Activity link; `src/scripts/rail.ts` updates it after each swap. Tests: `tests/integration/todo.test.ts` (agrees with `listTodo` in every scenario the file builds), `tests/e2e/shell.spec.ts`.
 - **C4.** `src/lib/notify.ts` (`deliverNotices`), `noticeEmail` in `src/lib/mail/templates.ts`, the opt-out ("Emails about changes") in `src/lib/account.ts`, `src/lib/profiles.ts` and the Account pages; `updateEvent`, `pickDate`, `closeBill`, `markIPaid`, `sendBack` (and, in Part D, cancel and hand over) return what to send and the actions deliver it. Tests: `tests/integration/notify.test.ts` (not the actor, not an opted-out person, the 30-minute limit, a failing mailer changes nothing), `tests/unit/mail.test.ts`.

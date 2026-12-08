@@ -92,6 +92,39 @@ test('the payer can reopen a bill before anyone has paid, and mark a payment by 
   await expect(aina.getByText('Closed · Everyone has paid')).toBeVisible();
 });
 
+// Review F1: once a friend has paid, the payer couldn't fix a missed person or amount, and wasn't told why.
+test('a bill someone has paid on says it is locked, and offers a new bill for the difference', async ({ browser }) => {
+  const aina = await (await browser.newContext()).newPage();
+  const eventUrl = await newEventAsOrganiser(aina, 'Aina');
+  await seedMember(new URL(eventUrl).pathname.split('/')[2], 'Mei');
+  await aina.goto(eventUrl);
+  await aina.getByRole('link', { name: 'Add a bill' }).click();
+  await aina.getByLabel('What it was').fill('Boba run');
+  await aina.getByLabel('Total').fill('20.00');
+  await aina.getByLabel('Equally').check();
+  await aina.getByRole('button', { name: 'Save bill' }).click();
+  await aina.getByRole('button', { name: 'Close bill' }).click();
+  // Nobody has paid yet: the bill can still be reopened, so nothing says it is locked.
+  await expect(aina.getByRole('button', { name: 'Reopen bill' })).toBeVisible();
+  await expect(aina.getByText(/so this bill is locked/)).toHaveCount(0);
+
+  await aina.getByRole('button', { name: 'Mark paid' }).click();
+  await expect(aina.getByText("Mei has already paid, so this bill is locked and its shares can't change.")).toBeVisible();
+  await expectAccessible(aina);
+  await aina.getByRole('link', { name: 'Add a bill for the difference' }).click();
+  await expect(aina.getByRole('heading', { level: 1, name: 'Add a bill' })).toBeVisible();
+  await expect(aina.getByLabel('What it was')).toHaveValue('Boba run (extra)');
+  await expect(aina.getByText('This adds to Boba run, which is locked.')).toBeVisible();
+  await aina.getByLabel('Total').fill('5.00');
+  await aina.getByRole('button', { name: 'Save bill' }).click();
+  await expect(aina.getByRole('heading', { level: 1, name: 'Boba run (extra)' })).toBeVisible();
+
+  // Something that isn't a bill of this event is ignored, not an error.
+  await aina.goto(`${eventUrl}/bills/new?extra=not-a-bill`);
+  await expect(aina.getByLabel('What it was')).toHaveValue('');
+  await expect(aina.getByText(/which is locked/)).toHaveCount(0);
+});
+
 test('a replaced payment QR code shows at once', async ({ page }) => {
   await signIn(page, uniqueEmail('qr'), 'Aina');
   await page.goto('/account/edit');

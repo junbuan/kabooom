@@ -80,9 +80,15 @@ export const events = pgTable('events', {
   // The shareable invite link's secret (spec §6.7): 32 random hex characters from Postgres, for every event,
   // including the ones that existed before. Resetting the link sets it back to the default, drawing a new one.
   joinToken: text('join_token').notNull().unique().default(sql`replace(gen_random_uuid()::text, '-', '')`),
+  // The New event form's own token, so the same form sent twice (a double tap) makes one event. Null for an event made without one.
+  submitToken: text('submit_token'),
   createdAt: at('created_at').notNull().defaultNow(),
   updatedAt: at('updated_at').notNull().defaultNow(),
-}, t => [index('events_host_id_idx').on(t.hostId), index('events_starts_at_idx').on(t.startsAt)]);
+}, t => [
+  index('events_host_id_idx').on(t.hostId),
+  index('events_starts_at_idx').on(t.startsAt),
+  uniqueIndex('events_host_submit_token_idx').on(t.hostId, t.submitToken).where(sql`${t.submitToken} is not null`),
+]);
 
 /**
  * One row per person per event (Phase 1 §6.3): an invitation until an account is attached, and a

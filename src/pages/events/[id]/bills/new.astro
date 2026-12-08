@@ -2,9 +2,9 @@
 import { actions } from 'astro:actions';
 import AppLayout from '../../../../layouts/AppLayout.astro';
 import BillForm from '../../../../components/BillForm.astro';
-import { lastBillCurrency } from '../../../../lib/bills/read';
+import { getBillForUser, lastBillCurrency } from '../../../../lib/bills/read';
 import { canReread, placeErrors, sentValues, type BillFormValues } from '../../../../lib/bills/form';
-import { CURRENCIES } from '../../../../lib/currency';
+import { CURRENCIES, RINGGIT } from '../../../../lib/currency';
 import { getDb } from '../../../../lib/db/client';
 import { RuleError } from '../../../../lib/errors';
 import { getEventForUser, type EventView } from '../../../../lib/events';
@@ -32,6 +32,23 @@ let values: BillFormValues = {
   description: '', total: '', splitMode: 'by_meal', payerParticipantId: event.you.participantId, ringgit: '',
   currency: await lastBillCurrency(getDb(), event.id),
 };
+let carried: { currency: string; reason: string } | null = values.currency === RINGGIT ? null : { currency: values.currency, reason: 'the last bill in this event' };
+// "Add a bill for the difference" on a locked bill (review F1): the new bill starts as that bill's extra, in its currency.
+// Anything that isn't a bill of this event is ignored.
+let extraOf: string | null = null;
+const extraId = Astro.url.searchParams.get('extra');
+if (extraId) {
+  try {
+    const extra = await getBillForUser(getDb(), user, extraId);
+    if (extra.eventId === event.id) {
+      extraOf = extra.description;
+      values = { ...values, description: `${extra.description.slice(0, 72)} (extra)`, currency: extra.currency };
+      carried = extra.currency === RINGGIT ? null : { currency: extra.currency, reason: 'the bill this adds to' };
+    }
+  } catch (error) {
+    if (!(error instanceof RuleError && error.kind === 'not_found')) throw error;
+  }
+}
 let placed: ReturnType<typeof placeErrors> = { errors: {} };
 if (result?.error) {
   // Nothing typed is lost: the form comes back holding what was sent (except the photo, which browsers can't refill).
@@ -48,6 +65,7 @@ const payers = event.you.isOrganiser
   <div class="narrow bill-form-page">
     <a class="back-link" href={`/events/${event.id}`}>‹ {event.title}</a>
     <h1 class="page-title">Add a bill</h1>
+    {extraOf && <p class="event-note">{`This adds to ${extraOf}, which is locked. Say who paid and who it's for, as usual.`}</p>}
     <BillForm
       action={actions.bills.add.queryString}
       eventId={event.id}
@@ -56,6 +74,7 @@ const payers = event.you.isOrganiser
       errors={placed.errors}
       formError={placed.formError}
       payers={payers}
+      carried={carried}
       currencies={CURRENCIES}
       submitLabel="Save bill"
     />

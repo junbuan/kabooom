@@ -45,6 +45,28 @@ test.describe('adding a bill in another currency', () => {
     await plain.goBack();
     await plain.goto(plain.url().replace(/\/bills\/[^/]+$/, '/bills/new'));
     await expect(plain.getByLabel('Currency')).toHaveValue('CHF');
+    // Review F2: it says so, where the person will see it, instead of quietly carrying the currency over.
+    await expect(plain.getByText('Currency is CHF, the same as the last bill in this event.')).toBeVisible();
+    await expect(plain.getByRole('link', { name: 'Change' })).toHaveAttribute('href', '#field-currency');
+  });
+
+  test('the carried-over currency notice goes away when another currency is chosen', async ({ page }) => {
+    await newEventAsOrganiser(page);
+    await page.getByRole('link', { name: 'Add a bill' }).click();
+    // A new event has no earlier bill, so there is nothing carried over.
+    await expect(page.getByText(/the same as the last bill/)).toHaveCount(0);
+    await page.getByLabel('What it was').fill('Berghotel');
+    await page.getByLabel('Currency').selectOption('CHF');
+    await page.getByLabel('Total').fill('54.50');
+    await page.getByRole('button', { name: 'Save bill' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Berghotel' })).toBeVisible();
+    await page.goto(page.url().replace(/\/bills\/[^/]+$/, '/bills/new'));
+    const notice = page.getByText('Currency is CHF, the same as the last bill in this event.');
+    await expect(notice).toBeVisible();
+    await page.getByLabel('Currency').selectOption('THB');
+    await expect(notice).toBeHidden();
+    await page.getByLabel('Currency').selectOption('CHF');
+    await expect(notice).toBeVisible();
   });
 
   test("the ringgit amount fills in from today's rate", async ({ page }) => {

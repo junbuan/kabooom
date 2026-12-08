@@ -36,6 +36,9 @@ export const eventFields = z.object({
   plan: z.string().max(10_000).optional(),
 });
 
+/** The New event form's fields: the event's own, and the token that tells a form sent twice from two forms. */
+export const newEventFields = eventFields.extend({ submitToken: z.string().max(64).optional() });
+
 export const PLAN_MAX = 4000;
 const PLAN_TOO_LONG = 'Keep the plan to 4,000 characters or fewer.';
 
@@ -62,7 +65,7 @@ export function checkEvent(now?: Date) {
 
 /** The new-event form. */
 export function eventInputSchemaAt(now?: Date) {
-  return eventFields.superRefine(checkEvent(now));
+  return newEventFields.superRefine(checkEvent(now));
 }
 
 export const eventInputSchema = eventInputSchemaAt();
@@ -77,6 +80,8 @@ export interface EventInput {
   endTime?: string;
   /** The plan or itinerary; absent reads as none. */
   plan?: string;
+  /** The New event form's token (review U1): sending the same form twice makes one event. Not part of editing. */
+  submitToken?: string;
 }
 export interface EventTile extends EventWhen {
   id: string;
@@ -142,17 +147,29 @@ function readEventInput(input: EventInput, now: Date): { title: string; place: s
   return { title: parsed.data.title, place: parsed.data.place, when: read.when, plan: normalisePlan(parsed.data.plan ?? '') };
 }
 
-/** Creates an event; the actor becomes its organiser and first member. */
+/**
+ * Creates an event; the actor becomes its organiser and first member. The form's token says which form this is: sent a
+ * second time (review U1: a double tap made two events), whether one after the other or at once, it gives back the
+ * event the first send made and writes nothing. A person's creations go through one at a time, so the second always
+ * sees the first. Without a token every send makes an event.
+ */
 export async function createEvent(db: Db, actor: SessionUser, input: EventInput, now = new Date()): Promise<{ id: string }> {
   const { title, place, when, plan } = readEventInput(input, now);
-  const id = newId();
-  await db.transaction(async tx => {
-    await tx.insert(events).values({ id, hostId: actor.id, title, location: place, description: plan, ...when });
+  const submitToken = input.submitToken?.trim() || null;
+  const id = await db.transaction(async tx => {
+    if (submitToken) {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`create-event:${actor.id}`}))`);
+      const [again] = await tx.select({ id: events.id }).from(events).where(and(eq(events.hostId, actor.id), eq(events.submitToken, submitToken)));
+      if (again) return again.id;
+    }
+    const created = newId();
+    await tx.insert(events).values({ id: created, hostId: actor.id, title, location: place, description: plan, submitToken, ...when });
     await tx.insert(participants).values({
-      id: newId(), eventId: id, email: actor.email.toLowerCase(), userId: actor.id, role: 'host', answer: 'going',
+      id: newId(), eventId: created, email: actor.email.toLowerCase(), userId: actor.id, role: 'host', answer: 'going',
       sendStatus: 'sent', invitedAt: now, answeredAt: now,
     });
-    await recordActivity(tx, { kind: 'event_created', eventId: id, actorUserId: actor.id, details: { actorName: actor.name, eventTitle: title }, to: [actor.id] }, now);
+    await recordActivity(tx, { kind: 'event_created', eventId: created, actorUserId: actor.id, details: { actorName: actor.name, eventTitle: title }, to: [actor.id] }, now);
+    return created;
   });
   return { id };
 }

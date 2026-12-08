@@ -50,7 +50,7 @@ The review found no data or money loss, and a long list of ways the site leaves 
 
 | ID | What | Disposition |
 |---|---|---|
-| U1 | Double-tap makes two events | **Done.** The page disables a form's buttons after the first send, and `createEvent` returns the event just made by the same person (same fields, last 15 seconds) under a per-person lock, so a slow second request is harmless too |
+| U1 | Double-tap makes two events | **Done.** The page disables a form's buttons after the first send, and each New event form carries its own token: `createEvent` gives back the event a token already made, under a per-person lock, so a second request that gets through is harmless too |
 | U2 | Back after sign-out shows Account | **Done.** `Cache-Control: no-store` on every response for someone signed in, proved by a real Back press in a browser |
 | U3 | Bill page wider than a phone | **Done.** `overflow-wrap: anywhere` on the back link; 574 px becomes 390 px |
 | U4 | End time jumps | **Done.** Field pairs align to the top |
@@ -91,7 +91,7 @@ The review found no data or money loss, and a long list of ways the site leaves 
 
 ## 5. Design notes the builder needs
 
-- **Schema (one additive migration).** `events.cancelled_at` (null: active), `events.members_can_invite` (default false), `profiles.notices_off` (default false). No other table changes for items 1 to 20. Email kinds are text, so `notice` needs no migration.
+- **Schema (additive migrations only).** `events.submit_token` (U1; null for an event made without one), `events.cancelled_at` (null: active), `events.members_can_invite` (default false), `profiles.notices_off` (default false). No other table changes for items 1 to 20. Email kinds are text, so `notice` needs no migration.
 - **Who hears about an event's changes:** its members (answered, not left) and people invited who have an account; never the organiser's own action, never someone whose invitation has no account (they have only the first email's link).
 - **Activity kinds added:** `event_cancelled`, `organiser_changed`, `invite_removed` (organiser only). Existing kinds `event_edited`, `date_picked`, `date_option_added` reach the whole audience; `date_option_removed` reaches the organiser and whoever had ticked that date.
 - **The dot.** `hasTodo` runs the cheap checks for invitations, payments to confirm, meals to approve and dates to tick together; only when none holds, and the person is on an open bill or owes, does it fall back to `listTodo`. It can therefore never disagree with `listTodo(...).length > 0`; a test pins that. The layout carries the answer on `<main data-todo>`; the nav script reads it after each page swap.

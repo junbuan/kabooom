@@ -26,11 +26,13 @@ interface Props {
   formError?: string;
   /** Who can be picked as the payer; null hides the choice. */
   payers: { participantId: string; name: string }[] | null;
+  /** On a new bill: the currency it started on because an earlier bill used it, and why (review F2). Null: nothing carried over. */
+  carried?: { currency: string; reason: string } | null;
   hasPhoto?: boolean;
   submitLabel: string;
 }
 
-const { action, eventId, billId, scanUrl, values, errors, formError, payers, hasPhoto = false, submitLabel, currencies, fixedCurrency = false, rateHint = null } = Astro.props;
+const { action, eventId, billId, scanUrl, values, errors, formError, payers, hasPhoto = false, submitLabel, currencies, fixedCurrency = false, rateHint = null, carried = null } = Astro.props;
 const fixedName = currencies.find(currency => currency.code === values.currency);
 // A ringgit bill has no ringgit box to edit: its total is the ringgit amount.
 const showRinggit = !(fixedCurrency && values.currency === RINGGIT);
@@ -50,6 +52,12 @@ const photoHelp = [scanUrl ? 'photo-hint' : null, errors.photo ? 'field-photo-er
   </div>
   <p class="receipt-status" role="status" data-receipt-status></p>
   <Field label="What it was" name="description" value={values.description} maxlength="80" required error={errors.description} />
+  {/* A currency that came from an earlier bill is said out loud, not just preselected (review F2). The script hides this once another is chosen. */}
+  {carried && carried.currency === values.currency && (
+    <p class="notice" role="status" data-carried-currency={carried.currency}>
+      {`Currency is ${carried.currency}, the same as ${carried.reason}.`} <a href="#field-currency">Change</a>
+    </p>
+  )}
   <div class="amount-row">
     <Field label="Total" name="total" value={values.total} inputmode="decimal" autocomplete="off" placeholder="0.00" required error={errors.total} />
     {fixedCurrency ? (

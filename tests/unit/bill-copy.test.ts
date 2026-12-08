@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { actionErrorMessage } from '../../src/lib/messages';
-import { billCountText, billHeadline, billStatesLine, billLine, debtLine, debtNote, billRateLine, billStatusLine, billTotalText, totalsLine, yourStatusLine, youOweNote, closeHint, personStatusLabel, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
+import { billCountText, billHeadline, billStatesLine, billLine, debtLine, debtNote, billRateLine, billStatusLine, billTotalText, totalsLine, yourStatusLine, youOweNote, closeHint, lockedLine, personStatusLabel, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
 import type { BillPosition } from '../../src/lib/bills/read';
 
 describe('positionLine', () => {
@@ -175,4 +175,13 @@ describe('the dashboard lines', () => {
     expect(youOweNote(1560, 8715)).toBe('RM 87.15 paid, waiting to be confirmed');
     expect(youOweNote(0, 8715)).toBe('RM 87.15 paid, waiting to be confirmed');
   });
+});
+
+describe('lockedLine (review F1)', () => {
+  it.each([
+    [['Mei'], "Mei has already paid, so this bill is locked and its shares can't change."],
+    [['Mei', 'Ben'], "Mei and Ben have already paid, so this bill is locked and its shares can't change."],
+    [['Mei', 'Ben', 'Chloe'], "Mei, Ben and 1 other have already paid, so this bill is locked and its shares can't change."],
+    [['Mei', 'Ben', 'Chloe', 'Dev'], "Mei, Ben and 2 others have already paid, so this bill is locked and its shares can't change."],
+  ])('%j reads %j', (names, line) => expect(lockedLine(names)).toBe(line));
 });

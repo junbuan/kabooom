@@ -80,7 +80,10 @@ export function initCurrencyForm(root: ParentNode = document): void {
       box!.value = fill;
     }
 
+    // The notice that the currency was carried over from an earlier bill holds only while that currency is the one chosen.
+    const carried = form.querySelector<HTMLElement>('[data-carried-currency]');
     select.addEventListener('change', () => {
+      if (carried) carried.hidden = select.value !== carried.dataset.carriedCurrency;
       // Another currency starts afresh: the amount typed was for the last one.
       theirs = false;
       unsure = false;
