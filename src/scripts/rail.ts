@@ -3,6 +3,20 @@ import { playIcon, stopIcon } from './icon-motion';
 import { sectionForPath, type Section } from '../lib/nav';
 
 /**
+ * The dot on Activity's icon. The nav stays in place across pages, so what the server drew into it on the first page would
+ * go stale; each page carries the answer on its <main> (`data-todo`), and the nav follows the page that has just arrived.
+ */
+export function syncTodo(nav: ParentNode, doc: Document = document): void {
+  const link = nav.querySelector<HTMLElement>('a[data-nav="activity"]');
+  const main = doc.querySelector('main');
+  // A page that says nothing about it (no <main data-todo>) leaves the dot as it is.
+  if (!link || !main || main.dataset.todo === undefined) return;
+  const waiting = main.dataset.todo === '1';
+  link.toggleAttribute('data-todo', waiting);
+  link.setAttribute('aria-label', waiting ? 'Activity, something is waiting for you' : 'Activity');
+}
+
+/**
  * The left rail. Hovering an item plays its icon's animation, cut short when the pointer leaves; the highlight
  * stays on the current page and only springs across when you pick another one. X and Y are separate springs so diagonal moves stay in sync.
  */
@@ -80,9 +94,13 @@ export function initRail(nav: HTMLElement, env: { canHover: boolean; reduce: boo
   document.addEventListener('astro:before-preparation', ev => {
     setCurrent(sectionForPath(new URL((ev as Event & { to: URL | string }).to, location.href).pathname));
   });
-  document.addEventListener('astro:after-swap', () => setCurrent(sectionForPath(location.pathname)));
+  document.addEventListener('astro:after-swap', () => {
+    setCurrent(sectionForPath(location.pathname));
+    syncTodo(nav);
+  });
   addEventListener('resize', () => moveTo(linkFor(current), true));
 
+  syncTodo(nav);
   if (current) moveTo(linkFor(current), true);
   else indicator.setAttribute('data-hidden', '');
 

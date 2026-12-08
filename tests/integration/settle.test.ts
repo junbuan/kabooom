@@ -381,10 +381,13 @@ describe('how to pay me', () => {
     expect(await getPayDetails(t.db, aina.id)).toBe('DuitNow 012-345 6789');
     await setPayDetails(aina, 'DuitNow 012-345 6789 · Maybank 1140 1234 5678');
     expect(await getPayDetails(t.db, aina.id)).toBe('DuitNow 012-345 6789 · Maybank 1140 1234 5678');
-    expect(await refusal(setPayDetails(aina, 'x'.repeat(201)))).toMatchObject({
-      kind: 'validation', message: 'Keep it to 200 characters or fewer.', fields: { payDetails: 'Keep it to 200 characters or fewer.' },
+    expect(await refusal(setPayDetails(aina, 'x'.repeat(601)))).toMatchObject({
+      kind: 'validation', message: 'Keep it to 600 characters or fewer.', fields: { payDetails: 'Keep it to 600 characters or fewer.' },
     });
-    await setPayDetails(aina, 'x'.repeat(200));
+    await setPayDetails(aina, 'x'.repeat(600));
+    // Several ways to pay, one to a line (review suggestion 13): the line breaks are kept, in the one form, whatever sent them.
+    await setPayDetails(aina, 'DuitNow 012-345 6789\r\nMaybank 1140 1234 5678\r\n');
+    expect(await getPayDetails(t.db, aina.id)).toBe('DuitNow 012-345 6789\nMaybank 1140 1234 5678');
     await setPayDetails(aina, 'DuitNow 012-345 6789');
 
     const { eventId, pid } = await freshEvent();

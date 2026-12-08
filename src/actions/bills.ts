@@ -6,15 +6,20 @@ import { bills } from '../lib/db/schema';
 import { siteUrl } from '../lib/env';
 import { getMailer } from '../lib/mail/mailer';
 import { RATE_UNAVAILABLE, TOTAL_TOO_LARGE_FOR_RINGGIT, TOTAL_TOO_SMALL_FOR_RINGGIT } from '../lib/messages';
+import { getReceiptReader } from '../lib/receipts/reader';
 import { getRates, ringgitFor } from '../lib/rates';
-import { remindNow } from '../lib/reminders';
+import { nudgeMeal, remindEveryone, remindNow } from '../lib/reminders';
 import { isSupportedCurrency, RINGGIT } from '../lib/currency';
+import { addItems, readItemsFromReceipt, removeItem, setClaims, stopSplittingByItem, updateItem } from '../lib/bills/items';
 import { closeBill, confirmPaid, markIPaid, markPaid, notYet, reopenBill, undoPaid } from '../lib/bills/settle';
 import {
-  addBill, addGuest, approveMeal, checkBillFields, clearMeal, deleteBill, enterMeal, enterMealFor, markNotOnBill, putBack, sendBack, updateBill,
+  addBill, addGuest, approveAll, approveMeal, checkBillFields, clearMeal, deleteBill, enterMeal, enterMealFor, markNotOnBill, putBack, sendBack, updateBill,
 } from '../lib/bills/write';
+import type { Notice } from '../lib/notify';
+import { validation } from '../lib/errors';
 import { actorOf, runRule } from './errors';
 import { fileBytes, id } from './fields';
+import { sendNotices } from './notices';
 
 const personKey = z.string().min(1).max(80);
 /** Text typed into a form. An empty box arrives as nothing, and the rule says what's missing. */
@@ -72,7 +77,17 @@ const editInput = z.object({ billId: id, removePhoto: z.boolean().optional(), ..
 
 const sen = z.number().int().min(0);
 const actInput = z.discriminatedUnion('op', [
-  z.object({ op: z.literal(['delete', 'clearMeal', 'close', 'reopen', 'iPaid']), billId: id }),
+  z.object({ op: z.literal(['delete', 'clearMeal', 'close', 'reopen', 'remindAll', 'stopItems', 'readItems']), billId: id }),
+  // Splitting by item: lines of items to add, one item changed or removed, and what a person ticked (nothing ticked sends no field).
+  z.object({ op: z.literal('addItems'), billId: id, lines: text(6000) }),
+  z.object({ op: z.literal('updateItem'), billId: id, itemId: id, name: text(200), price: text(40) }),
+  z.object({ op: z.literal('removeItem'), billId: id, itemId: id }),
+  z.object({ op: z.literal('setClaims'), billId: id, personKey, itemIds: z.array(z.string().max(64)).max(60).optional() }),
+  // "I've paid", with a photo of the transfer slip if there is one (review #21).
+  z.object({ op: z.literal('iPaid'), billId: id, slip: z.instanceof(File).optional() }),
+  z.object({ op: z.literal('nudgeMeal'), billId: id, participantId: id }),
+  // Approve all: each waiting meal as it was shown, as "person key=amount" (the key itself holds no "=").
+  z.object({ op: z.literal('approveAll'), billId: id, approvals: z.array(z.string().max(120)).min(1).max(60) }),
   z.object({ op: z.literal('enterMeal'), billId: id, meal: text(100) }),
   z.object({ op: z.literal('enterMealFor'), billId: id, participantId: id, meal: text(100) }),
   z.object({ op: z.literal('addGuest'), billId: id, name: text(200), meal: text(100) }),
@@ -135,25 +150,45 @@ export const billActions = {
   act: defineAction({
     accept: 'form',
     input: actInput,
-    handler: async (input, context): Promise<{ eventId: string; billId: string; deleted?: true; reminded?: true }> => {
+    handler: async (input, context): Promise<{ eventId: string; billId: string; deleted?: true; reminded?: number; already?: number; failed?: number; nudged?: true; itemsRead?: number }> => {
       const actor = actorOf(context);
       const db = getDb();
       const { billId } = input;
-      return runRule(async () => {
+      // What the bill's rules say should be emailed, sent once they have finished and saved (review #1).
+      const outbox: Notice[] = [];
+      const done = await runRule(async () => {
         switch (input.op) {
           case 'delete': {
             const { eventId } = await deleteBill(db, actor, billId);
             return { eventId, billId, deleted: true as const };
           }
           case 'clearMeal': await clearMeal(db, actor, billId); break;
-          case 'close': await closeBill(db, actor, billId); break;
+          case 'close': await closeBill(db, actor, billId, outbox); break;
           case 'reopen': await reopenBill(db, actor, billId); break;
-          case 'iPaid': await markIPaid(db, actor, billId); break;
+          case 'iPaid': await markIPaid(db, actor, billId, outbox, await fileBytes(input.slip)); break;
+          case 'addItems': await addItems(db, actor, billId, input.lines ?? ''); break;
+          case 'updateItem': await updateItem(db, actor, billId, input.itemId, input.name ?? '', input.price ?? ''); break;
+          case 'removeItem': await removeItem(db, actor, billId, input.itemId); break;
+          case 'stopItems': await stopSplittingByItem(db, actor, billId); break;
+          case 'readItems': {
+            const itemsRead = await readItemsFromReceipt({ db, reader: getReceiptReader() }, actor, billId);
+            return { eventId: await eventOf(billId), billId, itemsRead };
+          }
+          case 'setClaims': await setClaims(db, actor, billId, input.personKey, input.itemIds ?? []); break;
           case 'enterMeal': await enterMeal(db, actor, billId, input.meal ?? ''); break;
           case 'enterMealFor': await enterMealFor(db, actor, billId, input.participantId, input.meal ?? ''); break;
           case 'addGuest': await addGuest(db, actor, billId, input.name ?? '', input.meal ?? ''); break;
           case 'approve': await approveMeal(db, actor, billId, input.personKey, input.expected); break;
-          case 'sendBack': await sendBack(db, actor, billId, input.personKey, input.expected, input.note ?? ''); break;
+          case 'approveAll': {
+            const seen = input.approvals.map(entry => {
+              const at = entry.lastIndexOf('=');
+              return { personKey: entry.slice(0, at), mealSen: Number(entry.slice(at + 1)) };
+            });
+            if (seen.some(entry => !entry.personKey || !Number.isInteger(entry.mealSen) || entry.mealSen < 0)) throw validation({ approvals: 'Check the meals again.' });
+            await approveAll(db, actor, billId, seen);
+            break;
+          }
+          case 'sendBack': await sendBack(db, actor, billId, input.personKey, input.expected, input.note ?? '', outbox); break;
           case 'notOnBill': await markNotOnBill(db, actor, billId, input.personKey); break;
           case 'putBack': await putBack(db, actor, billId, input.personKey); break;
           case 'gotIt': await confirmPaid(db, actor, billId, input.personKey); break;
@@ -162,11 +197,21 @@ export const billActions = {
           case 'undoPaid': await undoPaid(db, actor, billId, input.personKey); break;
           case 'remind': {
             await remindNow({ db, mailer: getMailer(), baseUrl: siteUrl() }, actor, billId, input.personKey);
-            return { eventId: await eventOf(billId), billId, reminded: true as const };
+            return { eventId: await eventOf(billId), billId, reminded: 1, already: 0, failed: 0 };
+          }
+          case 'remindAll': {
+            const outcome = await remindEveryone({ db, mailer: getMailer(), baseUrl: siteUrl() }, actor, billId);
+            return { eventId: await eventOf(billId), billId, ...outcome };
+          }
+          case 'nudgeMeal': {
+            await nudgeMeal({ db, mailer: getMailer(), baseUrl: siteUrl() }, actor, billId, input.participantId);
+            return { eventId: await eventOf(billId), billId, nudged: true as const };
           }
         }
         return { eventId: await eventOf(billId), billId };
       });
+      await sendNotices(outbox);
+      return done;
     },
   }),
 };

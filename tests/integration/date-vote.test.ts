@@ -109,3 +109,45 @@ describe('a date vote', () => {
     expect(await openJoinLink(t.db, joinToken, null)).toMatchObject({ kind: 'summary', dateVoteOpen: true });
   });
 });
+
+// Review F5 and suggestion 8: the date with the most ticks wasn't marked, and nobody could see how many had voted.
+describe('what the vote shows besides the ticks', () => {
+  it('counts each date, says which lead, and how many of the members have voted', async () => {
+    const { aina, fariq, mei, sam } = await people();
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq, mei, sam]);
+    const [a, b, c] = [
+      await addDateOption(t.db, aina, eventId, day('2027-02-05'), now), await addDateOption(t.db, aina, eventId, day('2027-02-12'), now),
+      await addDateOption(t.db, aina, eventId, day('2027-02-19'), now),
+    ];
+    // Nobody has voted: nothing leads.
+    let vote = (await getDateVote(t.db, aina, eventId))!;
+    expect(vote.options.map(o => [o.count, o.leading])).toEqual([[0, false], [0, false], [0, false]]);
+    expect([vote.voted, vote.members]).toEqual([0, 4]);
+
+    await setCanMake(t.db, fariq, eventId, b.id, true);
+    await setCanMake(t.db, mei, eventId, b.id, true);
+    await setCanMake(t.db, mei, eventId, a.id, true);
+    vote = (await getDateVote(t.db, aina, eventId))!;
+    expect(vote.options.map(o => [o.count, o.leading])).toEqual([[1, false], [2, true], [0, false]]);
+    // Two people have voted, among four who can.
+    expect([vote.voted, vote.members]).toEqual([2, 4]);
+
+    // A tie: both lead.
+    await setCanMake(t.db, sam, eventId, a.id, true);
+    vote = (await getDateVote(t.db, aina, eventId))!;
+    expect(vote.options.map(o => [o.count, o.leading])).toEqual([[2, true], [2, true], [0, false]]);
+    expect(vote.voted).toBe(3);
+    expect(c.id).toBeTruthy();
+  });
+
+  it('counts people who have left as neither voters nor members, and a ticked then unticked date as nothing', async () => {
+    const { aina, fariq, mei } = await people();
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    const a = await addDateOption(t.db, aina, eventId, day('2027-02-05'), now);
+    await setCanMake(t.db, fariq, eventId, a.id, true);
+    await setCanMake(t.db, mei, eventId, a.id, true);
+    await setCanMake(t.db, mei, eventId, a.id, false);
+    const vote = (await getDateVote(t.db, aina, eventId))!;
+    expect([vote.options[0].count, vote.voted, vote.members]).toEqual([1, 1, 3]);
+  });
+});

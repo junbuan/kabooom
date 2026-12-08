@@ -1,0 +1,31 @@
+---
+import { actions } from 'astro:actions';
+import type { EventMember } from '../lib/events';
+
+// One person in an event's Members list. The organiser also gets a Remove, behind its own confirmation (review F10).
+interface Props {
+  member: EventMember;
+  eventId: string;
+  eventTitle: string;
+  /** True for the organiser looking at someone else. */
+  canRemove: boolean;
+}
+const { member, eventId, eventTitle, canRemove } = Astro.props;
+---
+<li>
+  <span>{member.name}</span>
+  {member.isOrganiser && <span class="tag">Organiser</span>}
+  {canRemove && !member.isOrganiser && (
+    <details class="confirm member-remove">
+      <summary class="link-btn" aria-label={`Remove ${member.name}`}>Remove</summary>
+      <div class="confirm-body">
+        <p>{`Remove ${member.name} from ${eventTitle}? They won't be able to rejoin with the invite link.`}</p>
+        <form method="POST" action={actions.events.removeMember}>
+          <input type="hidden" name="eventId" value={eventId} />
+          <input type="hidden" name="participantId" value={member.participantId} />
+          <button class="btn danger small" type="submit">{`Remove ${member.name}`}</button>
+        </form>
+      </div>
+    </details>
+  )}
+</li>

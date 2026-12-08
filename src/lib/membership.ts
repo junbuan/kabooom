@@ -4,7 +4,8 @@ import type { Db } from './db/client';
 import { billPeople, billShares, bills, eventDateOptions, eventDateVotes, events, participants, user } from './db/schema';
 import { startOfMalaysiaDay } from './datetime';
 import { conflict, notFound } from './errors';
-import { hasDateVote, requireMember, requireOrganiser } from './events';
+import { CANCELLED, eventAudience, hasDateVote, requireMember, requireOrganiser } from './events';
+import type { Notice } from './notify';
 import type { SessionUser } from './session';
 
 /**
@@ -19,7 +20,7 @@ import type { SessionUser } from './session';
 export type LeftReason = 'left' | 'removed' | 'auto';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const CANT_LEAVE_ORGANISER = "You're organising this event, so you can't leave it. Delete it instead.";
+const CANT_LEAVE_ORGANISER = "You're organising this event, so you can't leave it. Hand it over to someone else, or delete it.";
 const CANT_LEAVE_MONEY = "You're still on a bill here that isn't settled. Once it's all paid up, you can leave.";
 
 /*
@@ -36,7 +37,7 @@ const CANT_LEAVE_MONEY = "You're still on a bill here that isn't settled. Once i
  * Being Going with no entry on an open bill doesn't count: an open bill lists the people Going plus anyone with an entry
  * (spec §6.2.4), so saying Maybe would take them off it just the same, and nothing is owed on it until it closes.
  */
-async function holdsMoney(tx: Db, eventId: string, participantId: string): Promise<boolean> {
+export async function holdsMoney(tx: Db, eventId: string, participantId: string): Promise<boolean> {
   const [onOpenBill] = await tx.select({ id: bills.id }).from(bills)
     .leftJoin(billPeople, and(eq(billPeople.billId, bills.id), eq(billPeople.participantId, participantId)))
     .where(and(
@@ -109,6 +110,41 @@ export async function removeMember(db: Db, actor: SessionUser, eventId: string, 
       details: { actorName: actor.name, eventTitle: event.title, subjectUserId: target.userId, subjectName: target.name },
       to: [actor.id, target.userId],
     }, now);
+  });
+}
+
+/**
+ * Hands an event to another member (review #19): they become its organiser, and whoever hands it over stays in it as a member
+ * who is Going, free to leave once nothing ties them to money. Only the organiser may, and only to someone who has said Going.
+ * Everyone in the event sees it in Activity; the new organiser is also told by `outbox`. A cancelled event can't be handed over.
+ */
+export async function handOverOrganiser(
+  db: Db, actor: SessionUser, eventId: string, participantId: string, now = new Date(), outbox?: Notice[],
+): Promise<void> {
+  await db.transaction(async tx => {
+    // The event's row first, "for no key update", like every rule that changes who is in it or what an event is.
+    const [event] = await tx.select({ title: events.title, cancelledAt: events.cancelledAt }).from(events).where(eq(events.id, eventId)).for('no key update');
+    if (!event) throw notFound();
+    const me = await requireOrganiser(tx, actor, eventId);
+    if (event.cancelledAt) throw conflict(CANCELLED);
+    const [target] = await tx.select({ id: participants.id, userId: participants.userId, answer: participants.answer, leftAt: participants.leftAt, name: user.name })
+      .from(participants)
+      .innerJoin(user, eq(user.id, participants.userId))
+      .where(and(eq(participants.id, participantId), eq(participants.eventId, eventId)));
+    // Only a member: someone who hasn't answered has no place in the event yet, and someone gone is gone.
+    if (!target || target.userId === null || target.answer === 'invited' || target.leftAt) throw notFound();
+    if (target.id === me.participantId) throw conflict("You're already organising this event.");
+    if (target.answer !== 'going') throw conflict(`${target.name} hasn't said they're going. Hand it to someone who is.`);
+    // Who the event belongs to, and the two roles, change together.
+    await tx.update(events).set({ hostId: target.userId, updatedAt: now }).where(eq(events.id, eventId));
+    await tx.update(participants).set({ role: 'guest' }).where(eq(participants.id, me.participantId));
+    await tx.update(participants).set({ role: 'host' }).where(eq(participants.id, target.id));
+    await recordActivity(tx, {
+      kind: 'organiser_changed', eventId, actorUserId: actor.id,
+      details: { actorName: actor.name, eventTitle: event.title, subjectUserId: target.userId, subjectName: target.name },
+      to: [actor.id, ...(await eventAudience(tx, eventId))],
+    }, now);
+    outbox?.push({ kind: 'organiser_changed', eventId, actorUserId: actor.id, actorName: actor.name, eventTitle: event.title, to: [target.userId] });
   });
 }
 

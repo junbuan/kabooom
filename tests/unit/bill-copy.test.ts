@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { actionErrorMessage } from '../../src/lib/messages';
-import { billCountText, billHeadline, billStatesLine, billLine, debtLine, debtNote, billRateLine, billStatusLine, billTotalText, totalsLine, yourStatusLine, youOweNote, closeHint, personStatusLabel, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
+import { billCountText, claimantsText, itemsSummary, portionLine, billHeadline, billStatesLine, billLine, debtLine, debtNote, billRateLine, billStatusLine, billTotalText, totalsLine, yourStatusLine, youOweNote, closeHint, guestMessage, lockedLine, personStatusLabel, remindedLine, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
 import type { BillPosition } from '../../src/lib/bills/read';
 
 describe('positionLine', () => {
@@ -174,5 +174,73 @@ describe('the dashboard lines', () => {
     // The tile counts only what is still to pay, so what is waiting is said beside it, whether or not anything else is owed.
     expect(youOweNote(1560, 8715)).toBe('RM 87.15 paid, waiting to be confirmed');
     expect(youOweNote(0, 8715)).toBe('RM 87.15 paid, waiting to be confirmed');
+  });
+});
+
+describe('lockedLine (review F1)', () => {
+  it.each([
+    [['Mei'], "Mei has already paid, so this bill is locked and its shares can't change."],
+    [['Mei', 'Ben'], "Mei and Ben have already paid, so this bill is locked and its shares can't change."],
+    [['Mei', 'Ben', 'Chloe'], "Mei, Ben and 1 other have already paid, so this bill is locked and its shares can't change."],
+    [['Mei', 'Ben', 'Chloe', 'Dev'], "Mei, Ben and 2 others have already paid, so this bill is locked and its shares can't change."],
+  ])('%j reads %j', (names, line) => expect(lockedLine(names)).toBe(line));
+});
+
+describe('guestMessage (review suggestion 4)', () => {
+  const input = { name: 'Uncle Tan', billDescription: 'Haidilao SS15', eventTitle: 'Steamboat Night', amountSen: 2599, payerName: 'Aina', payDetails: 'DuitNow 012-345 6789' };
+
+  it('asks for the share and says how to pay', () => {
+    expect(guestMessage(input)).toBe(
+      'Hi Uncle Tan! Your share of Haidilao SS15 (Steamboat Night) is RM 25.99.\n\nHow to pay Aina: DuitNow 012-345 6789\n\nThanks!',
+    );
+  });
+
+  it('keeps the lines of a note with several ways to pay', () => {
+    expect(guestMessage({ ...input, payDetails: 'DuitNow 012-345 6789\nMaybank 1234 5678' })).toContain('How to pay Aina: DuitNow 012-345 6789\nMaybank 1234 5678\n\nThanks!');
+  });
+
+  it('asks them to pay the payer when the payer has not said how', () => {
+    expect(guestMessage({ ...input, payDetails: '  ' })).toBe('Hi Uncle Tan! Your share of Haidilao SS15 (Steamboat Night) is RM 25.99.\n\nPlease pay Aina when you can.\n\nThanks!');
+  });
+});
+
+describe('remindedLine', () => {
+  it.each([
+    [{ reminded: 1, already: 0, failed: 0 }, 'Reminder sent.'],
+    [{ reminded: 3, already: 0, failed: 0 }, 'Reminded 3 people.'],
+    [{ reminded: 0, already: 1, failed: 0 }, 'That person was already reminded today.'],
+    [{ reminded: 0, already: 3, failed: 0 }, 'Everyone who owes was already reminded today.'],
+    [{ reminded: 2, already: 1, failed: 0 }, 'Reminded 2 people. 1 had already been reminded today.'],
+    [{ reminded: 2, already: 0, failed: 1 }, "Reminded 2 people. 1 couldn't be reached by email."],
+    [{ reminded: 0, already: 2, failed: 1 }, "2 had already been reminded today. 1 couldn't be reached by email."],
+    [{ reminded: 0, already: 0, failed: 0 }, 'Nobody is left to remind.'],
+  ])('%j reads %j', (outcome, text) => expect(remindedLine(outcome)).toBe(text));
+});
+
+describe('split by item', () => {
+  const who = (name: string, isYou = false) => ({ key: `member:${name}`, name, isYou });
+
+  it('says who ticked an item, the viewer first', () => {
+    expect(claimantsText({ claimants: [] })).toBe('Nobody yet');
+    expect(claimantsText({ claimants: [who('Aina')] })).toBe('Aina');
+    expect(claimantsText({ claimants: [who('Fariq', true)] })).toBe('You');
+    expect(claimantsText({ claimants: [who('Aina'), who('Fariq', true)] })).toBe('You and Aina');
+    expect(claimantsText({ claimants: [who('Aina'), who('Fariq', true), who('Mei')] })).toBe('You, Aina and Mei');
+    expect(claimantsText({ claimants: [who('Aina'), who('Fariq'), who('Mei'), who('Sam')] })).toBe('Aina, Fariq, Mei and Sam');
+  });
+
+  it('sums the items up, and names what nobody ticked', () => {
+    const items = [{} as never, {} as never];
+    expect(itemsSummary({ items, itemsTotalMinor: 7850, unclaimedMinor: 0, currency: 'MYR' })).toBe('2 items, RM 78.50.');
+    expect(itemsSummary({ items, itemsTotalMinor: 7850, unclaimedMinor: 3000, currency: 'MYR' })).toBe('2 items, RM 78.50. RM 30.00 of it has not been ticked by anyone.');
+    expect(itemsSummary({ items: [{} as never], itemsTotalMinor: 5450, unclaimedMinor: 0, currency: 'CHF' })).toBe('1 item, CHF 54.50.');
+  });
+
+  it('says what the viewer\'s part of a dish came to', () => {
+    const shared = { amountMinor: 1000, claimants: [who('Aina'), who('Fariq', true), who('Mei')], yourPortionMinor: 333 };
+    expect(portionLine(shared, 'MYR')).toBe('Your part: RM 3.33 of RM 10.00, shared by 3');
+    expect(portionLine({ amountMinor: 500, claimants: [who('Fariq', true)], yourPortionMinor: 500 }, 'MYR')).toBe('Your part: all of it');
+    expect(portionLine({ amountMinor: 500, claimants: [who('Aina')], yourPortionMinor: null }, 'MYR')).toBeNull();
+    expect(portionLine({ amountMinor: 120000, claimants: [who('Fariq', true), who('Mei')], yourPortionMinor: 60000 }, 'JPY')).toBe('Your part: JPY 60,000 of JPY 120,000, shared by 2');
   });
 });

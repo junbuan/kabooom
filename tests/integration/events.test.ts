@@ -59,6 +59,40 @@ describe('creating an event', () => {
     const aina = await addUser(t.db, 'Aina');
     await expect(createEvent(t.db, aina, { ...details, startDate: '2026-01-10' }, now)).resolves.toHaveProperty('id');
   });
+
+  // Review U1: a double tap on Create event sent the form twice, and made two events.
+  it('makes one event when the same form is sent twice at once', async () => {
+    const aina = await addUser(t.db, 'Aina');
+    const form = { ...details, submitToken: 'form-0001' };
+    const [first, second, third] = await Promise.all([createEvent(t.db, aina, form, now), createEvent(t.db, aina, form, now), createEvent(t.db, aina, form, now)]);
+    expect(second.id).toBe(first.id);
+    expect(third.id).toBe(first.id);
+    expect(await t.db.select({ id: events.id }).from(events).where(eq(events.hostId, aina.id))).toHaveLength(1);
+    expect(await t.db.select({ id: participants.id }).from(participants).where(eq(participants.eventId, first.id))).toHaveLength(1);
+  });
+
+  it('gives back the same event when the same form is sent again afterwards', async () => {
+    const aina = await addUser(t.db, 'Aina');
+    const first = await createEvent(t.db, aina, { ...details, submitToken: 'form-0002' }, now);
+    expect((await createEvent(t.db, aina, { ...details, submitToken: 'form-0002' }, new Date(now.getTime() + 60_000))).id).toBe(first.id);
+  });
+
+  it('makes an event for each form, and for every send that has no token', async () => {
+    const aina = await addUser(t.db, 'Aina');
+    const ids = new Set([
+      (await createEvent(t.db, aina, { ...details, submitToken: 'form-0003' }, now)).id,
+      (await createEvent(t.db, aina, { ...details, submitToken: 'form-0004' }, now)).id,
+      (await createEvent(t.db, aina, details, now)).id,
+      (await createEvent(t.db, aina, details, now)).id,
+    ]);
+    expect(ids.size).toBe(4);
+  });
+
+  it("never mistakes someone else's form for the same send", async () => {
+    const [aina, mei] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Mei')];
+    const first = await createEvent(t.db, aina, { ...details, submitToken: 'form-0005' }, now);
+    expect((await createEvent(t.db, mei, { ...details, submitToken: 'form-0005' }, now)).id).not.toBe(first.id);
+  });
 });
 
 describe('seeing an event', () => {
@@ -157,6 +191,38 @@ describe('Your events', () => {
     const history = await listEventsForUser(t.db, aina, now, 'past');
     expect(history.past.map(e => e.startsAt.toISOString())).toEqual(lists.past.map(e => e.startsAt.toISOString()));
     expect(history.olderPastHidden).toBe(true);
+  });
+
+  // Review F11: History stopped at 30 with no way to see the rest.
+  it('shows as many more past events as it is asked for, newest first, and stops saying older ones are hidden once all show', async () => {
+    const aina = await addUser(t.db, 'Aina');
+    // 35 days in a row, 1 August to 4 September: all before `now`.
+    for (let i = 0; i < 35; i++) {
+      await createEvent(t.db, aina, { ...details, startDate: new Date(Date.UTC(2026, 7, 1 + i)).toISOString().slice(0, 10) }, now);
+    }
+    const first = await listEventsForUser(t.db, aina, now, 'past');
+    expect(first.past).toHaveLength(30);
+    expect(first.olderPastHidden).toBe(true);
+    const more = await listEventsForUser(t.db, aina, now, 'past', 60);
+    expect(more.past).toHaveLength(35);
+    expect(more.olderPastHidden).toBe(false);
+    // The first 30 are the same 30, in the same order, and the five older ones follow them.
+    expect(more.past.slice(0, 30).map(e => e.id)).toEqual(first.past.map(e => e.id));
+    expect(more.past.at(-1)!.startsAt.toISOString()).toBe('2026-08-01T11:00:00.000Z');
+    // Asking for exactly as many as there are is not "more hidden".
+    expect((await listEventsForUser(t.db, aina, now, 'past', 35)).olderPastHidden).toBe(false);
+    expect((await listEventsForUser(t.db, aina, now, 'past', 34)).olderPastHidden).toBe(true);
+  });
+
+  it('keeps the number it is asked for between one and its largest', async () => {
+    const aina = await addUser(t.db, 'Aina');
+    for (let n = 0; n < 5; n++) await createEvent(t.db, aina, { ...details, startDate: `2026-09-${String(n + 1).padStart(2, '0')}` }, now);
+    expect((await listEventsForUser(t.db, aina, now, 'past', 2)).past).toHaveLength(2);
+    expect((await listEventsForUser(t.db, aina, now, 'past', 2)).olderPastHidden).toBe(true);
+    expect((await listEventsForUser(t.db, aina, now, 'past', 0)).past).toHaveLength(5);
+    expect((await listEventsForUser(t.db, aina, now, 'past', Number.NaN)).past).toHaveLength(5);
+    expect((await listEventsForUser(t.db, aina, now, 'past', -4)).past).toHaveLength(1);
+    expect((await listEventsForUser(t.db, aina, now, 'past', 1e9)).past).toHaveLength(5);
   });
 });
 

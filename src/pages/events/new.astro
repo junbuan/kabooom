@@ -3,6 +3,7 @@ import { actions } from 'astro:actions';
 import AppLayout from '../../layouts/AppLayout.astro';
 import EventForm from '../../components/EventForm.astro';
 import { emptyEventForm, eventFormErrors, sentEventForm, type EventFormErrors } from '../../lib/event-form';
+import { newId } from '../../lib/ids';
 
 const result = Astro.getActionResult(actions.events.create);
 if (result && !result.error) return Astro.redirect(`/events/${result.data.id}`);
@@ -15,10 +16,12 @@ if (result?.error) {
   values = await sentEventForm(Astro.request);
   ({ errors, formError } = eventFormErrors(result.error));
 }
+// Each form is given its own token, so sending it twice (a double tap) makes one event (review U1).
+const submitToken = newId();
 ---
 <AppLayout title="New event">
   <div class="narrow">
     <h1 class="page-title">New event</h1>
-    <EventForm action={actions.events.create.queryString} values={values} errors={errors} formError={formError} submitLabel="Create event" />
+    <EventForm action={actions.events.create.queryString} values={values} errors={errors} formError={formError} submitLabel="Create event" submitToken={submitToken} />
   </div>
 </AppLayout>

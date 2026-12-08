@@ -14,7 +14,7 @@ const result = Astro.getActionResult(actions.account.saveProfile);
 if (result && !result.error) return Astro.redirect('/account?saved=1');
 
 const profile = await getProfile(getDb(), user.id);
-let values = { name: user.name, payDetails: profile.payDetails, autoReminders: profile.autoReminders, removePayQr: false };
+let values = { name: user.name, payDetails: profile.payDetails, autoReminders: profile.autoReminders, notices: profile.notices, removePayQr: false };
 const errors: { name?: string; payDetails?: string; payQr?: string } = {};
 let formError: string | undefined;
 if (result?.error) {
@@ -27,7 +27,7 @@ if (result?.error) {
     const sent = await Astro.request.clone().formData();
     values = {
       name: String(sent.get('name') ?? ''), payDetails: String(sent.get('payDetails') ?? ''),
-      autoReminders: sent.get('autoReminders') !== null, removePayQr: sent.get('removePayQr') !== null,
+      autoReminders: sent.get('autoReminders') !== null, notices: sent.get('notices') !== null, removePayQr: sent.get('removePayQr') !== null,
     };
     if (isInputError(error)) {
       errors.name = error.fields.name?.[0];
@@ -46,15 +46,20 @@ if (result?.error) {
     <h1 class="page-title">Edit profile</h1>
     <form class="auth-form" method="POST" action={actions.account.saveProfile} enctype="multipart/form-data">
       <Field label="Display name" name="name" value={values.name} maxlength="50" autocomplete="name" required error={errors.name} />
-      <Field
-        label="How to pay me"
-        name="payDetails"
-        value={values.payDetails}
-        maxlength={PAY_DETAILS_MAX}
-        autocomplete="off"
-        hint="Shown to people who owe you, for example a DuitNow number."
-        error={errors.payDetails}
-      />
+      <div class="field">
+        <label for="field-payDetails">How to pay me</label>
+        <textarea
+          id="field-payDetails"
+          name="payDetails"
+          rows="4"
+          maxlength={PAY_DETAILS_MAX}
+          autocomplete="off"
+          aria-invalid={errors.payDetails ? 'true' : undefined}
+          aria-describedby={errors.payDetails ? 'field-payDetails-hint field-payDetails-error' : 'field-payDetails-hint'}
+        >{values.payDetails}</textarea>
+        <p class="field-hint" id="field-payDetails-hint">Shown to people who owe you. One way to pay on each line, for example a DuitNow number, then your bank account.</p>
+        <p class="field-error" id="field-payDetails-error">{errors.payDetails}</p>
+      </div>
       <div class="field">
         <label for="field-payQr">Payment QR code (optional)</label>
         {profile.qrVersion !== null && <img class="pay-qr" src={`/account/pay-qr?v=${profile.qrVersion}`} alt="Your payment QR code" />}
@@ -78,6 +83,13 @@ if (result?.error) {
           Email me automatic reminders about money I owe
         </label>
         <p class="field-hint" id="reminders-hint">Every 3 days while you still owe on a closed bill, 5 times at most. The person you owe can still send you one.</p>
+      </div>
+      <div class="field">
+        <label class="check">
+          <input type="checkbox" name="notices" checked={values.notices} aria-describedby="notices-hint" />
+          Email me when something about my events changes
+        </label>
+        <p class="field-hint" id="notices-hint">When a date is picked, an event is changed or cancelled, a bill closes with something for you to pay, or someone says they've paid you. What you do yourself is never emailed.</p>
       </div>
       {formError && <p class="auth-error" role="alert">{formError}</p>}
       <div class="form-actions">

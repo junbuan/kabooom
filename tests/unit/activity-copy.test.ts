@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { ActivityDetails, ActivityKind, ActivityRow } from '../../src/lib/activity';
-import { activityHref, activityText, dayLabel, timeLabel, todoText } from '../../src/lib/activity-copy';
+import { activityHref, activityText, dayLabel, foldAnswerChanges, timeLabel, todoText } from '../../src/lib/activity-copy';
 
 /** How Activity words each line, from the viewer's side (spec §6.5, §6.6). */
 
@@ -228,8 +228,63 @@ describe('todoText', () => {
     expect(todoText({ kind: 'confirm', ...bill, personKey: 'member:p1', name: 'Fariq', amountSen: 5989 })).toBe('Fariq marked RM 59.89 for Haidilao SS15 as paid to you');
     expect(todoText({ kind: 'approve', ...bill, personKey: 'member:p1', name: 'Fariq', mealSen: 5000, currency: 'MYR' })).toBe('Fariq entered RM 50.00 on Haidilao SS15');
     expect(todoText({ kind: 'approve', ...bill, personKey: 'member:p1', name: 'Fariq', mealSen: 2000, currency: 'CHF' })).toBe('Fariq entered CHF 20.00 on Haidilao SS15');
+    // Someone not on Kaboom enters nothing: the payer typed their meal in, so it doesn't say they entered it (review F3).
+    expect(todoText({ kind: 'approve', ...bill, personKey: 'guest:g1', name: 'Uncle Tan', mealSen: 2500, currency: 'MYR' }))
+      .toBe('Uncle Tan (not on Kaboom) was added to Haidilao SS15 with RM 25.00, ready for you to approve');
     expect(todoText({ kind: 'enter_meal', ...bill })).toBe('Enter your meal on Haidilao SS15');
     expect(todoText({ kind: 'close', ...bill })).toBe('Haidilao SS15 is ready to close');
     expect(todoText({ kind: 'vote', eventId: 'e1', eventTitle: 'Steamboat Night' })).toBe('Tick the dates you can make for Steamboat Night');
+  });
+});
+
+// Review U6: Ben's three changes of answer were three lines in Aina's log.
+describe('foldAnswerChanges', () => {
+  const change = (actor: string, answer: 'going' | 'maybe' | 'declined', previous: 'going' | 'maybe' | 'declined' | 'invited', more: Partial<ActivityRow> = {}) =>
+    row('answered', actor, { answer, previous }, more);
+
+  it('keeps only the newest of one person\'s consecutive changes to one event, and says how many it covers', () => {
+    const newest = change(FARIQ, 'going', 'declined');
+    const middle = change(FARIQ, 'declined', 'maybe');
+    const oldest = change(FARIQ, 'maybe', 'going');
+    expect(foldAnswerChanges([newest, middle, oldest])).toEqual([{ row: newest, earlier: 2 }]);
+  });
+
+  it('leaves the first answer alone: joining is not a change', () => {
+    const changed = change(FARIQ, 'maybe', 'going');
+    const joined = change(FARIQ, 'going', 'invited');
+    expect(foldAnswerChanges([changed, joined])).toEqual([{ row: changed, earlier: 0 }, { row: joined, earlier: 0 }]);
+  });
+
+  it('does not fold different people, different events, other kinds of line, or changes with something between them', () => {
+    const a = change(FARIQ, 'going', 'maybe');
+    const otherPerson = change(MEI, 'going', 'maybe');
+    const otherEvent = change(FARIQ, 'maybe', 'going', { eventId: 'e2' });
+    const between = row('bill_added', AINA, { amountSen: 1000 });
+    const before = change(FARIQ, 'maybe', 'going');
+    expect(foldAnswerChanges([a, otherPerson, otherEvent, between, before]).map(item => item.earlier)).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it('keeps every line that is not folded, in order', () => {
+    const lines = [row('bill_added', AINA, {}), change(FARIQ, 'going', 'maybe'), change(FARIQ, 'maybe', 'going'), row('event_created', AINA, {})];
+    const folded = foldAnswerChanges(lines);
+    expect(folded.map(item => item.row)).toEqual([lines[0], lines[1], lines[3]]);
+    expect(folded.map(item => item.earlier)).toEqual([0, 1, 0]);
+  });
+
+  it('is fine with nothing', () => expect(foldAnswerChanges([])).toEqual([]));
+});
+
+describe('split by item', () => {
+  it('words the line that sets up, changes and stops the items', () => {
+    const edited = (to: string) => row('bill_edited', AINA, { changes: [{ field: 'items', to }] });
+    expect(activityText(edited('split by item (7 items listed)'), AINA)).toBe('You changed Haidilao SS15: split by item (7 items listed).');
+    expect(activityText(edited('items changed'), FARIQ)).toBe('Aina changed Haidilao SS15: items changed.');
+    expect(activityText(edited('stopped splitting by item'), AINA)).toBe('You changed Haidilao SS15: stopped splitting by item.');
+    expect(activityText(edited('split by item (7 items read from the receipt)'), AINA)).toBe('You changed Haidilao SS15: split by item (7 items read from the receipt).');
+  });
+
+  it('says someone not on Kaboom was added to a bill without a meal, when there is none yet', () => {
+    expect(activityText(row('guest_added', AINA, { subjectName: 'Uncle Lim', subjectUserId: null }), AINA)).toBe('You added Uncle Lim to Haidilao SS15.');
+    expect(activityText(row('guest_added', AINA, { subjectName: 'Uncle Lim', subjectUserId: null, amountSen: 2500 }), AINA)).toBe('You added Uncle Lim to Haidilao SS15 with RM 25.00.');
   });
 });

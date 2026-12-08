@@ -5,7 +5,7 @@ import EventForm from '../../../components/EventForm.astro';
 import { getDb } from '../../../lib/db/client';
 import { RuleError } from '../../../lib/errors';
 import { getEventForUser, type EventView } from '../../../lib/events';
-import { eventFormErrors, eventFormValues, sentEventForm, type EventFormErrors } from '../../../lib/event-form';
+import { eventFormErrors, eventFormValues, sentEventForm, sentMembersCanInvite, type EventFormErrors } from '../../../lib/event-form';
 
 // Edit event (spec §6.6) is the organiser's page. Anyone else gets the same 404 as for an event that doesn't exist.
 const user = Astro.locals.user;
@@ -23,13 +23,17 @@ try {
   throw error;
 }
 if (!event.you.isOrganiser) return new Response(null, { status: 404 });
+// A cancelled event takes no edits (review F8); its page says so.
+if (event.cancelled) return Astro.redirect(`/events/${eventId}`);
 
 // The form starts from the event as it is; after a refusal it holds what was typed instead.
 let values = eventFormValues(event);
 let errors: EventFormErrors = {};
 let formError: string | undefined;
+let membersCanInvite = event.membersCanInvite;
 if (result?.error) {
   values = await sentEventForm(Astro.request);
+  membersCanInvite = await sentMembersCanInvite(Astro.request);
   ({ errors, formError } = eventFormErrors(result.error));
 }
 ---
@@ -43,6 +47,7 @@ if (result?.error) {
       errors={errors}
       formError={formError}
       submitLabel="Save changes"
+      membersCanInvite={membersCanInvite}
     />
     <p class="form-cancel"><a href={`/events/${event.id}`}>Cancel</a></p>
   </div>

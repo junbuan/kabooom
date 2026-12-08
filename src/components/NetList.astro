@@ -1,0 +1,27 @@
+---
+import { nettedLine, nettedNote } from '../lib/bills/copy';
+import type { Netted } from '../lib/bills/net';
+
+// "Netted off" (review #21): two people who owe each other, on different bills, can pay the difference once. Shown only when
+// there is such a pair; every share is still paid on its own bill, so the hint says so.
+interface Props {
+  netted: Netted[];
+  /** The viewer's own key, so their lines read "You owe…" and "…owes you". */
+  youKey: string | null;
+}
+const { netted, youKey } = Astro.props;
+---
+{netted.length > 0 && (
+  <div class="netted">
+    <h3 class="sub-heading">Netted off</h3>
+    <ul class="debt-list">
+      {netted.map(pair => (
+        <li>
+          <span class="debt-line">{nettedLine(pair, youKey)}</span>
+          <span class="debt-note">{nettedNote(pair, youKey)}</span>
+        </li>
+      ))}
+    </ul>
+    <p class="field-hint">Pay the difference once instead of both ways, then each of you marks the other as paid on the bills you paid for.</p>
+  </div>
+)}

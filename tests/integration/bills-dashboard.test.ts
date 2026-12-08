@@ -33,7 +33,7 @@ describe('the bills dashboard', () => {
     const { eventId } = await eventWithMembers(t.db, aina, [fariq]);
     expect(await dashboard(fariq, eventId)).toEqual({
       eventId, eventTitle: 'Steamboat Night', bills: [], toSort: [], spentSen: 0, openCount: 0, settledCount: 0, stillOwedSen: 0,
-      youOweSen: 0, owedToYouSen: 0, youWaitingSen: 0, debts: [],
+      youOweSen: 0, owedToYouSen: 0, youWaitingSen: 0, debts: [], netted: [], youKey: expect.any(String),
     });
   });
 

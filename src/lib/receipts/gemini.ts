@@ -1,7 +1,8 @@
 import { setTimeout as pause } from 'node:timers/promises';
 import { currencyOf, isSupportedCurrency, MAX_FOREIGN_MINOR, normalizeCurrency, parseMinor, RINGGIT } from '../currency';
 import { MAX_TOTAL_SEN } from '../money';
-import type { ReceiptReader, ReceiptReading, UnsupportedReading } from './reader';
+import { cleanItemName, MAX_ITEM_NAME, MAX_ITEMS } from '../bills/item-split';
+import type { ItemsReading, ReceiptReader, ReceiptReading, UnsupportedReading } from './reader';
 
 /**
  * Reading receipts with Google Gemini (spec §8.2), in at most 20 seconds; any failure means "type it". When the
@@ -40,6 +41,30 @@ const ANSWER_SCHEMA = {
     merchant: { type: 'string', description: "The shop's name" },
   },
   required: ['total'],
+};
+
+const ITEMS_INSTRUCTION = 'Read this receipt. List every item that was ordered, one entry each, with "name" (as printed, kept short) and "price" '
+  + '(the amount charged for that line, as digits with a dot before the cents and no currency, like 12.50; for a line with a quantity, the line total). '
+  + 'Leave out the subtotal, service charge, SST or tax, any rounding adjustment and the final total. Return the currency as "currency", its ISO 4217 code, '
+  + 'like MYR for Malaysian ringgit, which receipts print as RM, or CHF. If this isn\'t a receipt or no items can be read, return an empty list.';
+
+const ITEMS_SCHEMA = {
+  type: 'object',
+  properties: {
+    currency: { type: 'string', description: 'The ISO 4217 currency code, like MYR or CHF' },
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'The item, as printed, kept short' },
+          price: { type: 'string', description: 'The amount charged for the line, as digits with a dot before the cents and no currency, like 12.50' },
+        },
+        required: ['name', 'price'],
+      },
+    },
+  },
+  required: ['items'],
 };
 
 /** The SDK, loaded on first use so pages that never read a receipt don't pay for it. */
@@ -111,6 +136,51 @@ export function parseGeminiAnswer(text: string | undefined): ReceiptReading | Un
   return { total: minor, currency: code, merchant: name === '' ? null : name };
 }
 
+/**
+ * Turns Gemini's answer about a receipt's items into a list, or null. A currency Kaboom has no rate for, or that isn't a currency
+ * code, can't be used for a bill; a missing one means ringgit. A line is kept when it has a name and a price of at least one
+ * smallest unit, read as the Total box reads it, and dropped otherwise (a discount, a line with no price); the first
+ * `MAX_ITEMS` are kept. Nothing readable is null. The payer checks what comes out against the photo, so it is never trusted.
+ */
+export function parseGeminiItems(text: string | undefined): ItemsReading | null {
+  if (!text) return null;
+  let answer: unknown;
+  try {
+    answer = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) return null;
+  const { currency, items } = answer as Record<string, unknown>;
+  if (!Array.isArray(items)) return null;
+  let code = RINGGIT;
+  if (currency !== undefined && currency !== null) {
+    if (typeof currency !== 'string') return null;
+    if (currency.trim() !== '') {
+      const named = normalizeCurrency(currency);
+      if (named === null || !isSupportedCurrency(named)) return null;
+      code = named;
+    }
+  }
+  const decimals = currencyOf(code)!.decimals;
+  const beside = new RegExp(`^(?:rm|myr|${code})\\s*|\\s*(?:rm|myr|${code})$`, 'gi');
+  const kept: ItemsReading['items'] = [];
+  for (const entry of items) {
+    if (kept.length >= MAX_ITEMS) break;
+    if (typeof entry !== 'object' || entry === null) continue;
+    const { name, price } = entry as Record<string, unknown>;
+    if (typeof name !== 'string') continue;
+    const written = typeof price === 'number' && Number.isFinite(price) ? (decimals === 0 ? String(price) : price.toFixed(2)) : price;
+    if (typeof written !== 'string') continue;
+    const bare = written.trim().replace(beside, '');
+    const minor = parseMinor(decimals === 0 ? bare.replace(/[.,]0{1,2}$/, '') : bare, code);
+    const label = cleanItemName(cut(cleanItemName(name), MAX_ITEM_NAME));
+    if (label === '' || minor === null || minor < 1 || minor > (code === RINGGIT ? MAX_TOTAL_SEN : MAX_FOREIGN_MINOR)) continue;
+    kept.push({ name: label, amountMinor: minor });
+  }
+  return kept.length === 0 ? null : { currency: code, items: kept };
+}
+
 export function createGeminiReader(opts: {
   apiKey: string; model?: string; timeoutMs?: number; firstTryMs?: number; busyPauseMs?: number; generate?: GenerateFn;
 }): ReceiptReader & { readonly model: string } {
@@ -121,60 +191,66 @@ export function createGeminiReader(opts: {
   const generate = opts.generate ?? sdkGenerate(opts.apiKey);
   // While the model is overloaded: the lighter one at once, then the model again (twice, if it is the lighter one).
   const tries = model === FALLBACK_GEMINI_MODEL ? [model, model] : [model, FALLBACK_GEMINI_MODEL, model];
+  /** Asks the model one thing about a receipt photo, with the time limit and the fallback for a busy model; null when it can't be had. */
+  async function ask<T>(
+    photo: { bytes: Uint8Array; contentType: string },
+    question: { instruction: string; schema: unknown; parse: (text: string | undefined) => T | null; wanted: string },
+  ): Promise<T | null> {
+    // One time limit for every try and pause together.
+    const overall = AbortSignal.timeout(timeoutMs);
+    const data = Buffer.from(photo.bytes).toString('base64');
+    for (const [i, tryModel] of tries.entries()) {
+      // Each try stops at the overall limit, and the first also at its own share of it, so a model too slow to
+      // answer leaves time for the next. The SDK stops on the signal; racing it also stops waiting on a request
+      // that ignores it.
+      const thisTry = new AbortController();
+      const stopTry = () => thisTry.abort(overall.reason);
+      overall.addEventListener('abort', stopTry, { once: true });
+      const share = i === 0 ? setTimeout(() => thisTry.abort(new Error(`${tryModel} gave no answer in ${firstTryMs} ms`)), firstTryMs) : undefined;
+      const stopped = new Promise<never>((_, reject) => thisTry.signal.addEventListener('abort', () => reject(thisTry.signal.reason), { once: true }));
+      try {
+        if (overall.aborted) throw overall.reason;
+        const response = await Promise.race([
+          generate({
+            model: tryModel,
+            contents: [{ role: 'user', parts: [{ inlineData: { mimeType: photo.contentType, data } }, { text: question.instruction }] }],
+            config: { responseMimeType: 'application/json', responseJsonSchema: question.schema, abortSignal: thisTry.signal },
+          }),
+          stopped,
+        ]);
+        // An answer that can't be used wouldn't read any better a second time. What it said is logged, to find out why.
+        const reading = question.parse(response.text);
+        if (!reading) console.warn(`Reading a receipt: ${tryModel} answered, but not with ${question.wanted} Kaboom can use:`, cut(response.text ?? '(nothing)', 300));
+        return reading;
+      } catch (error) {
+        const slow = thisTry.signal.aborted && !overall.aborted;
+        const next = tries[i + 1];
+        // Google's daily limit (429), no answer in time, or anything else: the person types the total.
+        if (!next || overall.aborted || !(slow || isBusy(error))) {
+          console.warn('Reading a receipt failed:', reason(error));
+          return null;
+        }
+        console.warn(`Reading a receipt: ${tryModel} is ${slow ? 'too slow' : 'busy'}, so asking ${next}.`);
+        // A model already asked gets a moment to recover; a different one is asked at once.
+        if (tries.slice(0, i + 1).includes(next)) {
+          try {
+            await pause(busyPauseMs, undefined, { signal: overall });
+          } catch (stoppedWaiting) {
+            console.warn('Reading a receipt failed:', reason(stoppedWaiting));
+            return null;
+          }
+        }
+      } finally {
+        clearTimeout(share);
+        overall.removeEventListener('abort', stopTry);
+      }
+    }
+    return null;
+  }
   return {
     kind: 'gemini',
     model,
-    async read(photo) {
-      // One time limit for every try and pause together.
-      const overall = AbortSignal.timeout(timeoutMs);
-      const data = Buffer.from(photo.bytes).toString('base64');
-      for (const [i, tryModel] of tries.entries()) {
-        // Each try stops at the overall limit, and the first also at its own share of it, so a model too slow to
-        // answer leaves time for the next. The SDK stops on the signal; racing it also stops waiting on a request
-        // that ignores it.
-        const thisTry = new AbortController();
-        const stopTry = () => thisTry.abort(overall.reason);
-        overall.addEventListener('abort', stopTry, { once: true });
-        const share = i === 0 ? setTimeout(() => thisTry.abort(new Error(`${tryModel} gave no answer in ${firstTryMs} ms`)), firstTryMs) : undefined;
-        const stopped = new Promise<never>((_, reject) => thisTry.signal.addEventListener('abort', () => reject(thisTry.signal.reason), { once: true }));
-        try {
-          if (overall.aborted) throw overall.reason;
-          const response = await Promise.race([
-            generate({
-              model: tryModel,
-              contents: [{ role: 'user', parts: [{ inlineData: { mimeType: photo.contentType, data } }, { text: INSTRUCTION }] }],
-              config: { responseMimeType: 'application/json', responseJsonSchema: ANSWER_SCHEMA, abortSignal: thisTry.signal },
-            }),
-            stopped,
-          ]);
-          // An answer that can't be used wouldn't read any better a second time. What it said is logged, to find out why.
-          const reading = parseGeminiAnswer(response.text);
-          if (!reading) console.warn(`Reading a receipt: ${tryModel} answered, but not with a total Kaboom can use:`, cut(response.text ?? '(nothing)', 300));
-          return reading;
-        } catch (error) {
-          const slow = thisTry.signal.aborted && !overall.aborted;
-          const next = tries[i + 1];
-          // Google's daily limit (429), no answer in time, or anything else: the person types the total.
-          if (!next || overall.aborted || !(slow || isBusy(error))) {
-            console.warn('Reading a receipt failed:', reason(error));
-            return null;
-          }
-          console.warn(`Reading a receipt: ${tryModel} is ${slow ? 'too slow' : 'busy'}, so asking ${next}.`);
-          // A model already asked gets a moment to recover; a different one is asked at once.
-          if (tries.slice(0, i + 1).includes(next)) {
-            try {
-              await pause(busyPauseMs, undefined, { signal: overall });
-            } catch (stoppedWaiting) {
-              console.warn('Reading a receipt failed:', reason(stoppedWaiting));
-              return null;
-            }
-          }
-        } finally {
-          clearTimeout(share);
-          overall.removeEventListener('abort', stopTry);
-        }
-      }
-      return null;
-    },
+    read: photo => ask(photo, { instruction: INSTRUCTION, schema: ANSWER_SCHEMA, parse: parseGeminiAnswer, wanted: 'a total' }),
+    readItems: photo => ask(photo, { instruction: ITEMS_INSTRUCTION, schema: ITEMS_SCHEMA, parse: parseGeminiItems, wanted: 'items' }),
   };
 }

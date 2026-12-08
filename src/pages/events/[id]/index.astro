@@ -5,16 +5,19 @@ import Icon from '../../../components/Icon.astro';
 import PlanText from '../../../components/PlanText.astro';
 import AnswerButtons from '../../../components/AnswerButtons.astro';
 import BillRow from '../../../components/BillRow.astro';
+import InviteSections from '../../../components/InviteSections.astro';
+import MemberRow from '../../../components/MemberRow.astro';
 import WhenFields from '../../../components/WhenFields.astro';
 import { billLine, billStatusLine, totalsLine } from '../../../lib/bills/copy';
 import { listBillsForEvent } from '../../../lib/bills/read';
+import { collapseList } from '../../../lib/collapse';
 import { getDateVote, MAX_DATE_OPTIONS } from '../../../lib/date-vote';
 import { getDb } from '../../../lib/db/client';
 import { eventWhenText, formatEventWhen, type WhenErrors, type WhenFields as WhenValues } from '../../../lib/datetime';
 import { siteUrl } from '../../../lib/env';
 import { RuleError } from '../../../lib/errors';
 import { getEventForUser, type EventView } from '../../../lib/events';
-import { summariseInvites } from '../../../lib/invites';
+import { summariseInvites, summariseNudge } from '../../../lib/invites';
 import { actionErrorMessage, SOMETHING_WRONG } from '../../../lib/messages';
 
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
@@ -28,10 +31,20 @@ const here = `/events/${eventId}`;
 const deleteResult = Astro.getActionResult(actions.events.delete);
 if (deleteResult && !deleteResult.error) return Astro.redirect('/events?deleted=1');
 const deleteError = deleteResult?.error ? actionErrorMessage(deleteResult.error) : undefined;
+// Cancelling lands on a fresh copy of the page, which says so; a cancel that didn't happen says why (review F8).
+const cancelResult = Astro.getActionResult(actions.events.cancel);
+if (cancelResult && !cancelResult.error) return Astro.redirect(`${here}?cancelled=1`);
+const cancelError = cancelResult?.error ? actionErrorMessage(cancelResult.error) : undefined;
+const justCancelled = Astro.url.searchParams.get('cancelled') === '1';
 // Leaving lands on Events, which says so. A leave that was refused says why, here, so the person knows what's holding them.
 const leaveResult = Astro.getActionResult(actions.events.leave);
 if (leaveResult && !leaveResult.error) return Astro.redirect('/events?left=1');
 const leaveError = leaveResult?.error ? actionErrorMessage(leaveResult.error) : undefined;
+// Handing the event over lands on a fresh copy of the page, which says so; a handover that didn't happen says why (review #19).
+const handOverResult = Astro.getActionResult(actions.events.handOver);
+if (handOverResult && !handOverResult.error) return Astro.redirect(`${here}?handedOver=1`);
+const handOverError = handOverResult?.error ? actionErrorMessage(handOverResult.error) : undefined;
+const handedOver = Astro.url.searchParams.get('handedOver') === '1';
 // Removing someone lands on a fresh copy of the page, which says so; a removal that didn't happen says why.
 const removeResult = Astro.getActionResult(actions.events.removeMember);
 if (removeResult && !removeResult.error) return Astro.redirect(`${here}?removed=1`);
@@ -43,6 +56,15 @@ if (joinResult && !joinResult.error) return Astro.redirect(here);
 const answerError = joinResult?.error ? actionErrorMessage(joinResult.error) : undefined;
 const retryResult = Astro.getActionResult(actions.events.retryInvite);
 if (retryResult && !retryResult.error) return Astro.redirect(here);
+// Nudging everyone, and taking an invitation back, land on a fresh copy of the page, which says what happened (review F6).
+const nudgeResult = Astro.getActionResult(actions.events.nudge);
+if (nudgeResult && !nudgeResult.error) return Astro.redirect(`${here}?nudged=${nudgeResult.data.sent}&waiting=${nudgeResult.data.waiting}`);
+const removeInviteResult = Astro.getActionResult(actions.events.removeInvite);
+if (removeInviteResult && !removeInviteResult.error) return Astro.redirect(`${here}?invitationRemoved=1`);
+const nudged = Astro.url.searchParams.has('nudged')
+  ? summariseNudge({ sent: Number(Astro.url.searchParams.get('nudged')) || 0, waiting: Number(Astro.url.searchParams.get('waiting')) || 0 })
+  : undefined;
+const invitationRemoved = Astro.url.searchParams.get('invitationRemoved') === '1';
 // A new invite link lands on a fresh copy of the page, which says so.
 const resetResult = Astro.getActionResult(actions.events.resetLink);
 if (resetResult && !resetResult.error) return Astro.redirect(`${here}?newlink=1`);
@@ -81,16 +103,18 @@ const [vote, billList] = event.you.joined
   : [null, null];
 const optionCount = vote?.options.length ?? 0;
 const optionsNote = optionCount > 0 ? `${optionCount} ${optionCount === 1 ? 'option' : 'options'}` : '';
-const when = [eventWhenText(event), optionsNote, event.place].filter(Boolean).join(' · ');
+// Times are Malaysian time: said once, where a time is shown (review F12).
+const showsATime = !event.allDay || (vote?.options.some(option => !option.when.allDay) ?? false);
 const canMakeLine = (names: string[]) => `${names.length} can make it${names.length > 0 ? `: ${names.join(', ')}` : ''}`;
 // The organiser's shareable link (spec §6.7), on the site's own address.
 const inviteLink = event.joinToken ? `${siteUrl()}/join/${event.joinToken}` : null;
 const waiting = event.waitingCount > 0 ? `${event.waitingCount} more invited` : '';
-// Members grouped by answer (spec §6.2.3), showing only groups with people in them.
+// Members grouped by answer (spec §6.2.3), showing only groups with people in them. A long group shows its first people and
+// folds the rest away behind "Show N more" (review #15).
 const GROUPS = [['going', 'Going'], ['maybe', 'Maybe'], ['declined', "Can't go"]] as const;
 const groups = GROUPS.map(([answer, label]) => ({ label, people: event.members.filter(member => member.answer === answer) }))
-  .filter(group => group.people.length > 0);
-const STATUS = { sent: 'Sent', pending: 'Sending', failed: 'Not sent' } as const;
+  .filter(group => group.people.length > 0)
+  .map(group => ({ ...group, ...collapseList(group.people) }));
 
 let addresses = '';
 let inviteError: string | undefined;
@@ -133,33 +157,66 @@ if (addDateResult?.error) {
   }
 }
 const addDateFailed = Boolean(addDateResult?.error);
-const retryError = retryResult?.error ? actionErrorMessage(retryResult.error) : undefined;
+const retryError = [retryResult, nudgeResult, removeInviteResult].map(result => result?.error).find(Boolean);
+const inviteListError = retryError ? actionErrorMessage(retryError) : undefined;
+// Ways to bring people in. An organiser on their own, with a brand-new event, gets them first, under "Invite your friends".
+const invitesFirst = event.you.isOrganiser && !event.cancelled && event.members.length <= 1;
+const inviting = {
+  event, inviteLink, newLink, resetError, addresses, inviteError, inviteSummary, listError: inviteListError, nudged, invitationRemoved,
+};
+// A map search for the place, and a calendar file once there is a date to put in one (review suggestion 6).
+const mapLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.place)}`;
+const whenText = [eventWhenText(event), optionsNote].filter(Boolean).join(' · ');
+// Who the organiser can hand the event to: another member who has said Going (review #19).
+const handOverChoices = event.you.isOrganiser && !event.cancelled ? event.members.filter(member => member.answer === 'going' && !member.isOrganiser) : [];
+const canAddToCalendar = event.you.joined && !event.dateVoteOpen && !event.cancelled;
 ---
 <AppLayout title={event.title}>
   <div class="event-page">
     <header class="event-head" data-morph-dest={`event-${event.id}`}>
       <h1 class="page-title" data-morph-title>{event.title}</h1>
-      <p class="event-when">{when}</p>
+      {(event.cancelled || event.ended) && (
+        <p class="tile-tags">
+          {event.cancelled ? <span class="tag tag-cancelled">Cancelled</span> : <span class="tag">Ended</span>}
+        </p>
+      )}
+      <p class="event-when">{whenText} · <a class="place-link" href={mapLink} target="_blank" rel="noopener noreferrer">{event.place}</a></p>
+      {showsATime && <p class="event-note">Times are Malaysian time (MYT).</p>}
+      {canAddToCalendar && <div><a class="btn secondary small" href={`/events/${event.id}/event.ics`} data-astro-reload>Add to calendar</a></div>}
     </header>
+    {event.cancelled && (
+      <p class="notice" role={justCancelled ? 'status' : undefined}>
+        {justCancelled ? 'Event cancelled. Everyone in it has been told.' : 'This event was cancelled. It takes no more answers or invitations, but its bills can still be settled.'}
+      </p>
+    )}
+    {cancelError && <p class="notice notice-error" role="alert">{cancelError}</p>}
     {picked && <p class="notice" role="status">{`Date set to ${eventWhenText(event)}`}</p>}
     {voteError && <p class="notice notice-error" role="alert">{voteError}</p>}
     {/* Up here with the other notices, where a page lands after an action: Remove and Leave are far down it. */}
     {removed && <p class="notice" role="status">Member removed.</p>}
+    {handedOver && !event.you.isOrganiser && <p class="notice" role="status">{`You handed ${event.title} to ${event.organiserName}. You're still in it, as a member.`}</p>}
     {removeError && <p class="notice notice-error" role="alert">{removeError}</p>}
     {leaveError && <p class="notice notice-error" role="alert">{leaveError}</p>}
-    {event.you.isOrganiser && <div><a class="btn secondary small" href={`/events/${event.id}/edit`} data-lift>Edit event</a></div>}
+    {event.you.isOrganiser && !event.cancelled && <div><a class="btn secondary small" href={`/events/${event.id}/edit`} data-lift>Edit event</a></div>}
 
     <section class="event-section" aria-labelledby="answer-heading">
       <h2 id="answer-heading">Your answer</h2>
       {answerError && <p class="notice notice-error" role="alert">{answerError}</p>}
       {event.you.isOrganiser
         ? <p class="event-note">You're organising</p>
-        : <AnswerButtons action={actions.events.answer.queryString} current={event.you.answer} hidden={{ eventId: event.id }} />}
+        : event.cancelled
+          ? <p class="event-note">Answers are closed: this event was cancelled.</p>
+          : <AnswerButtons action={actions.events.answer.queryString} current={event.you.answer} hidden={{ eventId: event.id }} />}
+      {event.ended && !event.cancelled && !event.you.isOrganiser && (
+        <p class="event-note">This event has ended. You can still change your answer: only people going are on its bills.</p>
+      )}
     </section>
 
     {event.you.joined && (
       <>
-        {vote && (
+        {invitesFirst && <InviteSections {...inviting} heading />}
+
+        {vote && !event.cancelled && (
           <section class="event-section" aria-labelledby="vote-heading">
             <h2 id="vote-heading">Vote on the date</h2>
             <p class="event-note">
@@ -167,10 +224,11 @@ const retryError = retryResult?.error ? actionErrorMessage(retryResult.error) : 
                 ? "Tick every date you can make. Picking one sets the event's date and ends the vote."
                 : 'Tick every date you can make.'}
             </p>
+            <p class="event-note">{`${vote.voted} of ${vote.members} ${vote.members === 1 ? 'person has' : 'have'} voted`}</p>
             <ul class="date-options">
               {vote.options.map(option => (
-                <li class="date-option">
-                  <p class="date-option-when" id={`option-${option.id}`}>{formatEventWhen(option.when)}</p>
+                <li class={`date-option${option.leading ? ' leading' : ''}`}>
+                  <p class="date-option-when" id={`option-${option.id}`}>{formatEventWhen(option.when)}{option.leading && <span class="tag tag-leading">Leading</span>}</p>
                   <p class="event-note">{canMakeLine(option.names)}</p>
                   <div class="date-option-actions">
                     <form method="POST" action={actions.events.canMake}>
@@ -183,16 +241,38 @@ const retryError = retryResult?.error ? actionErrorMessage(retryResult.error) : 
                     </form>
                     {event.you.isOrganiser && (
                       <>
-                        <form method="POST" action={actions.events.pickDate}>
-                          <input type="hidden" name="eventId" value={event.id} />
-                          <input type="hidden" name="optionId" value={option.id} />
-                          <button class="btn secondary small" type="submit" aria-describedby={`option-${option.id}`}>Pick this date</button>
-                        </form>
-                        <form method="POST" action={actions.events.removeDateOption}>
-                          <input type="hidden" name="eventId" value={event.id} />
-                          <input type="hidden" name="optionId" value={option.id} />
-                          <button class="link-btn" type="submit" aria-describedby={`option-${option.id}`}>Remove</button>
-                        </form>
+                        {/* Picking ends the vote and clears everyone's ticks, so it asks first (review F5). */}
+                        <details class="confirm date-confirm">
+                          <summary class="btn secondary small" aria-describedby={`option-${option.id}`}>Pick this date</summary>
+                          <div class="confirm-body">
+                            <p>{`Make it ${formatEventWhen(option.when)}? That ends the vote, and everyone's ticks are cleared.`}</p>
+                            <form method="POST" action={actions.events.pickDate}>
+                              <input type="hidden" name="eventId" value={event.id} />
+                              <input type="hidden" name="optionId" value={option.id} />
+                              <button class="btn small" type="submit">Yes, pick it</button>
+                            </form>
+                          </div>
+                        </details>
+                        {/* A date nobody ticked goes at once; one with ticks asks first, because the ticks go with it (review F5). */}
+                        {option.count === 0 ? (
+                          <form method="POST" action={actions.events.removeDateOption}>
+                            <input type="hidden" name="eventId" value={event.id} />
+                            <input type="hidden" name="optionId" value={option.id} />
+                            <button class="link-btn" type="submit" aria-describedby={`option-${option.id}`}>Remove</button>
+                          </form>
+                        ) : (
+                          <details class="confirm date-confirm">
+                            <summary class="link-btn" aria-describedby={`option-${option.id}`}>Remove</summary>
+                            <div class="confirm-body">
+                              <p>{`Remove this date? ${option.count === 1 ? '1 person ticked it' : `${option.count} people ticked it`}, and ${option.count === 1 ? 'their tick goes' : 'their ticks go'} with it.`}</p>
+                              <form method="POST" action={actions.events.removeDateOption}>
+                                <input type="hidden" name="eventId" value={event.id} />
+                                <input type="hidden" name="optionId" value={option.id} />
+                                <button class="btn danger small" type="submit">Remove date</button>
+                              </form>
+                            </div>
+                          </details>
+                        )}
                       </>
                     )}
                   </div>
@@ -212,7 +292,7 @@ const retryError = retryResult?.error ? actionErrorMessage(retryResult.error) : 
           </section>
         )}
 
-        {event.you.isOrganiser && !vote && (
+        {event.you.isOrganiser && !vote && !event.cancelled && !event.ended && (
           <details class="confirm vote-start" open={addDateFailed ? true : undefined}>
             <summary class="btn secondary small">Vote on the date</summary>
             <div class="confirm-body">
@@ -266,103 +346,26 @@ const retryError = retryResult?.error ? actionErrorMessage(retryResult.error) : 
             <div class="member-group">
               <h3 class="sub-heading">{`${group.label} (${group.people.length})`}</h3>
               <ul class="member-list">
-                {group.people.map(member => (
-                  <li>
-                    <span>{member.name}</span>
-                    {member.isOrganiser && <span class="tag">Organiser</span>}
-                    {event.you.isOrganiser && !member.isOrganiser && (
-                      <details class="confirm member-remove">
-                        <summary class="link-btn" aria-label={`Remove ${member.name}`}>Remove</summary>
-                        <div class="confirm-body">
-                          <p>{`Remove ${member.name} from ${event.title}? They won't be able to rejoin with the invite link.`}</p>
-                          <form method="POST" action={actions.events.removeMember}>
-                            <input type="hidden" name="eventId" value={event.id} />
-                            <input type="hidden" name="participantId" value={member.participantId} />
-                            <button class="btn danger small" type="submit">{`Remove ${member.name}`}</button>
-                          </form>
-                        </div>
-                      </details>
-                    )}
-                  </li>
-                ))}
+                {group.visible.map(member => <MemberRow member={member} eventId={event.id} eventTitle={event.title} canRemove={event.you.isOrganiser} />)}
               </ul>
+              {group.more.length > 0 && (
+                <details class="more-people">
+                  <summary class="link-btn">
+                    <span class="when-closed">{`Show ${group.more.length} more`}</span>
+                    <span class="when-open">Show fewer</span>
+                  </summary>
+                  <ul class="member-list">
+                    {group.more.map(member => <MemberRow member={member} eventId={event.id} eventTitle={event.title} canRemove={event.you.isOrganiser} />)}
+                  </ul>
+                </details>
+              )}
             </div>
           ))}
           {/* The organiser sees who hasn't answered under Invite by email; everyone else gets the count (spec §6.2.3). */}
           {waiting && !event.you.isOrganiser && <p class="event-note">{waiting}</p>}
         </section>
 
-        {inviteLink && (
-          <section class="event-section" aria-labelledby="link-heading">
-            <h2 id="link-heading">Invite link</h2>
-            {newLink && <p class="notice" role="status">New link made. The old one no longer works.</p>}
-            {resetError && <p class="notice notice-error" role="alert">{resetError}</p>}
-            <div class="link-box" data-share-link data-share-title={event.title}>
-              <input class="link-input" type="text" readonly value={inviteLink} aria-labelledby="link-heading" aria-describedby="link-hint" data-link-input />
-              <div class="link-actions">
-                <button class="btn small" type="button" data-copy-link hidden>Copy link</button>
-                <button class="btn secondary small" type="button" data-share-button hidden>Share…</button>
-              </div>
-              <p class="link-status" aria-live="polite" data-copy-status></p>
-            </div>
-            <p class="field-hint" id="link-hint">Anyone with this link can join after signing in.</p>
-            <details class="confirm" open={resetError ? true : undefined}>
-              <summary class="link-btn">Reset link</summary>
-              <div class="confirm-body">
-                <p>Make a new link? The old one stops working. People already in stay.</p>
-                <form method="POST" action={actions.events.resetLink}>
-                  <input type="hidden" name="eventId" value={event.id} />
-                  <button class="btn danger small" type="submit">Make a new link</button>
-                </form>
-              </div>
-            </details>
-          </section>
-        )}
-
-        {event.you.isOrganiser && (
-          <section class="event-section" aria-labelledby="invite-heading">
-            <h2 id="invite-heading">Invite by email</h2>
-            <form class="auth-form" method="POST" action={actions.events.invite}>
-              <input type="hidden" name="eventId" value={event.id} />
-              <div class="field">
-                <label for="field-addresses">Email addresses</label>
-                <textarea
-                  id="field-addresses"
-                  name="addresses"
-                  rows="3"
-                  maxlength="10000"
-                  required
-                  autocomplete="off"
-                  aria-invalid={inviteError ? 'true' : undefined}
-                  aria-describedby={inviteError ? 'addresses-hint addresses-error' : 'addresses-hint'}
-                >{addresses}</textarea>
-                <p class="field-hint" id="addresses-hint">Separate them with commas or new lines. Up to 20 at a time.</p>
-                <p class="field-error" id="addresses-error">{inviteError}</p>
-              </div>
-              {inviteSummary && <p class="notice" role="status">{inviteSummary}</p>}
-              <div><button class="btn" type="submit">Send invitations</button></div>
-            </form>
-            {retryError && <p class="auth-error" role="alert">{retryError}</p>}
-            {event.invites.length > 0 && <h3 class="sub-heading">Not answered yet</h3>}
-            {event.invites.length > 0 && (
-              <ul class="invite-list">
-                {event.invites.map(invite => (
-                  <li>
-                    <span class="invite-email">{invite.email}</span>
-                    <span class="invite-status" data-status={invite.sendStatus}>{STATUS[invite.sendStatus]}</span>
-                    {invite.canRetry && (
-                      <form method="POST" action={actions.events.retryInvite}>
-                        <input type="hidden" name="eventId" value={event.id} />
-                        <input type="hidden" name="participantId" value={invite.participantId} />
-                        <button class="link-btn" type="submit" aria-label={`Retry ${invite.email}`}>Retry</button>
-                      </form>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
+        {!invitesFirst && !event.cancelled && <InviteSections {...inviting} />}
 
         {!event.you.isOrganiser && (
           <div class="event-delete event-leave">
@@ -389,6 +392,37 @@ const retryError = retryResult?.error ? actionErrorMessage(retryResult.error) : 
         {event.you.isOrganiser && (
           <div class="event-delete">
             {deleteError && <p class="notice notice-error" role="alert">{deleteError}</p>}
+            {!event.cancelled && (
+              <details class="confirm" open={cancelError ? true : undefined}>
+                <summary class="btn secondary small">Cancel event</summary>
+                <div class="confirm-body">
+                  <p>{`Cancel ${event.title}? Everyone in it is told, and it takes no more answers or invitations. Its bills stay, so you can still settle up. This can't be undone.`}</p>
+                  <form method="POST" action={actions.events.cancel}>
+                    <input type="hidden" name="eventId" value={event.id} />
+                    <button class="btn danger small" type="submit">Cancel for everyone</button>
+                  </form>
+                </div>
+              </details>
+            )}
+            {handOverChoices.length > 0 && (
+              <details class="confirm" open={handOverError ? true : undefined}>
+                <summary class="btn secondary small">Hand over organising</summary>
+                <div class="confirm-body">
+                  <p>{`Hand ${event.title} to someone else? They become its organiser, with everything that comes with it. You stay in it as a member, still Going.`}</p>
+                  {handOverError && <p class="auth-error" role="alert">{handOverError}</p>}
+                  <form class="auth-form" method="POST" action={actions.events.handOver}>
+                    <input type="hidden" name="eventId" value={event.id} />
+                    <div class="field">
+                      <label for="handover-to">Who takes over</label>
+                      <select id="handover-to" name="participantId" required>
+                        {handOverChoices.map(member => <option value={member.participantId}>{member.name}</option>)}
+                      </select>
+                    </div>
+                    <div><button class="btn danger small" type="submit">Hand over</button></div>
+                  </form>
+                </div>
+              </details>
+            )}
             <details class="confirm" open={deleteError ? true : undefined}>
               <summary class="btn secondary small">Delete event</summary>
               <div class="confirm-body">

@@ -3,7 +3,7 @@ import { recordActivity } from './activity';
 import type { Db } from './db/client';
 import { events, participants, user } from './db/schema';
 import type { EventWhen } from './datetime';
-import { hasDateVote, requireOrganiser, type Answer, type AnswerState } from './events';
+import { CANCELLED, hasDateVote, requireOrganiser, type Answer, type AnswerState } from './events';
 import { conflict, limitExceeded, notFound } from './errors';
 import { newId } from './ids';
 import { MAX_PEOPLE } from './invites';
@@ -21,6 +21,8 @@ export type JoinLinkPage =
   /** The organiser removed this person: the link doesn't let them back in. */
   | { kind: 'removed' }
   | { kind: 'member'; eventId: string }
+  /** The organiser cancelled the event; the person isn't in it. */
+  | { kind: 'cancelled'; title: string }
   | { kind: 'summary'; title: string; when: EventWhen; place: string; hostName: string; dateVoteOpen: boolean };
 
 const FULL = 'This event is full.';
@@ -51,6 +53,11 @@ export async function openJoinLink(db: Db, token: string, actor: SessionUser | n
     const row = await rowFor(db, event.id, actor);
     if (row?.leftReason === 'removed') return { kind: 'removed' };
     if (row?.userId === actor.id && row.answer !== 'invited' && !row.leftAt) return { kind: 'member', eventId: event.id };
+  }
+  // Nobody new can join a cancelled event; people in it were sent on above.
+  if (event.cancelledAt) return { kind: 'cancelled', title: event.title };
+  if (actor) {
+    const row = await rowFor(db, event.id, actor);
     // Someone coming back after leaving needs a place, like a newcomer.
     if ((!row || row.leftAt) && (await peopleIn(db, event.id)) >= MAX_PEOPLE) return { kind: 'full' };
   }
@@ -75,9 +82,10 @@ export async function openJoinLink(db: Db, token: string, actor: SessionUser | n
  */
 export async function joinByLink(db: Db, actor: SessionUser, token: string, answer: Answer, now = new Date()): Promise<{ eventId: string }> {
   return db.transaction(async tx => {
-    const [event] = await tx.select({ id: events.id, title: events.title, hostId: events.hostId }).from(events)
+    const [event] = await tx.select({ id: events.id, title: events.title, hostId: events.hostId, cancelledAt: events.cancelledAt }).from(events)
       .where(eq(events.joinToken, token)).for('no key update');
     if (!event) throw notFound();
+    if (event.cancelledAt) throw conflict(CANCELLED);
     // Answering through the link shows in the person's and the organiser's Activity (spec §6.6).
     const answered = (previous: AnswerState) => recordActivity(tx, {
       kind: 'answered', eventId: event.id, actorUserId: actor.id,

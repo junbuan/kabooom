@@ -85,6 +85,34 @@
       "when": 1796662747012,
       "tag": "0011_member_departures",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796702505235,
+      "tag": "0012_event_submit_token",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796704078208,
+      "tag": "0013_notices_cancel_invite",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796709070796,
+      "tag": "0014_bill_slips",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796728291274,
+      "tag": "0015_split_by_item",
+      "breakpoints": true
     }
   ]
 }

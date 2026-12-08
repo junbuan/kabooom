@@ -4,7 +4,7 @@ import AppLayout from '../layouts/AppLayout.astro';
 import AnswerButtons from '../components/AnswerButtons.astro';
 import EventTile from '../components/EventTile.astro';
 import { listActivity, type ActivityRow } from '../lib/activity';
-import { activityHref, activityText, dayLabel, timeLabel, todoText } from '../lib/activity-copy';
+import { activityHref, activityText, dayLabel, foldAnswerChanges, timeLabel, todoText } from '../lib/activity-copy';
 import { eventsLeftBy } from '../lib/membership';
 import { actionErrorMessage } from '../lib/messages';
 import { getDb } from '../lib/db/client';
@@ -33,14 +33,16 @@ const now = new Date();
 const olderPage = before !== undefined;
 const [todo, log, eventsLeft] = await Promise.all([olderPage ? [] : listTodo(db, user, now), listActivity(db, user, { before }), eventsLeftBy(db, user)]);
 
-// The lines under their day ("Today", "Yesterday", "Sat, 14 Nov"), newest first.
-const days: { label: string; rows: ActivityRow[] }[] = [];
+// The lines under their day ("Today", "Yesterday", "Sat, 14 Nov"), newest first. A person's changes of answer to one event,
+// one after another, show as the newest (review U6).
+const dayRows: { label: string; rows: ActivityRow[] }[] = [];
 for (const row of log.rows) {
   const label = dayLabel(row.createdAt, now);
-  const day = days.at(-1);
+  const day = dayRows.at(-1);
   if (day && day.label === label) day.rows.push(row);
-  else days.push({ label, rows: [row] });
+  else dayRows.push({ label, rows: [row] });
 }
+const days = dayRows.map(day => ({ label: day.label, lines: foldAnswerChanges(day.rows) }));
 const older = log.hasOlder ? `/activity?before=${log.rows.at(-1)!.id}` : null;
 
 const answerAction = `/activity${actions.events.answer.queryString}`;
@@ -130,15 +132,19 @@ const billHref = (item: { eventId: string; billId: string }) => `/events/${item.
             <div class="log-day">
               <h3 class="log-day-label">{day.label}</h3>
               <ul class="log-list">
-                {day.rows.map(row => {
+                {day.lines.map(({ row, earlier }) => {
                   const href = activityHref(row, eventsLeft);
-                  const text = activityText(row, user.id);
-                  return (
-                    <li class="log-line">
-                      {href ? <a class="log-text" href={href}>{text}</a> : <span class="log-text">{text}</span>}
+                  const inside = (
+                    <>
+                      <span class="log-body">
+                        <span class="log-text">{activityText(row, user.id)}</span>
+                        {earlier > 0 && <span class="log-fold">{`and ${earlier} earlier ${earlier === 1 ? 'change' : 'changes'}`}</span>}
+                      </span>
                       <time class="log-time" datetime={row.createdAt.toISOString()}>{timeLabel(row.createdAt)}</time>
-                    </li>
+                    </>
                   );
+                  // A line that leads somewhere is a whole row to tap, with an arrow, not a run of underlined words.
+                  return <li>{href ? <a class="log-line log-link" href={href}>{inside}</a> : <div class="log-line">{inside}</div>}</li>;
                 })}
               </ul>
             </div>

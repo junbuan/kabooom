@@ -1,0 +1,2 @@
+ALTER TABLE "events" ADD COLUMN "submit_token" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "events_host_submit_token_idx" ON "events" USING btree ("host_id","submit_token") WHERE "events"."submit_token" is not null;

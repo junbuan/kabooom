@@ -3,7 +3,7 @@
   will-change: transform;
   -webkit-tap-highlight-color: transparent;
   box-shadow: 0 calc(2px + var(--lift, 0) * 22px) calc(6px + var(--lift, 0) * 44px) calc(-4px - var(--lift, 0) * 10px)
-    rgb(60 60 42 / calc(0.05 + var(--lift, 0) * 0.14));
+    rgb(var(--shadow-rgb) / calc(0.05 + var(--lift, 0) * 0.14));
 }
 /* lift.ts already presses a lifted button in; don't shrink it twice. */
 .btn[data-lift]:active { scale: none; }

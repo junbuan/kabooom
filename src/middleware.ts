@@ -52,5 +52,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const response = await next();
   // Only the landing page may appear in search engines.
   if (url.pathname !== '/') response.headers.set('X-Robots-Tag', 'noindex');
+  // What's made for someone signed in is not kept by the browser, so Back after Sign out can't show it again with their
+  // name and email. A response that already says how it may be kept (a receipt photo) keeps saying it.
+  if (locals.user && !response.headers.has('Cache-Control')) response.headers.set('Cache-Control', 'no-store');
   return withSessionCookies(response, sessionCookies);
 });

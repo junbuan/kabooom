@@ -4,20 +4,32 @@ import { NAV_ITEMS, type Section } from '../lib/nav';
 
 interface Props {
   current: Section | null;
+  /** Something is waiting on the person: Activity's icon wears a dot. */
+  todo?: boolean;
 }
 
-const { current } = Astro.props;
+const { current, todo = false } = Astro.props;
 const index = NAV_ITEMS.findIndex(item => item.key === current);
 ---
 <aside class="rail" transition:persist="rail">
   <nav aria-label="Main">
     <div class="indicator" aria-hidden="true" style={`--i: ${Math.max(index, 0)}`} data-hidden={index < 0 ? '' : undefined}></div>
-    {NAV_ITEMS.map(item => (
-      <a href={item.href} data-nav={item.key} aria-label={item.label} aria-current={item.key === current ? 'page' : undefined}>
-        <Icon name={item.icon} />
-        <span class="label" aria-hidden="true">{item.label}</span>
-      </a>
-    ))}
+    {NAV_ITEMS.map(item => {
+      const waiting = item.key === 'activity' && todo;
+      return (
+        <a
+          href={item.href}
+          data-nav={item.key}
+          data-todo={waiting ? '' : undefined}
+          aria-label={waiting ? `${item.label}, something is waiting for you` : item.label}
+          aria-current={item.key === current ? 'page' : undefined}
+        >
+          <Icon name={item.icon} />
+          {item.key === 'activity' && <span class="dot" aria-hidden="true"></span>}
+          <span class="label" aria-hidden="true">{item.label}</span>
+        </a>
+      );
+    })}
   </nav>
 </aside>
 
@@ -27,7 +39,8 @@ const index = NAV_ITEMS.findIndex(item => item.key === current);
     --item: 52px;
     position: fixed;
     z-index: 40;
-    left: 3vw;
+    /* Beside the content column, which is centred and no wider than 1376px: on a wide screen the nav follows it (review U12). */
+    left: calc(max(0px, 50vw - 688px) + 3vw);
     top: 9.5rem;
     display: flex;
     flex-direction: column;
@@ -72,6 +85,10 @@ const index = NAV_ITEMS.findIndex(item => item.key === current);
   }
   a[aria-current="page"] { color: var(--ink); }
   a:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  /* The dot on Activity's icon while something is waiting on you (review #1): drawn in the danger colour, which stands out
+     from the pill at 3:1 or better where the accent colour would not, and ringed in the page colour to lift it off the icon. */
+  .dot { display: none; position: absolute; top: 11px; right: 12px; width: 10px; height: 10px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--bg); }
+  a[data-todo] .dot { display: block; }
   a :global(svg) { width: 24px; height: 24px; scale: .85; transition: scale .3s var(--ease-out); }
   /* Hover animations (icon-motion.ts) give their origins in the icon's 24×24 grid. */
   a :global(svg *) { transform-box: view-box; }
@@ -100,38 +117,42 @@ const index = NAV_ITEMS.findIndex(item => item.key === current);
   }
 
   /* Narrower screens: a floating frosted pill at the bottom, within thumb reach and clear of a
-     phone's home indicator. (The personal site this came from puts it at the top.) */
+     phone's home indicator, each icon with its name under it (review U15). (The personal site this came from puts it at the top.) */
   @media (max-width: 1149px) {
-    .rail { left: 50%; top: auto; bottom: max(14px, env(safe-area-inset-bottom)); translate: -50% 0; flex-direction: row; gap: 8px; }
+    .rail { --item-w: 72px; --item-h: 58px; left: 50%; top: auto; bottom: max(14px, env(safe-area-inset-bottom)); translate: -50% 0; flex-direction: row; gap: 8px; }
     nav {
       flex-direction: row;
       background: var(--frost);
       backdrop-filter: blur(16px) saturate(180%);
       -webkit-backdrop-filter: blur(16px) saturate(180%);
       border-color: var(--line);
-      box-shadow: 0 10px 24px -8px rgb(60 60 42 / .28);
+      box-shadow: 0 10px 24px -8px rgb(var(--shadow-rgb) / .28);
     }
-    .indicator { box-shadow: none; transform: translate(calc(var(--i, 0) * var(--item)), 0); }
-    /* Labels pop up above the pill. */
+    .indicator { width: var(--item-w); height: var(--item-h); box-shadow: none; transform: translate(calc(var(--i, 0) * var(--item-w)), 0); }
+    a { width: var(--item-w); height: var(--item-h); align-content: center; gap: 4px; }
+    .dot { top: 8px; right: calc(50% - 22px); }
+    /* Under the icon, always: a row of unlabelled icons leaves people guessing. */
     .label {
-      left: 50%;
-      top: -2.1rem;
-      translate: -50% 4px;
-      font-size: 0.8125rem;
-      padding: 2px 10px;
-      border-radius: 99px;
-      background: var(--surface);
-      box-shadow: 0 1px 3px rgb(60 60 42 / .16);
+      position: static;
+      translate: none;
+      opacity: 1;
+      visibility: visible;
+      font-size: 0.6875rem;
+      font-weight: 600;
+      line-height: 1;
+      /* Darker than --muted: the pill is see-through, and a dark button scrolling under it must not drop the name below 4.5:1. */
+      color: var(--body-text);
     }
-    a:focus-visible .label { translate: -50% 0; }
+    a[aria-current="page"] .label { color: var(--ink); }
+    a:focus-visible .label { translate: none; }
     @media (hover: hover) {
       nav:hover { background: var(--frost); }
-      a:hover .label { translate: -50% 0; }
+      a:hover .label { translate: none; color: var(--ink); }
     }
   }
-  /* Smallest phones: slightly smaller items (still at least 44px to tap). */
+  /* Smallest phones: slightly narrower items (still at least 44px to tap). */
   @media (max-width: 374px) {
-    .rail { --item: 46px; gap: 6px; }
+    .rail { --item-w: 64px; gap: 6px; }
   }
   @media (max-width: 1149px) and (prefers-reduced-transparency: reduce) {
     nav, nav:hover { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }

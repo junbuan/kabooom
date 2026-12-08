@@ -130,3 +130,20 @@ describe('reminderEmail', () => {
     expect(byHand.text).not.toContain('Turn these reminders off');
   });
 });
+
+// Review suggestion 13: "How to pay me" takes several lines, and a reminder must show each on its own line.
+describe('reminders with several ways to pay', () => {
+  const line = { amountSen: 2000, payerName: 'Aina', billDescription: 'Boba', eventTitle: 'Steamboat Night', link: 'https://kaboom.example/events/e/bills/b', payDetails: 'DuitNow 012-345 6789\nMaybank 1140 1234 5678' };
+
+  it('keeps each way to pay on its own line in the text, and a break in the HTML', () => {
+    const email = reminderEmail({ lines: [line] });
+    expect(email.text).toContain('How to pay Aina: DuitNow 012-345 6789\nMaybank 1140 1234 5678');
+    expect(email.html).toContain('How to pay Aina: DuitNow 012-345 6789<br>Maybank 1140 1234 5678');
+  });
+
+  it('still shows what was typed as text, never as markup', () => {
+    const email = reminderEmail({ lines: [{ ...line, payDetails: '<b>DuitNow</b>\n012' }] });
+    expect(email.html).not.toContain('<b>DuitNow</b>');
+    expect(email.html).toContain('&lt;b&gt;DuitNow&lt;/b&gt;<br>012');
+  });
+});

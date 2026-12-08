@@ -1,9 +1,12 @@
 import { and, eq, isNotNull } from 'drizzle-orm';
 import type { ActivityDetails, ActivityKind } from '../activity';
 import type { Db } from '../db/client';
-import { billPeople, billShares, bills } from '../db/schema';
-import { conflict, forbidden, notFound, RuleError } from '../errors';
+import { billPeople, billShares, billSlips, bills } from '../db/schema';
+import { conflict, forbidden, notFound, RuleError, validation } from '../errors';
 import { newId } from '../ids';
+import { PHOTO_REFUSED } from '../messages';
+import type { Notice } from '../notify';
+import { MAX_PHOTO_BYTES, sniffImageType } from '../receipts/photo';
 import type { SessionUser } from '../session';
 import { memberKey, mustManage, parsePersonKey, withBillLock, type BillContext } from './access';
 import { closeBlockerText } from './copy';
@@ -21,9 +24,10 @@ function mustBeClosed(bill: BillContext): void {
 
 /**
  * Closes a bill: re-checks that it may close, works out every share to the sen (spec §7) and stores them,
- * so later changes to the event never alter it. The payer's own share is paid from the start.
+ * so later changes to the event never alter it. The payer's own share is paid from the start. Each person who owes is added
+ * to `outbox`, to be emailed what they owe.
  */
-export async function closeBill(db: Db, actor: SessionUser, billId: string): Promise<void> {
+export async function closeBill(db: Db, actor: SessionUser, billId: string, outbox?: Notice[]): Promise<void> {
   await withBillLock(db, actor, billId, async (tx, bill) => {
     mustManage(bill);
     if (bill.status !== 'open') throw conflict('This bill is closed.');
@@ -69,10 +73,17 @@ export async function closeBill(db: Db, actor: SessionUser, billId: string): Pro
       const account = person.participantId ? accounts.get(person.participantId) : undefined;
       if (account) perRecipient[account.userId] = { yourShareSen: amounts.get(person.key)! };
     }
-    await recordBillActivity(tx, actor, bill, 'bill_closed', {
+    const facts = await recordBillActivity(tx, actor, bill, 'bill_closed', {
       owingCount: owing.length,
       owingSen: owing.reduce((sum, person) => sum + amounts.get(person.key)!, 0),
     }, facts => [facts.hostUserId, facts.payerUserId, ...[...accounts.values()].map(account => account.userId)], { perRecipient });
+    const amountsOwed = Object.fromEntries(Object.entries(perRecipient).map(([userId, details]) => [userId, details.yourShareSen!]));
+    if (Object.keys(amountsOwed).length > 0) {
+      outbox?.push({
+        kind: 'bill_closed', eventId: bill.eventId, billId: bill.billId, actorUserId: actor.id, actorName: actor.name, eventTitle: facts.eventTitle,
+        billDescription: facts.billDescription, payerName: facts.payerName, payerUserId: facts.payerUserId, to: Object.keys(amountsOwed), amounts: amountsOwed,
+      });
+    }
   });
 }
 
@@ -134,8 +145,20 @@ async function moveShare(
   await tx.update(billShares).set(changes).where(eq(billShares.billPersonId, share.billPersonId));
 }
 
-/** "I've paid": the person who owes says they've paid their share. */
-export async function markIPaid(db: Db, actor: SessionUser, billId: string): Promise<void> {
+/** A transfer slip is kept only when its bytes really are an image, and it is stored as the type they show. */
+function checkSlip(bytes: Uint8Array): { contentType: string; data: Buffer } {
+  const contentType = sniffImageType(bytes);
+  if (!contentType || bytes.length > MAX_PHOTO_BYTES) throw validation({ slip: PHOTO_REFUSED });
+  return { contentType, data: Buffer.from(bytes) };
+}
+
+/**
+ * "I've paid": the person who owes says they've paid their share, with a photo of the transfer slip if they have one (review
+ * #21), for the payer to match against their bank. A slip that isn't a photo, or is too big, refuses the whole thing, so nobody
+ * believes it went. The payer is added to `outbox`, to be emailed.
+ */
+export async function markIPaid(db: Db, actor: SessionUser, billId: string, outbox?: Notice[], slip?: Uint8Array | null): Promise<void> {
+  const kept = slip && slip.length > 0 ? checkSlip(slip) : null;
   await withBillLock(db, actor, billId, async (tx, bill) => {
     mustBeClosed(bill);
     // Someone with no share on this bill (marked off, or joined later) has nothing to pay.
@@ -144,8 +167,19 @@ export async function markIPaid(db: Db, actor: SessionUser, billId: string): Pro
       throw error;
     });
     await moveShare(tx, share, 'owed', { paymentStatus: 'says_paid', saysPaidAt: new Date() });
-    await recordBillActivity(tx, actor, bill, 'said_paid', { amountSen: share.amountSen, subjectUserId: actor.id, subjectName: actor.name },
+    // The newest slip is the one kept: a payment said again after a "Not yet" brings a new one.
+    if (kept) {
+      await tx.insert(billSlips).values({ billPersonId: share.billPersonId, billId: bill.billId, contentType: kept.contentType, data: kept.data })
+        .onConflictDoUpdate({ target: billSlips.billPersonId, set: { contentType: kept.contentType, data: kept.data, createdAt: new Date() } });
+    }
+    const facts = await recordBillActivity(tx, actor, bill, 'said_paid', { amountSen: share.amountSen, subjectUserId: actor.id, subjectName: actor.name },
       facts => [facts.payerUserId]);
+    if (facts.payerUserId) {
+      outbox?.push({
+        kind: 'said_paid', eventId: bill.eventId, billId: bill.billId, actorUserId: actor.id, actorName: actor.name, eventTitle: facts.eventTitle,
+        billDescription: facts.billDescription, amountSen: share.amountSen, to: [facts.payerUserId],
+      });
+    }
   });
 }
 
@@ -156,6 +190,8 @@ export async function confirmPaid(db: Db, actor: SessionUser, billId: string, pe
     mustBeClosed(bill);
     const share = await shareOf(tx, bill, personKey);
     await moveShare(tx, share, 'says_paid', { paymentStatus: 'paid', paidAt: new Date(), paidByParticipantId: bill.actorParticipantId });
+    // The payer has answered: the slip has done its job, and a bank slip isn't kept longer than it is wanted.
+    await tx.delete(billSlips).where(eq(billSlips.billPersonId, share.billPersonId));
     await recordPayment(tx, actor, bill, share, 'payment_confirmed');
   });
 }
@@ -178,6 +214,7 @@ export async function notYet(db: Db, actor: SessionUser, billId: string, personK
     mustBeClosed(bill);
     const share = await shareOf(tx, bill, personKey);
     await moveShare(tx, share, 'says_paid', { paymentStatus: 'owed', saysPaidAt: null });
+    await tx.delete(billSlips).where(eq(billSlips.billPersonId, share.billPersonId));
     await recordPayment(tx, actor, bill, share, 'not_yet');
   });
 }

@@ -24,11 +24,16 @@ export type Access = 'asset' | 'auth-api' | 'cron' | 'public' | 'signin' | 'welc
 
 /**
  * The only addresses that skip the sign-in check as files. `/og.png` is the link-preview picture, which chat apps fetch
- * without signing in. This is a fixed list on purpose: a page
- * address can contain a dot (an event id is free text in its route), so merely looking like a file
- * must never be enough to get past the guard.
+ * without signing in. The rest make Kaboom installable and give it an offline page (review #16): a browser asks for the
+ * manifest, the icons and the service worker before anyone has signed in, and the offline page must open with no connection
+ * to sign in with. This is a fixed list on purpose: a page address can contain a dot (an event id is free text in its
+ * route), so merely looking like a file must never be enough to get past the guard.
  */
-const PUBLIC_FILES = new Set(['/favicon.svg', '/favicon.ico', '/robots.txt', '/og.png']);
+const PUBLIC_FILES = new Set([
+  '/favicon.svg', '/favicon.ico', '/robots.txt', '/og.png',
+  '/manifest.webmanifest', '/sw.js', '/offline.html', '/apple-touch-icon.png',
+  '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png',
+]);
 
 /** What kind of address this is, as far as signing in is concerned. Unknown addresses are private. */
 export function classifyPath(pathname: string): Access {

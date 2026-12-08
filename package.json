@@ -15,6 +15,7 @@
     "test:unit": "vitest run --project unit --project components",
     "test:integration": "vitest run --project integration",
     "test:e2e": "playwright test",
+    "test:e2e:dark": "node scripts/e2e-dark.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate"
   },

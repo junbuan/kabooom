@@ -2,6 +2,7 @@
 import AppLayout from '../../../../layouts/AppLayout.astro';
 import BillRow from '../../../../components/BillRow.astro';
 import Icon from '../../../../components/Icon.astro';
+import NetList from '../../../../components/NetList.astro';
 import { billCountText, billLine, billStatesLine, billStatusLine, debtLine, debtNote, youOweNote } from '../../../../lib/bills/copy';
 import { getBillsDashboard, type BillsDashboard } from '../../../../lib/bills/read';
 import { getDb } from '../../../../lib/db/client';
@@ -81,7 +82,8 @@ const stats = [
                   </li>
                 ))}
               </ul>
-              <p class="bill-totals">{`${formatAmount(dash.stillOwedSen)} still to be paid in all. Amounts aren't netted between people.`}</p>
+              <p class="bill-totals">{`${formatAmount(dash.stillOwedSen)} still to be paid in all.${dash.netted.length > 0 ? '' : " Amounts aren't netted between people."}`}</p>
+              <NetList netted={dash.netted} youKey={dash.youKey} />
             </>
           )}
         </section>

@@ -23,3 +23,52 @@ describe('design tokens', () => {
     ['--tagline-1', '--bg', 3], ['--tagline-2', '--bg', 3], ['--tagline-3', '--bg', 3],
   ])('%s on %s reaches %d:1', (fg, bg, min) => expect(contrastRatio(palette[fg], palette[bg])).toBeGreaterThanOrEqual(min));
 });
+
+// Dark (review #18): the same names, turned over. They are read from the dark block, which follows the light one.
+const dark = css.slice(css.indexOf('@media (prefers-color-scheme: dark)'));
+const darkToken = (name: string) => dark.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1].trim();
+
+const darkPalette: Record<string, string> = {
+  '--bg': '#1B1D15', '--tile': '#25281D', '--tile-hover': '#2E3224', '--panel': '#3B3523', '--surface': '#2A2D21',
+  '--strong': '#E9DDBF', '--on-strong': '#1B1D15', '--ink': '#F3ECDA', '--body-text': '#E0D9C4', '--muted': '#B1AA93',
+  '--brand': '#E0A878', '--link': '#E6B98A', '--olive': '#A8A47F', '--khaki': '#8C8466', '--tan': '#AEA284', '--accent': '#F6A426',
+  '--focus': '#7DB3FF', '--danger': '#F29988', '--success': '#A7CC86',
+  '--tagline-1': '#CDBF98', '--tagline-2': '#B8AE8B', '--tagline-3': '#A39E7C', '--rail-icon': '#A7A07F',
+};
+
+describe('dark design tokens', () => {
+  it.each(Object.entries(darkPalette))('%s is %s', (name, value) => expect(darkToken(name)?.toUpperCase()).toBe(value.toUpperCase()));
+
+  // Text needs 4.5:1; the things you look for but don't read (the focus ring, the nav icons, the button against the page) 3:1.
+  it.each([
+    ['--ink', '--bg'], ['--ink', '--tile'], ['--ink', '--tile-hover'], ['--ink', '--panel'], ['--ink', '--surface'],
+    ['--body-text', '--bg'], ['--body-text', '--tile'], ['--body-text', '--panel'],
+    ['--muted', '--bg'], ['--muted', '--tile'], ['--muted', '--tile-hover'], ['--muted', '--panel'], ['--muted', '--surface'],
+    ['--link', '--bg'], ['--link', '--tile'], ['--link', '--tile-hover'], ['--link', '--panel'],
+    ['--on-strong', '--strong'], ['--brand', '--bg'],
+    ['--danger', '--bg'], ['--danger', '--tile'], ['--danger', '--panel'], ['--danger', '--surface'],
+    ['--success', '--bg'], ['--success', '--tile'], ['--success', '--panel'],
+  ])('%s on %s reaches 4.5:1 in the dark', (fg, bg) => expect(contrastRatio(darkPalette[fg], darkPalette[bg])).toBeGreaterThanOrEqual(4.5));
+
+  it.each([
+    ['--focus', '--bg'], ['--focus', '--tile'], ['--focus', '--panel'], ['--focus', '--surface'],
+    ['--strong', '--bg'], ['--rail-icon', '--bg'], ['--rail-icon', '--panel'],
+    ['--tagline-1', '--bg'], ['--tagline-2', '--bg'], ['--tagline-3', '--bg'],
+  ])('%s on %s reaches 3:1 in the dark', (fg, bg) => expect(contrastRatio(darkPalette[fg], darkPalette[bg])).toBeGreaterThanOrEqual(3));
+
+  it('gives every colour the light palette has a dark one, so nothing is left cream', () => {
+    const light = css.slice(0, css.indexOf('@media (prefers-color-scheme: dark)'));
+    const named = [...light.matchAll(/(--[a-z0-9-]+):/g)].map(match => match[1]);
+    // Fonts and the easing curve are the same in both.
+    const same = new Set(['--ease-out', '--display', '--font']);
+    for (const name of named.filter(name => !same.has(name))) expect(darkToken(name), name).toBeDefined();
+  });
+
+  it('supports both appearances, and tells the browser so', () => {
+    expect(css).toMatch(/color-scheme:\s*light dark;/);
+    const head = readFileSync('src/components/BaseHead.astro', 'utf8');
+    expect(head).toContain('<meta name="color-scheme" content="light dark" />');
+    expect(head).toContain(`<meta name="theme-color" content="${palette['--bg']}" media="(prefers-color-scheme: light)" />`);
+    expect(head).toContain(`<meta name="theme-color" content="${darkPalette['--bg']}" media="(prefers-color-scheme: dark)" />`);
+  });
+});

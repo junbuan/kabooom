@@ -31,6 +31,14 @@ export async function sentEventForm(request: Request): Promise<EventFormValues> 
 }
 
 /**
+ * Whether the "Members can share the invite link" box was ticked on a refused form, so it comes back as it was sent. The box sends
+ * "yes" first when ticked, and a hidden "no" after it either way (see EventForm).
+ */
+export async function sentMembersCanInvite(request: Request): Promise<boolean> {
+  return (await request.clone().formData()).get('membersCanInvite') === 'yes';
+}
+
+/**
  * What a failed event action says: a message beside each field that has one, or one message for the
  * whole form. A rule's own refusal (BAD_REQUEST) is written for people; anything else is "try again".
  */

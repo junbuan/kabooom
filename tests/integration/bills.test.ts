@@ -6,7 +6,7 @@ import { refusal } from './helpers/rules';
 import { billPeople, billPhotos, bills, participants } from '../../src/lib/db/schema';
 import { newId } from '../../src/lib/ids';
 import {
-  addGuest, approveMeal, clearMeal, deleteBill, enterMeal, enterMealFor, markNotOnBill, putBack, sendBack, updateBill,
+  addGuest, approveAll, approveMeal, clearMeal, deleteBill, enterMeal, enterMealFor, markNotOnBill, putBack, sendBack, updateBill,
 } from '../../src/lib/bills/write';
 import { getBillForUser, getBillPhoto, type BillView } from '../../src/lib/bills/read';
 import { closeBill } from '../../src/lib/bills/settle';
@@ -202,6 +202,64 @@ describe('meals', () => {
     expect(person(await view(aina, billId), 'Fariq').status).toBe('approved');
     // Approving it twice is refused too: it isn't waiting any more.
     expect(await refusal(approveMeal(t.db, aina, billId, member(pid(fariq)), 5500))).toMatchObject({ kind: 'conflict', message: stale });
+  });
+
+  // Review F3 and suggestion 9: one tap for each person was a lot of taps for a table of ten.
+  describe('approving everyone waiting at once', () => {
+    it('approves each meal as the approver saw it, a guest too, and says how many', async () => {
+      const { eventId, pid } = await freshEvent();
+      const billId = await billFor(t.db, aina, eventId);
+      await enterMeal(t.db, fariq, billId, '50');
+      await enterMeal(t.db, junHao, billId, '30');
+      await addGuest(t.db, aina, billId, 'Uncle Tan', '25');
+      const tan = person(await view(aina, billId), 'Uncle Tan');
+      const seen = [
+        { personKey: member(pid(fariq)), mealSen: 5000 }, { personKey: member(pid(junHao)), mealSen: 3000 }, { personKey: tan.key, mealSen: 2500 },
+      ];
+      expect(await approveAll(t.db, aina, billId, seen)).toBe(3);
+      const after = await view(aina, billId);
+      expect(['Fariq', 'Jun Hao', 'Uncle Tan'].map(name => person(after, name).status)).toEqual(['approved', 'approved', 'approved']);
+    });
+
+    it('refuses the whole round when one meal changed since it was seen, approving nobody', async () => {
+      const { eventId, pid } = await freshEvent();
+      const billId = await billFor(t.db, aina, eventId);
+      await enterMeal(t.db, fariq, billId, '50');
+      await enterMeal(t.db, junHao, billId, '30');
+      await enterMeal(t.db, junHao, billId, '35');
+      const seen = [{ personKey: member(pid(fariq)), mealSen: 5000 }, { personKey: member(pid(junHao)), mealSen: 3000 }];
+      expect(await refusal(approveAll(t.db, aina, billId, seen))).toMatchObject({ kind: 'conflict', message: 'Jun Hao changed this meal. Check it again.' });
+      const after = await view(aina, billId);
+      expect([person(after, 'Fariq').status, person(after, 'Jun Hao').status]).toEqual(['waiting', 'waiting']);
+    });
+
+    it('leaves alone a meal that arrived after the page was shown, and counts a person named twice once', async () => {
+      const { eventId, pid } = await freshEvent();
+      const billId = await billFor(t.db, aina, eventId);
+      await enterMeal(t.db, fariq, billId, '50');
+      const seen = [{ personKey: member(pid(fariq)), mealSen: 5000 }, { personKey: member(pid(fariq)), mealSen: 5000 }];
+      await enterMeal(t.db, junHao, billId, '30');
+      expect(await approveAll(t.db, aina, billId, seen)).toBe(1);
+      const after = await view(aina, billId);
+      expect([person(after, 'Fariq').status, person(after, 'Jun Hao').status]).toEqual(['approved', 'waiting']);
+      expect(await approveAll(t.db, aina, billId, [])).toBe(0);
+    });
+
+    it('is for the payer and the organiser, on an open bill split by meal', async () => {
+      const { eventId, pid } = await freshEvent();
+      const billId = await billFor(t.db, aina, eventId);
+      await enterMeal(t.db, fariq, billId, '50');
+      const seen = [{ personKey: member(pid(fariq)), mealSen: 5000 }];
+      expect((await refusal(approveAll(t.db, junHao, billId, seen))).kind).toBe('forbidden');
+      expect((await refusal(approveAll(t.db, sam, billId, seen))).kind).toBe('not_found');
+      const equal = await billFor(t.db, aina, eventId, { splitMode: 'equal', total: '30' });
+      expect((await refusal(approveAll(t.db, aina, equal, seen))).message).toBe('This bill is split equally.');
+      // Closed, nothing is waiting any more.
+      await approveMeal(t.db, aina, billId, member(pid(fariq)), 5000);
+      for (const other of [aina, junHao, mei]) await markNotOnBill(t.db, aina, billId, member(pid(other)));
+      await closeBill(t.db, aina, billId);
+      expect((await refusal(approveAll(t.db, aina, billId, seen))).message).toBe('This bill is closed.');
+    });
   });
 
   it('only the payer or the organiser approves, sends back, enters for others and adds guests', async () => {

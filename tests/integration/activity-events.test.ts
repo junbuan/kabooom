@@ -8,12 +8,13 @@ import { addUser, billFor, eventWithMembers } from './helpers/people';
 import { listActivity, type ActivityKind } from '../../src/lib/activity';
 import { getBillForUser } from '../../src/lib/bills/read';
 import { closeBill, confirmPaid, markIPaid } from '../../src/lib/bills/settle';
-import { addDateOption, pickDate, removeDateOption } from '../../src/lib/date-vote';
+import { addDateOption, pickDate, removeDateOption, setCanMake } from '../../src/lib/date-vote';
 import { events, participants } from '../../src/lib/db/schema';
-import { createEvent, setAnswer, updateEvent } from '../../src/lib/events';
+import { createEvent, eventAudience, setAnswer, updateEvent } from '../../src/lib/events';
 import { newId } from '../../src/lib/ids';
 import { inviteByEmail } from '../../src/lib/invites';
 import { joinByLink, resetJoinLink } from '../../src/lib/join-links';
+import { leaveEvent } from '../../src/lib/membership';
 import { createCaptureMailer } from '../../src/lib/mail/capture';
 import type { SessionUser } from '../../src/lib/session';
 
@@ -32,21 +33,39 @@ const invite = (eventId: string, who: SessionUser) =>
 const joinToken = async (eventId: string) => (await t.db.select({ token: events.joinToken }).from(events).where(eq(events.id, eventId)))[0].token;
 
 describe('event activity', () => {
-  it('records creating and editing an event for the organiser only', async () => {
-    const [aina, fariq] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq')];
+  // Review #1: a friend was never told the place had changed.
+  it('records creating an event for the organiser, and editing it for everyone in it', async () => {
+    const [aina, fariq, sam] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq'), await addUser(t.db, 'Sam')];
     const { id: eventId } = await createEvent(t.db, aina, { title: 'Steamboat Night', startDate: '2027-01-30', startTime: '19:00', place: 'Haidilao SS15' }, now);
     await t.db.insert(participants).values({ id: newId(), eventId, email: fariq.email, userId: fariq.id, role: 'guest', answer: 'going', sendStatus: 'sent' });
+    // Sam has been invited and has an account, so can see the event's title, date and place: he hears too.
+    await invite(eventId, sam);
     const edited = { title: 'Steamboat Night', startDate: '2027-02-06', startTime: '19:00', place: 'Sunway Pyramid' };
     await updateEvent(t.db, aina, eventId, edited, now);
     await updateEvent(t.db, aina, eventId, edited, now);
+    const changes = [
+      { field: 'when', from: 'Sat, 30 Jan 2027 · 7:00 PM', to: 'Sat, 6 Feb 2027 · 7:00 PM' },
+      { field: 'place', from: 'Haidilao SS15', to: 'Sunway Pyramid' },
+    ];
     expect(await lines(aina, 'event_created', 'event_edited')).toEqual([
-      ['event_edited', expect.objectContaining({ eventTitle: 'Steamboat Night', changes: [
-        { field: 'when', from: 'Sat, 30 Jan 2027 · 7:00 PM', to: 'Sat, 6 Feb 2027 · 7:00 PM' },
-        { field: 'place', from: 'Haidilao SS15', to: 'Sunway Pyramid' },
-      ] })],
+      ['event_edited', expect.objectContaining({ eventTitle: 'Steamboat Night', changes })],
       ['event_created', expect.objectContaining({ eventTitle: 'Steamboat Night' })],
     ]);
-    expect(await lines(fariq)).toEqual([]);
+    // Editing again with nothing changed says nothing, to anyone.
+    expect(await lines(fariq)).toEqual([['event_edited', expect.objectContaining({ eventTitle: 'Steamboat Night', actorName: 'Aina', changes })]]);
+    expect(await lines(sam)).toEqual([['event_edited', expect.objectContaining({ changes })]]);
+  });
+
+  it('does not tell someone who has left, or an invitation with no account behind it', async () => {
+    const [aina, fariq, mei] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq'), await addUser(t.db, 'Mei')];
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    await leaveEvent(t.db, mei, eventId, now);
+    // Someone invited by email who has never signed in: a row with an address and no account.
+    await t.db.insert(participants).values({ id: newId(), eventId, email: 'nobody@example.com', userId: null, role: 'guest', answer: 'invited', sendStatus: 'sent' });
+    await updateEvent(t.db, aina, eventId, { title: 'Steamboat Night', startDate: '2027-01-30', startTime: '19:00', place: 'Sunway Pyramid' }, now);
+    expect(await lines(fariq, 'event_edited')).toHaveLength(1);
+    expect(await lines(mei, 'event_edited')).toHaveLength(0);
+    expect(await eventAudience(t.db, eventId)).toHaveLength(2);
   });
 
   it('records answers for the person and the organiser', async () => {
@@ -87,7 +106,7 @@ describe('event activity', () => {
     expect(await lines(sam)).toHaveLength(1);
   });
 
-  it('records the date vote and a new invite link for the organiser', async () => {
+  it('records the date vote and a new invite link for the organiser, and tells the others what concerns them', async () => {
     const [aina, fariq] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq')];
     const { eventId } = await eventWithMembers(t.db, aina, [fariq]);
     const day = (startDate: string) => ({ startDate, startTime: '', endDate: '', endTime: '' });
@@ -103,7 +122,25 @@ describe('event activity', () => {
       ['date_option_removed', expect.objectContaining({ when: 'Sat, 6 Mar 2027' })],
       ['date_option_added', expect.objectContaining({ when: 'Sat, 6 Mar 2027' })],
     ]);
-    expect(await lines(fariq)).toEqual([]);
+    // Fariq hears of each date offered, and the one picked; the new invite link is the organiser's business. He hadn't ticked the
+    // date that was taken back, so nothing about it concerns him.
+    expect(await lines(fariq)).toEqual([
+      ['date_picked', expect.objectContaining({ when: 'Sat, 13 Mar 2027', actorName: 'Aina' })],
+      ['date_option_added', expect.objectContaining({ when: 'Sat, 13 Mar 2027' })],
+      ['date_option_added', expect.objectContaining({ when: 'Sat, 6 Mar 2027' })],
+    ]);
+  });
+
+  it('tells someone their date was taken out of the vote only if they had ticked it', async () => {
+    const [aina, fariq, mei] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq'), await addUser(t.db, 'Mei')];
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    const day = (startDate: string) => ({ startDate, startTime: '', endDate: '', endTime: '' });
+    const option = await addDateOption(t.db, aina, eventId, day('2027-03-06'), now);
+    await setCanMake(t.db, fariq, eventId, option.id, true);
+    await removeDateOption(t.db, aina, eventId, option.id, now);
+    expect(await lines(fariq, 'date_option_removed')).toEqual([['date_option_removed', expect.objectContaining({ when: 'Sat, 6 Mar 2027', actorName: 'Aina' })]]);
+    expect(await lines(mei, 'date_option_removed')).toEqual([]);
+    expect(await lines(aina, 'date_option_removed')).toHaveLength(1);
   });
 
   it('writes one line for an answer sent twice at once, and a racing second answer as a change', async () => {

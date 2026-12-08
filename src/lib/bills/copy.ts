@@ -1,6 +1,7 @@
 import { formatMinor, impliedRate, rateText, RINGGIT } from '../currency';
 import { formatAmount } from '../money';
-import type { BillPosition, BillSummary, BillView, CloseBlocker, OutstandingDebt, PaymentStatus, PersonStatus } from './read';
+import type { Netted } from './net';
+import type { BillItemView, BillPosition, BillSummary, BillView, CloseBlocker, OutstandingDebt, PaymentStatus, PersonStatus } from './read';
 
 /** The words the bill screens use, kept in one place so the pages and the tests agree. */
 
@@ -116,6 +117,36 @@ export function shareStatusLine(share: { amountSen: number; paymentStatus: Payme
   return null;
 }
 
+/**
+ * What to send someone who isn't on Kaboom, to ask for their share (review suggestion 4): a message to copy into a chat. They have
+ * no address here, so the payer sends it. How to pay is the payer's own note, line breaks and all, when they have written one.
+ */
+export function guestMessage(input: { name: string; billDescription: string; eventTitle: string; amountSen: number; payerName: string; payDetails: string }): string {
+  const how = input.payDetails.trim() ? `How to pay ${input.payerName}: ${input.payDetails.trim()}` : `Please pay ${input.payerName} when you can.`;
+  return `Hi ${input.name}! Your share of ${input.billDescription} (${input.eventTitle}) is ${formatAmount(input.amountSen)}.\n\n${how}\n\nThanks!`;
+}
+
+/** How a round of Remind everyone unpaid went, in one line. */
+export function remindedLine({ reminded, already, failed }: { reminded: number; already: number; failed: number }): string {
+  const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
+  const parts: string[] = [];
+  if (reminded === 1 && already === 0 && failed === 0) return 'Reminder sent.';
+  if (reminded > 0) parts.push(`Reminded ${people(reminded)}.`);
+  if (already > 0) parts.push(reminded === 0 && failed === 0 ? `${already === 1 ? 'That person was' : 'Everyone who owes was'} already reminded today.` : `${already} had already been reminded today.`);
+  if (failed > 0) parts.push(`${failed} couldn't be reached by email.`);
+  return parts.length > 0 ? parts.join(' ') : 'Nobody is left to remind.';
+}
+
+/**
+ * Why a closed bill can't be reopened any more, for the people who run it (review F1): who has paid, so its shares are
+ * locked. Names more than two are cut to two and a count.
+ */
+export function lockedLine(names: readonly string[]): string {
+  const rest = names.length - 2;
+  const who = names.length <= 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')} and ${rest} ${rest === 1 ? 'other' : 'others'}`;
+  return `${who} ${names.length === 1 ? 'has' : 'have'} already paid, so this bill is locked and its shares can't change.`;
+}
+
 /** The totals under a list of bills, showing only what isn't zero (spec §6.1); null when nothing is owed either way. */
 export function totalsLine(youOweSen: number, owedToYouSen: number): string | null {
   const parts = [
@@ -135,6 +166,37 @@ export function yourStatusLine(you: { status: PersonStatus; note: string | null 
     case 'approved': return 'Approved';
     case 'sent_back': return you.note ? `Sent back: ${you.note}` : 'Sent back';
   }
+}
+
+/**
+ * Who ticked an item, for the line under it: "Nobody yet", "Aina", "You and Mei", "Aina, You and Mei" is never said: the viewer is
+ * always put first. Names run in bill order otherwise.
+ */
+export function claimantsText(item: Pick<BillItemView, 'claimants'>): string {
+  if (item.claimants.length === 0) return 'Nobody yet';
+  const names = [...item.claimants.filter(c => c.isYou).map(() => 'You'), ...item.claimants.filter(c => !c.isYou).map(c => c.name)];
+  if (names.length === 1) return names[0];
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+/**
+ * The line under the items: what they come to, and what nobody has ticked, which is shared like the service charge and tax
+ * (Spec §3.3). `own` writes an amount in the bill's currency.
+ */
+export function itemsSummary(bill: Pick<BillView, 'items' | 'itemsTotalMinor' | 'unclaimedMinor' | 'currency'>): string {
+  const count = bill.items.length === 1 ? '1 item' : `${bill.items.length} items`;
+  const total = `${count}, ${formatMinor(bill.itemsTotalMinor, bill.currency)}`;
+  return bill.unclaimedMinor > 0 ? `${total}. ${formatMinor(bill.unclaimedMinor, bill.currency)} of it has not been ticked by anyone.` : `${total}.`;
+}
+
+/** What happens to the part nobody ticked, said once under the summary. */
+export const UNCLAIMED_NOTE = 'What nobody ticks is shared like the service charge and tax, in proportion to what everyone had.';
+
+/** Someone's part of a dish: "Your part: RM 3.34 of RM 10.00, shared by 3", or "Your part: all of it" when it was theirs alone. */
+export function portionLine(item: Pick<BillItemView, 'amountMinor' | 'claimants' | 'yourPortionMinor'>, currency: string): string | null {
+  if (item.yourPortionMinor === null) return null;
+  if (item.claimants.length <= 1) return 'Your part: all of it';
+  return `Your part: ${formatMinor(item.yourPortionMinor, currency)} of ${formatMinor(item.amountMinor, currency)}, shared by ${item.claimants.length}`;
 }
 
 /** "1 bill" or "3 bills". */
@@ -159,6 +221,31 @@ export function debtLine(debt: Pick<OutstandingDebt, 'debtor' | 'debtorIsYou' | 
   const who = debt.debtorIsYou ? 'You owe' : `${debt.debtor} owes`;
   const to = debt.payerIsYou ? 'you' : debt.payer;
   return `${who} ${to} ${formatAmount(debt.amountSen)}`;
+}
+
+/**
+ * One line of a netted pair (review #21): "You owe Fariq RM 20.00", "Fariq owes you RM 20.00", "Fariq owes Mei RM 20.00", or, when
+ * what each owes the other cancels out, "You and Fariq are square". `youKey` is the viewer's own key, if they are one of the two.
+ */
+export function nettedLine(net: Netted, youKey: string | null): string {
+  const fromIsYou = net.fromKey === youKey;
+  const toIsYou = net.toKey === youKey;
+  if (net.netSen === 0) {
+    if (fromIsYou) return `You and ${net.toName} are square`;
+    if (toIsYou) return `You and ${net.fromName} are square`;
+    return `${net.fromName} and ${net.toName} are square`;
+  }
+  return `${fromIsYou ? 'You owe' : `${net.fromName} owes`} ${toIsYou ? 'you' : net.toName} ${formatAmount(net.netSen)}`;
+}
+
+/** What sits under a netted pair: the two amounts set against each other. */
+export function nettedNote(net: Netted, youKey: string | null): string {
+  const owes = formatAmount(net.owesSen);
+  const owed = formatAmount(net.owedSen);
+  if (net.netSen === 0) return `${owes} each way cancels out`;
+  if (net.fromKey === youKey) return `${owes} you owe, less ${owed} owed to you`;
+  if (net.toKey === youKey) return `${owes} owed to you, less ${owed} you owe`;
+  return `${owes} owed, less ${owed} owed back`;
 }
 
 /**

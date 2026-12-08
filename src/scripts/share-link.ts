@@ -3,11 +3,12 @@
  * read-only box people can select; each button appears only where the browser can do what it says.
  */
 export function initShareLinks(root: ParentNode = document): void {
+  // The same box serves a message to copy (a textarea, with `data-share-text` on the box) as it does the organiser's link.
   for (const box of root.querySelectorAll<HTMLElement>('[data-share-link]')) {
     // Pages run this on every load; a box is wired once.
     if (box.dataset.shareReady) continue;
     box.dataset.shareReady = '1';
-    const input = box.querySelector<HTMLInputElement>('[data-link-input]');
+    const input = box.querySelector<HTMLInputElement | HTMLTextAreaElement>('[data-link-input]');
     const copy = box.querySelector<HTMLButtonElement>('[data-copy-link]');
     const share = box.querySelector<HTMLButtonElement>('[data-share-button]');
     const status = box.querySelector<HTMLElement>('[data-copy-status]');
@@ -33,7 +34,9 @@ export function initShareLinks(root: ParentNode = document): void {
       share.hidden = false;
       share.addEventListener('click', () => {
         // Closing the share sheet without sharing rejects; that's not an error worth showing.
-        navigator.share({ title: box.dataset.shareTitle, url: input.value }).catch(() => {});
+        // A link is shared as a link; a message (`data-share-text`) as the words in it.
+        const content = box.dataset.shareText !== undefined ? { title: box.dataset.shareTitle, text: input.value } : { title: box.dataset.shareTitle, url: input.value };
+        navigator.share(content).catch(() => {});
       });
     }
   }

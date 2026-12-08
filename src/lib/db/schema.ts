@@ -80,9 +80,19 @@ export const events = pgTable('events', {
   // The shareable invite link's secret (spec §6.7): 32 random hex characters from Postgres, for every event,
   // including the ones that existed before. Resetting the link sets it back to the default, drawing a new one.
   joinToken: text('join_token').notNull().unique().default(sql`replace(gen_random_uuid()::text, '-', '')`),
+  // The New event form's own token, so the same form sent twice (a double tap) makes one event. Null for an event made without one.
+  submitToken: text('submit_token'),
+  // When the organiser cancelled it; null while it is on. A cancelled event takes no answers, invitations or edits.
+  cancelledAt: at('cancelled_at'),
+  // Whether members, not only the organiser, see the invite link to pass on.
+  membersCanInvite: boolean('members_can_invite').notNull().default(false),
   createdAt: at('created_at').notNull().defaultNow(),
   updatedAt: at('updated_at').notNull().defaultNow(),
-}, t => [index('events_host_id_idx').on(t.hostId), index('events_starts_at_idx').on(t.startsAt)]);
+}, t => [
+  index('events_host_id_idx').on(t.hostId),
+  index('events_starts_at_idx').on(t.startsAt),
+  uniqueIndex('events_host_submit_token_idx').on(t.hostId, t.submitToken).where(sql`${t.submitToken} is not null`),
+]);
 
 /**
  * One row per person per event (Phase 1 §6.3): an invitation until an account is attached, and a
@@ -135,7 +145,8 @@ export const eventDateVotes = pgTable('event_date_votes', {
 
 /**
  * One row per email Kaboom tried to send. It enforces the sending limits and helps diagnose delivery.
- * `kind` is 'signin_code', 'invite' or 'reminder'; `status` is 'pending' (a sign-in code being sent), 'sent' or 'failed'.
+ * `kind` is 'signin_code', 'invite', 'reminder', 'notice' (a change someone should know about) or 'nudge' (a friend asking
+ * for a meal); `status` is 'pending' (a sign-in code or a nudge being sent), 'sent' or 'failed'.
  */
 export const emailLog = pgTable('email_log', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),
@@ -143,6 +154,8 @@ export const emailLog = pgTable('email_log', {
   toEmail: text('to_email').notNull(),
   sentBy: text('sent_by').references(() => user.id, { onDelete: 'set null' }),
   participantId: text('participant_id').references(() => participants.id, { onDelete: 'set null' }),
+  /** For a nudge: the bill it was about, so each person is nudged once a day per bill. */
+  billId: text('bill_id').references(() => bills.id, { onDelete: 'set null' }),
   status: text('status').notNull(),
   error: text('error'),
   createdAt: at('created_at').notNull().defaultNow(),
@@ -224,6 +237,40 @@ export const billShares = pgTable('bill_shares', {
   autoReminders: integer('auto_reminders').notNull().default(0),
 }, t => [index('bill_shares_bill_id_idx').on(t.billId)]);
 
+/**
+ * What a bill lists, when it is split by item (split-by-item design). `amountMinor` is in the bill's currency, like a meal.
+ * A bill is split by item exactly while it has items; what each person ticked is in `billItemClaims`.
+ */
+export const billItems = pgTable('bill_items', {
+  id: text('id').primaryKey(),
+  billId: text('bill_id').notNull().references(() => bills.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  amountMinor: integer('amount_minor').notNull(),
+  position: integer('position').notNull(),
+  createdAt: at('created_at').notNull().defaultNow(),
+}, t => [index('bill_items_bill_id_idx').on(t.billId, t.position)]);
+
+/** One person's tick on one item. A person without a row on the bill can't have one: ticking is what gives a member their row. */
+export const billItemClaims = pgTable('bill_item_claims', {
+  itemId: text('item_id').notNull().references(() => billItems.id, { onDelete: 'cascade' }),
+  billPersonId: text('bill_person_id').notNull().references(() => billPeople.id, { onDelete: 'cascade' }),
+}, t => [
+  primaryKey({ columns: [t.itemId, t.billPersonId] }),
+  index('bill_item_claims_person_idx').on(t.billPersonId),
+]);
+
+/**
+ * A transfer slip (review #21): the photo of a bank transfer someone attached to "I've paid", for the payer to match against their
+ * bank. Kept only while the payer hasn't answered: "Got it" or "Not yet" removes it, and so does deleting the bill.
+ */
+export const billSlips = pgTable('bill_slips', {
+  billPersonId: text('bill_person_id').primaryKey().references(() => billPeople.id, { onDelete: 'cascade' }),
+  billId: text('bill_id').notNull().references(() => bills.id, { onDelete: 'cascade' }),
+  contentType: text('content_type').notNull(),
+  data: bytea('data').notNull(),
+  createdAt: at('created_at').notNull().defaultNow(),
+}, t => [index('bill_slips_bill_id_idx').on(t.billId)]);
+
 /** "How to pay me", kept apart from the sign-in library's user table. */
 export const profiles = pgTable('profiles', {
   userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
@@ -233,6 +280,8 @@ export const profiles = pgTable('profiles', {
   payQr: bytea('pay_qr'),
   /** True when the person turned off automatic reminders about money they owe (spec §6.4). */
   autoRemindersOff: boolean('auto_reminders_off').notNull().default(false),
+  /** True when the person turned off emails about changes: a date picked, an event changed or cancelled, a bill closed. */
+  noticesOff: boolean('notices_off').notNull().default(false),
   updatedAt: at('updated_at').notNull().defaultNow(),
 });
 

@@ -27,6 +27,8 @@ function changesText(changes: ActivityDetails['changes']): string {
   return (changes ?? []).map(change => {
     if (change.field === 'plan') return 'plan updated';
     if (change.field === 'photo') return `receipt photo ${change.to}`;
+    // Split by item: `to` is already a phrase ("split by item (7 items)", "items changed").
+    if (change.field === 'items') return change.to ?? 'items changed';
     return `${FIELD[change.field] ?? change.field} ${change.from} → ${change.to}`;
   }).join('; ');
 }
@@ -50,6 +52,10 @@ export function activityText(row: ActivityRow, viewerId: string): string {
       return `${actor} created ${event}.`;
     case 'event_edited':
       return `${actor} changed ${event}: ${changesText(d.changes)}.`;
+    case 'event_cancelled':
+      return `${actor} cancelled ${event}.`;
+    case 'organiser_changed':
+      return byYou ? `You made ${subject} the organiser of ${event}.` : aboutYou ? `${actor} made you the organiser of ${event}.` : `${actor} made ${subject} the organiser of ${event}.`;
     case 'answered': {
       const link = d.via === 'link' ? ' through the invite link' : '';
       if (d.previous === 'invited' || d.previous === undefined) {
@@ -101,7 +107,7 @@ export function activityText(row: ActivityRow, viewerId: string): string {
     case 'meal_sent_back':
       return `${actor} sent ${whose} meal on ${bill} back${d.note ? `: "${d.note}"` : '.'}`;
     case 'guest_added':
-      return `${actor} added ${subject} to ${bill} with ${own(d)}.`;
+      return d.amountSen === undefined ? `${actor} added ${subject} to ${bill}.` : `${actor} added ${subject} to ${bill} with ${own(d)}.`;
     case 'removed_from_bill':
       return `${actor} marked ${self && byYou ? 'yourself' : aboutYou ? 'you' : subject} as not on ${bill}.`;
     case 'put_back':
@@ -151,6 +157,25 @@ export function activityHref(row: ActivityRow, unreachable?: ReadonlySet<string>
   return null;
 }
 
+/** A change of answer, as opposed to the first one (which is joining). */
+const isChange = (row: ActivityRow) => row.kind === 'answered' && row.details.previous !== undefined && row.details.previous !== 'invited';
+
+/**
+ * Lines as the log shows them, newest first, with each run of one person's changes of answer to one event folded into
+ * its newest line (review U6: three changes were three lines). `earlier` is how many it covers. Only lines that sit
+ * next to each other fold, so nothing is hidden from between two other things that happened.
+ */
+export function foldAnswerChanges(rows: readonly ActivityRow[]): { row: ActivityRow; earlier: number }[] {
+  const shown: { row: ActivityRow; earlier: number }[] = [];
+  for (const row of rows) {
+    const last = shown.at(-1);
+    const sameRun = last && isChange(last.row) && isChange(row) && last.row.eventId === row.eventId && last.row.actorUserId === row.actorUserId;
+    if (sameRun) last.earlier += 1;
+    else shown.push({ row, earlier: 0 });
+  }
+  return shown;
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The heading a line sits under: "Today", "Yesterday" or the date, by the Malaysian day. */
@@ -177,7 +202,10 @@ export function todoText(item: TodoItem): string {
     case 'confirm':
       return `${item.name} marked ${money(item.amountSen)} for ${item.billDescription} as paid to you`;
     case 'approve':
-      return `${item.name} entered ${formatMinor(item.mealSen, item.currency)} on ${item.billDescription}`;
+      // Someone not on Kaboom enters nothing: the payer or organiser typed their meal, so it wasn't "entered" by them (review F3).
+      return item.personKey.startsWith('guest:')
+        ? `${item.name} (not on Kaboom) was added to ${item.billDescription} with ${formatMinor(item.mealSen, item.currency)}, ready for you to approve`
+        : `${item.name} entered ${formatMinor(item.mealSen, item.currency)} on ${item.billDescription}`;
     case 'enter_meal':
       return `Enter your meal on ${item.billDescription}`;
     case 'close':

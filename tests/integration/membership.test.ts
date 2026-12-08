@@ -201,7 +201,9 @@ describe('leaving at the same moment as something else in the event', () => {
   // Activity line (which names the event), while the rule under test needs that same row. If they waited on each other
   // Postgres would end one of them with "deadlock detected".
   const untilSomeoneWaits = async () => {
-    for (let tries = 0; tries < 100; tries += 1) {
+    // Up to 20 seconds: on a loaded machine (the whole suite at once) the rule under test can be slow to start, and what is
+    // being checked is the order of the locks, not how fast it begins.
+    for (let tries = 0; tries < 400; tries += 1) {
       const { rows } = await t.pool.query("select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' limit 1");
       if (rows.length > 0) return;
       await new Promise(resolve => setTimeout(resolve, 50));
@@ -221,16 +223,27 @@ describe('leaving at the same moment as something else in the event', () => {
     const billId = await billFor(t.db, aina, eventId);
     let letGo!: () => void;
     const hold = new Promise<void>(resolve => { letGo = resolve; });
+    let holding!: () => void;
+    const held = new Promise<void>(resolve => { holding = resolve; });
     // Someone closing the bill: it holds the bill's row, then writes a line about it.
     const billChange = t.db.transaction(async tx => {
       await tx.select({ id: bills.id }).from(bills).where(eq(bills.id, billId)).for('update');
+      holding();
       await hold;
       await tx.insert(activity).values({ userId: aina.id, eventId, billId, kind: 'bill_closed', details: {} });
     });
+    // Leaving starts only once the bill is held: started alongside, on a slow machine it could take the row first and nothing
+    // would ever wait, which is a different test.
+    await Promise.race([held, billChange]);
     const leaving = leaveEvent(t.db, mei, eventId);
-    await untilSomeoneWaits();
-    letGo();
-    const [changed, left] = await Promise.allSettled([billChange, leaving]);
+    const outcomes = Promise.allSettled([billChange, leaving]);
+    // Whatever happens, the bill is let go of: a test that fails must not leave a transaction open for the clean-up to wait on.
+    try {
+      await untilSomeoneWaits();
+    } finally {
+      letGo();
+    }
+    const [changed, left] = await outcomes;
     expect(changed.status).toBe('fulfilled');
     // Mei is on the bill, so she is told to wait: a refusal, never a deadlock.
     noDeadlock(left);
@@ -242,16 +255,25 @@ describe('leaving at the same moment as something else in the event', () => {
     await setAnswer(t.db, mei, eventId, 'declined');
     let letGo!: () => void;
     const hold = new Promise<void>(resolve => { letGo = resolve; });
+    let holding!: () => void;
+    const held = new Promise<void>(resolve => { holding = resolve; });
     // Someone answering: it holds their row, then writes a line about it (as setAnswer does).
     const answering = t.db.transaction(async tx => {
       await tx.select({ id: participants.id }).from(participants).where(eq(participants.id, pid(mei))).for('update');
+      holding();
       await hold;
       await tx.insert(activity).values({ userId: aina.id, eventId, kind: 'answered', details: {} });
     });
+    // The sweep starts once their row is held, so it has to wait for it.
+    await Promise.race([held, answering]);
     const sweeping = removeDeclinedAfterDate(t.db, new Date('2027-01-30T01:00:00Z'));
-    await untilSomeoneWaits();
-    letGo();
-    const [answered, swept] = await Promise.allSettled([answering, sweeping]);
+    const outcomes = Promise.allSettled([answering, sweeping]);
+    try {
+      await untilSomeoneWaits();
+    } finally {
+      letGo();
+    }
+    const [answered, swept] = await outcomes;
     expect(answered.status).toBe('fulfilled');
     noDeadlock(swept);
   });

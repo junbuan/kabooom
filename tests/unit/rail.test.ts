@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { initRail } from '../../src/scripts/rail';
+import { initRail, syncTodo } from '../../src/scripts/rail';
 import { manualFrames } from './frames';
 
 const sections = ['events', 'account'];
@@ -139,5 +139,39 @@ describe('rail icon hover animation', () => {
     initRail(nav, { canHover: true, reduce: true });
     linkFor('account').dispatchEvent(new Event('pointerenter'));
     expect(animate).not.toHaveBeenCalled();
+  });
+});
+
+// Review #1: the dot on Activity's icon. The nav is kept across page changes, so each page says on its <main> whether something waits.
+describe('syncTodo', () => {
+  const page = (todo: string | null) => {
+    document.body.innerHTML = `<aside class="rail"><nav aria-label="Main"><a href="/activity" data-nav="activity" aria-label="Activity"></a><a href="/events" data-nav="events" aria-label="Events"></a></nav></aside>`
+      + `<main${todo === null ? '' : ` data-todo="${todo}"`}></main>`;
+    return document.querySelector('nav')!;
+  };
+  const activity = () => document.querySelector<HTMLElement>('[data-nav="activity"]')!;
+
+  it('puts the dot on while the page says something is waiting, and says so to screen readers', () => {
+    syncTodo(page('1'));
+    expect(activity().hasAttribute('data-todo')).toBe(true);
+    expect(activity().getAttribute('aria-label')).toBe('Activity, something is waiting for you');
+    expect(document.querySelector('[data-nav="events"]')!.hasAttribute('data-todo')).toBe(false);
+  });
+
+  it('takes it off when the next page says nothing is', () => {
+    const nav = page('1');
+    syncTodo(nav);
+    document.querySelector('main')!.dataset.todo = '0';
+    syncTodo(nav);
+    expect(activity().hasAttribute('data-todo')).toBe(false);
+    expect(activity().getAttribute('aria-label')).toBe('Activity');
+  });
+
+  it('leaves the dot alone on a page that says nothing about it', () => {
+    const nav = page('1');
+    syncTodo(nav);
+    document.querySelector('main')!.removeAttribute('data-todo');
+    syncTodo(nav);
+    expect(activity().hasAttribute('data-todo')).toBe(true);
   });
 });

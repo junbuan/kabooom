@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#FDF7EA" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#1B1D15" media="(prefers-color-scheme: dark)" />
+  <meta name="robots" content="noindex" />
+  <title>You're offline · Kaboom</title>
+  <!-- Shown by the service worker (sw.js) when a page can't be fetched. It stands on its own: nothing it needs is kept except this file. -->
+  <style>
+    :root { --bg: #FDF7EA; --ink: #3C3C2A; --body-text: #4A4936; --strong: #364224; --on-strong: #FDF7EA; --focus: #1D6FE0; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #1B1D15; --ink: #F3ECDA; --body-text: #E0D9C4; --strong: #E9DDBF; --on-strong: #1B1D15; --focus: #7DB3FF; }
+    }
+    * { box-sizing: border-box; }
+    html { background: var(--bg); }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+      color: var(--ink);
+      font: 1rem/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+    }
+    main { display: grid; justify-items: center; gap: 16px; max-width: 28rem; text-align: center; }
+    svg { width: 72px; height: 72px; }
+    h1 { margin: 0; font: 400 2rem/1.15 "Bree Serif", Georgia, serif; }
+    p { margin: 0; color: var(--body-text); }
+    button {
+      min-height: 48px;
+      padding: 0 28px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--strong);
+      color: var(--on-strong);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main>
+    <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <circle cx="22" cy="22" r="18" fill="#CCB496" opacity=".95" />
+      <circle cx="42" cy="22" r="18" fill="#7E785A" opacity=".9" />
+      <circle cx="32" cy="40" r="17" fill="#605C42" stroke="#CCB496" stroke-width="2" />
+    </svg>
+    <h1>You're offline</h1>
+    <p>Kaboom needs a connection to show your events and bills. Check your signal, then try again. Nothing you saved has gone anywhere.</p>
+    <button type="button" onclick="location.reload()">Try again</button>
+  </main>
+</body>
+</html>

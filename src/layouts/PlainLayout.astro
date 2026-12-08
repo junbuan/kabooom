@@ -15,7 +15,8 @@ const { title, description } = Astro.props;
     <BaseHead title={title} description={description} />
   </head>
   <body>
-    <main class="plain">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <main class="plain" id="main" tabindex="-1">
       <div class="page-body"><slot /></div>
       <Footer />
     </main>

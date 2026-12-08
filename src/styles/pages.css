@@ -31,6 +31,12 @@
 
 .account { display: grid; gap: 20px; }
 .account .btn.secondary { justify-self: start; }
+/* Delete account sits apart, at the foot of Account (review #19). What is in the way is listed, each event a link to it. */
+.delete-account { display: grid; gap: 12px; margin-top: 20px; padding-top: 24px; border-top: 1px solid var(--line); }
+.delete-account h2 { font-size: 1.25rem; line-height: 1.2; }
+.delete-blockers { display: grid; gap: 8px; padding: 14px; border-radius: 14px; background: var(--panel); }
+.delete-blockers ul { display: grid; gap: 2px; padding: 0; list-style: none; }
+.delete-blockers a { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 
 .field { display: grid; gap: 6px; }
 .field label { font-size: 0.875rem; font-weight: 600; color: var(--ink); }
@@ -60,7 +66,7 @@
   color: var(--ink);
   font-size: 0.9375rem;
 }
-.empty { padding: 32px 4px; font-size: 1.0625rem; color: var(--muted); }
+.empty { padding: 32px 0; font-size: 1.0625rem; color: var(--muted); }
 /* The heading at the top of a signed-in page. */
 .page-title { font-size: clamp(2rem, 5vw, 2.75rem); line-height: 1.1; }
 
@@ -109,6 +115,10 @@
 /* The button stays 40px; the tap target is 44px. */
 .google-btn::before { content: ""; position: absolute; inset: -2px 0; }
 .google-btn[disabled] { opacity: .6; cursor: default; }
+/* Google's own dark version of its button (its branding rules): a dark fill, a grey outline and light writing. */
+@media (prefers-color-scheme: dark) {
+  .google-btn { border-color: #8E918F; background: #131314; color: #E3E3E3; }
+}
 
 /* Landing page. */
 .landing { display: grid; gap: 56px; }
@@ -161,7 +171,8 @@
 /* Date and time side by side, stacking on the narrowest phones. */
 /* minmax(0, 1fr): a date field's own width never pushes the pair past the edge of a narrow panel. */
 .field[hidden] { display: none; }
-.field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+/* `align-items: start`: when one field shows an error, its neighbour keeps its place and its size (review U4). */
+.field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 /* The event form's When group: a plain group whose legend reads like a field label. */
 .when { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .when legend { margin-bottom: 4px; padding: 0; font-size: 0.875rem; font-weight: 600; color: var(--ink); }
@@ -189,18 +200,31 @@
 .event-page { display: grid; gap: 36px; max-width: 640px; }
 .event-head { display: grid; gap: 8px; }
 .event-when { color: var(--body-text); }
+/* The place opens a map search; it reads as a link. */
+.event-when .place-link { color: var(--link); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .event-section { display: grid; gap: 14px; }
 /* A plan keeps its author's line breaks; a long address may break anywhere. */
 .plan-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Its web addresses look like what they are, or nobody taps them (review U5). */
+.plan-text a, .field-hint a { color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .plan-text a:hover, .field-hint a:hover { text-decoration-thickness: 2px; } }
 .member-list, .invite-list { display: grid; gap: 2px; padding: 0; list-style: none; }
+/* The rest of a long list waits behind "Show N more", which says "Show fewer" once it is open (review #15). */
+.more-people summary { display: inline-flex; align-items: center; list-style: none; cursor: pointer; }
+.more-people summary::-webkit-details-marker { display: none; }
+.more-people .when-open, .more-people[open] .when-closed { display: none; }
+.more-people[open] .when-open { display: inline; }
+.more-people .member-list { margin-top: 2px; }
 .member-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 40px; }
 /* The organiser's Remove sits at the end of a row; opened, its question takes the whole row beneath the name. */
-.member-remove { margin-left: auto; }
-.member-remove[open] { flex-basis: 100%; margin-left: 0; }
-.member-list .member-remove[open] summary { background: none; }
+.member-remove, .invite-remove { margin-left: auto; }
+.member-remove[open], .invite-remove[open] { flex-basis: 100%; margin-left: 0; }
+.member-list .member-remove[open] summary, .invite-list .invite-remove[open] summary { background: none; }
 .tag { padding: 2px 10px; border-radius: 99px; background: var(--panel); font-size: 0.8125rem; color: var(--ink); }
 .invite-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; }
 .sub-heading { margin-top: 8px; font-size: 1.125rem; line-height: 1.2; }
+/* The pending invitations' heading, with Nudge everyone beside it. */
+.invites-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .invite-email { overflow-wrap: anywhere; }
 .invite-status { font-size: 0.875rem; color: var(--muted); }
 .invite-status[data-status="failed"] { color: var(--danger); }
@@ -219,7 +243,8 @@
 .btn.danger { background: var(--danger); }
 @media (hover: hover) { .btn.danger:not([disabled]):hover { background: color-mix(in srgb, var(--danger) 86%, #000); } }
 .btn svg { width: 18px; height: 18px; }
-.back-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); font-size: 0.9375rem; }
+/* An event's title is in it, and a title can be one long unbroken word: it wraps rather than widening the page (review U3). */
+.back-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); font-size: 0.9375rem; overflow-wrap: anywhere; }
 .notice-error { background: color-mix(in srgb, var(--danger) 12%, var(--bg)); color: var(--ink); }
 .field select {
   width: 100%;
@@ -289,6 +314,8 @@
 .meal-buttons { display: flex; gap: 8px; }
 .people { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
 .people th, .people td { padding: 12px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+/* On the narrowest phones (320 px) three columns of cells can need more room than the page has, so the cells give up some of their sides. */
+@media (max-width: 359px) { .people th, .people td { padding-left: 4px; padding-right: 4px; } }
 .people thead th { font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
 .people tbody th { font-weight: 600; overflow-wrap: break-word; }
 .people .amount { text-align: right; }
@@ -298,9 +325,11 @@
 .people [data-status="sent_back"] .status { color: var(--danger); }
 .people [data-status="not_on_bill"] .status, .people [data-status="not_on_bill"] th { color: var(--muted); }
 .people .note { display: block; margin-top: 2px; color: var(--body-text); overflow-wrap: anywhere; }
-.row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; }
+/* Beside the status when they fit on a line, under it when they don't, so a person's row is no taller than it must be (review U11). */
+.row-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; vertical-align: middle; margin-left: 8px; }
 .row-actions form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.small-input { width: 9.5rem; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 1rem; }
+/* A percentage in its width lets it give way on a narrow screen: a waiting meal's note box held the whole people table wider than a 320 px phone. */
+.small-input { width: min(9.5rem, 100%); min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 1rem; }
 .amount-input { width: 6.5rem; }
 .small-input:focus-visible, .meal-form input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .guest-form, .close-form { display: grid; gap: 12px; }
@@ -310,14 +339,21 @@
 .close-form .btn { justify-self: start; }
 .share-list { display: grid; gap: 6px; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
 
+/* A closed bill someone has paid on: why it can't change any more, and the way round it (review F1). */
+.locked-bill { display: grid; gap: 8px; justify-items: start; padding: 16px 18px; border-radius: 18px; background: var(--panel); }
+
 /* A closed bill. */
 .your-share { display: grid; gap: 8px; justify-items: start; padding: 20px 22px; border-radius: 22px; background: var(--panel); }
 .your-share-amount { font-family: var(--display); font-size: clamp(1.375rem, 4vw, 1.75rem); font-variant-numeric: tabular-nums; }
 .share-detail, .pay-details { color: var(--body-text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+/* "How to pay me" keeps its lines, one way to pay on each (review suggestion 13). */
+.pay-details, .pay-note { white-space: pre-line; }
 .pay-status { font-size: 0.9375rem; font-weight: 500; color: var(--link); }
 .pay-status[data-paid] { color: var(--success); }
-.share-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.share-line { font-weight: 500; }
+/* Each row: the name on the left and the amount on the right, then, when you run the bill, where the payment stands (review U10). */
+.share-list li { display: grid; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.share-line { display: flex; justify-content: space-between; gap: 16px; font-weight: 500; }
+.share-name { overflow-wrap: anywhere; }
 .share-settle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 /* Deleting an event sits apart, at the end of its page. */
@@ -326,11 +362,57 @@
 /* Leaving asks twice: the second question sits inside the first and stands out from it. */
 .confirm-again > .confirm-body { background: var(--tile); }
 
+/* A bill split by item (split-by-item design): the list, what you had, and the payer's controls. */
+.bill-items { display: grid; gap: 12px; }
+.items-sum { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.item-checks { display: grid; gap: 8px; border: 0; min-inline-size: 0; }
+.item-checks legend { margin-bottom: 4px; font-family: var(--display); font-size: 1.125rem; }
+.item-list { display: grid; gap: 4px; padding: 0; list-style: none; }
+.item-list > li { display: grid; gap: 0 12px; padding: 4px 0; }
+.item-check, .item-row { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.item-check input { flex: none; width: 22px; height: 22px; accent-color: var(--strong); }
+.item-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.item-price { flex: none; }
+.item-who, .item-part { padding-left: 34px; font-size: 0.875rem; color: var(--muted); overflow-wrap: anywhere; }
+.item-row + .item-who { padding-left: 0; }
+.claim-form { display: grid; gap: 12px; justify-items: start; }
+.claim-form .item-list { width: 100%; }
+.item-edit-list { display: grid; gap: 8px; padding: 0; list-style: none; }
+.item-edit-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.item-edit { display: flex; flex: 1 1 18rem; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* width: 100% as well as the flex basis: an input's own width is what the fold needs at least, and on a 320 px phone that is wider than the fold. */
+.item-name-input { flex: 1 1 8rem; width: 100%; min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
+.their-items { flex-basis: 100%; }
+.their-items summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; }
+.their-items summary::-webkit-details-marker { display: none; }
+.their-items .item-checks { margin: 8px 0; }
+/* On the narrowest phones a person's row has three columns and little room, and an open "Tick for them" fold in it needed more than
+   the page has (in the widest common font, DejaVu Sans, by 8 px): the actions start at the cell's edge, and each dish puts its price
+   under its name instead of beside it. */
+@media (max-width: 359px) {
+  .row-actions { margin-left: 0; }
+  .their-items .item-check { display: grid; grid-template-columns: 22px minmax(0, 1fr); column-gap: 10px; align-items: start; min-height: 0; padding: 8px 0; }
+  .their-items .item-check input { margin-top: 1px; }
+  .their-items .item-price { grid-column: 2; }
+}
+.your-meal-line { font-variant-numeric: tabular-nums; font-weight: 600; }
+.bill-items-closed summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; }
+.bill-items-closed summary::-webkit-details-marker { display: none; }
+.bill-items-closed .item-list { margin-top: 8px; }
+.bill-items-closed .item-who { padding-left: 0; }
+
+/* "I've paid" with an optional transfer slip tucked into a fold (review #21). */
+.slip-form { display: grid; gap: 12px; justify-items: start; }
+.slip-attach { width: 100%; }
+.slip-attach summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; }
+.slip-attach summary::-webkit-details-marker { display: none; }
+.slip-attach .field { margin-top: 8px; }
+
 /* A payment QR code: white behind it, so phones can scan it from the screen. */
-.pay-qr { display: block; width: min(240px, 100%); height: auto; padding: 10px; border-radius: 14px; background: #fff; box-shadow: 0 1px 3px rgb(60 60 42 / .16); }
+.pay-qr { display: block; width: min(240px, 100%); height: auto; padding: 10px; border-radius: 14px; background: #fff; box-shadow: 0 1px 3px rgb(var(--shadow-rgb) / .16); }
 .pay-qr-box { display: grid; gap: 10px; justify-items: start; }
 
-.link-more { font-size: 0.9375rem; font-weight: 600; color: var(--ink); }
+.link-more { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; font-size: 0.9375rem; font-weight: 600; color: var(--ink); }
 
 /* History: the most recent past event in more detail, then the earlier ones as single rows. */
 .recap-card { display: grid; gap: 4px; padding: 28px; border-radius: 28px; }
@@ -339,6 +421,8 @@
 .recap-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 @media (hover: hover) { .recap-card:hover { background: var(--tile-hover); } }
 .tag-now { justify-self: start; }
+/* Cancelled: said in words and a line through nothing, so it never relies on colour alone. */
+.tag-cancelled { background: color-mix(in srgb, var(--danger) 14%, var(--bg)); }
 .recap-card .recap-standing { color: var(--ink); font-weight: 600; }
 .event-rows { display: grid; gap: 10px; padding: 0; list-style: none; }
 .event-tile.compact { gap: 2px; padding: 16px 20px; border-radius: 18px; }
@@ -354,20 +438,32 @@
   background: var(--bg); color: var(--ink); font: inherit; font-size: 0.9375rem;
 }
 .link-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* The same box, for a message to copy rather than a link: it is read-only text to select (review suggestion 4). */
+.message-input {
+  flex: 1 1 100%; min-width: 0; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 12px;
+  background: var(--bg); color: var(--ink); font: inherit; font-size: 0.9375rem; line-height: 1.4; resize: vertical;
+}
+.message-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .link-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 /* Always rendered, even empty: a live region that only appears with its text is often not read out. */
 .link-status { flex-basis: 100%; min-height: 1.2em; font-size: 0.875rem; color: var(--body-text); }
+/* Empty, it takes no room, and its row's gap goes with it: the sentence below sits close to the buttons (review U9). It stays in
+   the page, so a screen reader is already listening when "Copied" arrives. */
+.link-status:empty { position: absolute; min-height: 0; }
 
 /* Your own entry on a bill: the meal box with your status beside it (spec §6.1). */
-.your-entry { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; }
+/* Your status and its link share a line. Beside a meal box (a label above its input) they sit level with the input instead (review U11). */
+.your-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .your-entry .meal-form { flex: 1 1 260px; }
-.your-status { font-weight: 600; color: var(--ink); padding-bottom: 12px; }
-.your-entry form:not(.meal-form) { padding-bottom: 12px; }
+.your-status { font-weight: 600; color: var(--ink); }
+.your-entry:has(.meal-form) { align-items: flex-end; }
+.your-entry:has(.meal-form) .your-status, .your-entry:has(.meal-form) form:not(.meal-form) { padding-bottom: 12px; }
 
 /* Payment details: closed until tapped. */
-.pay-details-box { border-radius: 18px; background: var(--tile); padding: 14px 18px; }
-.pay-details-box summary { cursor: pointer; font-weight: 600; color: var(--ink); }
-.pay-details-body { display: grid; gap: 10px; margin-top: 12px; }
+/* The whole bar opens it, and it's at least 44px tall (review U14). */
+.pay-details-box { border-radius: 18px; background: var(--tile); padding: 0 18px; }
+.pay-details-box summary { display: flex; align-items: center; min-height: 52px; cursor: pointer; font-weight: 600; color: var(--ink); }
+.pay-details-body { display: grid; gap: 10px; padding-bottom: 16px; }
 
 /* Going, Maybe, Can't go and I can make it: the pressed one is filled (spec §6.2.2, §6.3). */
 .answer-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -386,7 +482,11 @@
 /* A date vote (spec §6.3): each date with who can make it, and its buttons underneath. */
 .date-options { display: grid; gap: 10px; padding: 0; list-style: none; }
 .date-option { display: grid; gap: 6px; padding: 14px 18px; border-radius: 18px; background: var(--tile); }
-.date-option-when { font-weight: 600; color: var(--ink); }
+.date-option-when { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-weight: 600; color: var(--ink); }
+/* The date with the most ticks stands out: a tag and an outline, so it never relies on colour alone (review F5). */
+.date-option.leading { outline: 2px solid var(--ink); outline-offset: -2px; }
+.tag-leading { background: var(--ink); color: var(--bg); font-weight: 600; }
+.date-confirm[open] { flex-basis: 100%; }
 .date-option-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 4px; }
 /* On the card's fill, the plain buttons take the page colour so they still read as buttons. */
 .date-option .btn.secondary { background: var(--bg); }
@@ -427,11 +527,16 @@
 .log-days { display: grid; gap: 24px; }
 .log-day { display: grid; gap: 2px; }
 .log-day-label { font-family: var(--font); font-size: 0.875rem; font-weight: 600; color: var(--body-text); }
+/* A line that leads somewhere is a whole row to tap, with an arrow at its end: not a wall of underlined words (review U6). */
 .log-list { padding: 0; list-style: none; }
-.log-line { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
-.log-line:last-child { border-bottom: 0; }
+.log-list li { border-bottom: 1px solid var(--line); }
+.log-list li:last-child { border-bottom: 0; }
+.log-line { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 8px; margin: 0 -8px; border-radius: 12px; }
+.log-link { align-items: center; color: inherit; }
+.log-link::after { content: '›'; flex: none; font-size: 1.25rem; line-height: 1; color: var(--muted); }
+@media (hover: hover) { .log-link:hover { background: var(--tile); } }
+.log-link:focus-visible { outline-offset: -2px; }
+.log-body { display: grid; flex: 1; gap: 2px; min-width: 0; }
 .log-text { color: var(--ink); overflow-wrap: anywhere; }
-/* Underlined, so a line that leads somewhere looks it. */
-a.log-text { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ink) 28%, transparent); text-underline-offset: 3px; }
-@media (hover: hover) { a.log-text:hover { text-decoration-color: currentColor; } }
+.log-fold { font-size: 0.8125rem; color: var(--muted); }
 .log-time { flex: none; font-size: 0.875rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }

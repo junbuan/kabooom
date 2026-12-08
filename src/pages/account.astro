@@ -1,13 +1,23 @@
 ---
+import { actions } from 'astro:actions';
 import AppLayout from '../layouts/AppLayout.astro';
+import { deletionBlockers } from '../lib/account-deletion';
 import { getDb } from '../lib/db/client';
+import { actionErrorMessage } from '../lib/messages';
 import { getProfile } from '../lib/profiles';
 
 // Account (spec §6.3): what's set, read-only. Edit profile opens the one form that changes it.
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
 const user = Astro.locals.user;
 if (!user) return Astro.redirect('/signin?next=%2Faccount');
+// Deleting the account ends the sessions, so it leads to the landing page, which says so (review #19). A refusal says why, here.
+const deleteResult = Astro.getActionResult(actions.account.deleteAccount);
+if (deleteResult && !deleteResult.error) return Astro.redirect('/?accountDeleted=1');
+const deleteError = deleteResult?.error ? actionErrorMessage(deleteResult.error) : undefined;
 const profile = await getProfile(getDb(), user.id);
+// What is in the way of deleting the account, shown up front, with a way to each event, rather than found out on the last tap.
+const blockers = await deletionBlockers(getDb(), user);
+const blocked = blockers.organising.length + blockers.money.length > 0;
 const saved = Astro.url.searchParams.get('saved') === '1';
 ---
 <AppLayout title="Account">
@@ -22,7 +32,7 @@ const saved = Astro.url.searchParams.get('saved') === '1';
       </div>
       <div class="profile-row">
         <dt>How to pay me</dt>
-        <dd>{profile.payDetails || 'Not added yet'}</dd>
+        <dd class="pay-note">{profile.payDetails || 'Not added yet'}</dd>
       </div>
       <div class="profile-row">
         <dt>Payment QR code</dt>
@@ -36,8 +46,52 @@ const saved = Astro.url.searchParams.get('saved') === '1';
         <dt>Automatic reminders</dt>
         <dd>{profile.autoReminders ? 'On' : 'Off'}</dd>
       </div>
+      <div class="profile-row">
+        <dt>Emails about changes</dt>
+        <dd>{profile.notices ? 'On' : 'Off'}</dd>
+      </div>
     </dl>
     <div><a class="btn" href="/account/edit" data-lift>Edit profile</a></div>
     <button type="button" class="btn secondary" data-auth="signout">Sign out</button>
+
+    <section class="delete-account" aria-labelledby="delete-account-heading">
+      <h2 id="delete-account-heading">Delete account</h2>
+      <p class="field-hint">Your name, email, pay details and sign-ins are removed. What you took part in stays for the others, with "Former member" where your name was. Events you organise on your own are deleted with it. This can't be undone.</p>
+      {deleteError && <p class="notice notice-error" role="alert">{deleteError}</p>}
+      {blocked ? (
+        <div class="delete-blockers">
+          <p>Not yet, though:</p>
+          {blockers.organising.length > 0 && (
+            <>
+              <p>You organise {blockers.organising.length === 1 ? 'this event' : 'these events'} with other people in {blockers.organising.length === 1 ? 'it' : 'them'}. Hand {blockers.organising.length === 1 ? 'it' : 'each'} over to someone else, or delete {blockers.organising.length === 1 ? 'it' : 'them'}.</p>
+              <ul>{blockers.organising.map(event => <li><a href={`/events/${event.id}`}>{event.title}</a></li>)}</ul>
+            </>
+          )}
+          {blockers.money.length > 0 && (
+            <>
+              <p>You're still on a bill that isn't settled in:</p>
+              <ul>{blockers.money.map(event => <li><a href={`/events/${event.id}`}>{event.title}</a></li>)}</ul>
+              <p>Once it's all paid up, you can delete your account.</p>
+            </>
+          )}
+        </div>
+      ) : (
+        <details class="confirm" open={deleteError ? true : undefined}>
+          <summary class="btn secondary small">Delete account</summary>
+          <div class="confirm-body">
+            <p>Delete your account for good?</p>
+            <details class="confirm confirm-again">
+              <summary class="btn secondary small">Yes, delete it</summary>
+              <div class="confirm-body">
+                <p>Are you sure? You won't be able to get it back.</p>
+                <form method="POST" action={actions.account.deleteAccount}>
+                  <button class="btn danger small" type="submit">Yes, I'm sure. Delete my account</button>
+                </form>
+              </div>
+            </details>
+          </div>
+        </details>
+      )}
+    </section>
   </div>
 </AppLayout>

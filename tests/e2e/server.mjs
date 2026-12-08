@@ -27,6 +27,8 @@ Object.assign(process.env, {
   MAIL_CAPTURE_DIR: MAIL_DIR,
   // Every receipt photo reads as RM 275.50 at "Test Restaurant", so the receipt form can be tested without Google.
   RECEIPT_FAKE_TOTAL: '275.50',
+  // ...and its items, for a bill split by item: they add up to RM 238.50, so RM 37.00 is left for service charge and tax.
+  RECEIPT_FAKE_ITEMS: 'Tom yum 38.00;Mala soup base 25.00;Beef slices 62.00;Prawn paste 28.50;Mushrooms 22.00;Rice 15.00;Drinks 48.00',
   // Fixed exchange rates (ringgit per unit) at 4 Dec 2026, so bills in francs and baht can be tested without the real
   // service. Any other currency has no rate, which is how "no rate" is tested.
   RATES_FAKE: 'CHF=4.9046,THB=0.13',
