@@ -11,7 +11,7 @@
 - A task starts from a failing test where one can pin the behaviour (the review's own repro where it gave one), and ends with that test passing. Layout fixes are measured in a browser at 320, 390, 1149, 1150 and 1920 px, before and after.
 - Every existing test passes unchanged unless a task names the edit. `npm run check` stays at 0 errors.
 - The split arithmetic, stored shares and every sum of money are not touched.
-- Migrations are additive (Tasks A2 and C1). No column is dropped, renamed or made stricter.
+- Migrations are additive (Tasks A2, C1 and G2: `0012`, `0013`, `0014`). No column is dropped, renamed or made stricter.
 - Every new rule that changes more than one row locks the event first, then the person, then the bills, each "for no key update", as `membership.ts` and `events.ts` do; a test per rule uses `tests/integration/helpers/locks.ts`.
 - Everything still works without JavaScript; scripts only add to it.
 - Copy is plain and never assumes anyone's pronouns.
@@ -45,7 +45,7 @@ After a part's last task: `npx astro check`; `npx vitest run`; the browser specs
 - **C1.** Migration `0013`: `events.cancelled_at`, `events.members_can_invite`, `profiles.notices_off`. Generated with `npm run db:generate`.
 - **C2.** An audience helper (`src/lib/events.ts`: `eventAudience`), and `updateEvent`, `pickDate`, `addDateOption`, `removeDateOption` write their lines to it. Tests: `tests/integration/activity-events.test.ts`, `date-vote.test.ts`.
 - **C3.** `hasTodo` in `src/lib/todo.ts`; `AppLayout` puts `data-todo` on `<main>` and the dot on the nav's Activity link; `src/scripts/rail.ts` updates it after each swap. Tests: `tests/integration/todo.test.ts` (agrees with `listTodo` in every scenario the file builds), `tests/e2e/shell.spec.ts`.
-- **C4.** `src/lib/notify.ts` (`deliverNotices`), `noticeEmail` in `src/lib/mail/templates.ts`, the opt-out ("Emails about changes") in `src/lib/account.ts`, `src/lib/profiles.ts` and the Account pages; `updateEvent`, `pickDate`, `closeBill`, `markIPaid`, `sendBack` (and, in Part D, cancel and hand over) return what to send and the actions deliver it. Tests: `tests/integration/notify.test.ts` (not the actor, not an opted-out person, the 30-minute limit, a failing mailer changes nothing), `tests/unit/mail.test.ts`.
+- **C4.** `src/lib/notify.ts` (`deliverNotices`), `noticeEmail` in `src/lib/mail/templates.ts`, the opt-out ("Emails about changes") in `src/lib/account.ts`, `src/lib/profiles.ts` and the Account pages; `updateEvent`, `pickDate`, `closeBill`, `markIPaid`, `sendBack` (and, in Part D, cancel and hand over) return what to send and the actions deliver it. Tests: `tests/integration/notify.test.ts` (not the actor, not an opted-out person, a failing mailer changes nothing), `tests/unit/mail.test.ts`.
 
 ## Part D: organiser tools
 
@@ -67,12 +67,16 @@ After a part's last task: `npx astro check`; `npx vitest run`; the browser specs
 
 - **F1 (#16).** `public/manifest.webmanifest`, `public/icons/*`, `public/sw.js`, `public/offline.html`; `BaseHead` links them; `main.ts` registers the worker. Test: the manifest and worker are served, the worker's code never stores a non-offline request.
 - **F2 (#18).** A dark palette in `tokens.css` under `prefers-color-scheme: dark`; `tokens.test.ts` pins it; shadows and `theme-color` follow; the accessibility scan runs in dark. Screenshots of every page in dark.
-- **F3 (#19).** `handOverOrganiser` in `src/lib/membership.ts`, a Make organiser button on the member list, the Activity line `organiser_changed`. Tests: `tests/integration/membership.test.ts`.
-- **F4 (#19).** `deleteAccount` in `src/lib/account.ts` and a confirmed button on Account. Tests: `tests/integration/profiles.test.ts`, `tests/e2e/account.spec.ts`.
+- **F3 (#19).** `handOverOrganiser` in `src/lib/membership.ts`, a **Hand over organising** control among the organiser's own (a choice of members who are Going), the Activity line `organiser_changed` and an email to the new organiser. Tests: `tests/integration/handover.test.ts`, `tests/e2e/membership.spec.ts`.
+- **F4 (#19).** `deleteAccount` and `deletionBlockers` in `src/lib/account-deletion.ts`; Account lists what is in the way (each event linked) or offers a twice-confirmed button. Tests: `tests/integration/delete-account.test.ts`, `tests/unit/account-deletion.test.ts`, `tests/e2e/delete-account.spec.ts`.
 
 ## Part G: the three large items
 
-Ask the owner (Spec §6). Build what they pick, as its own spec section and tasks.
+Spec §6 says what was built and what was not.
+
+- **G1 (#21, netting).** `src/lib/bills/net.ts` (`netBetweenPeople`, `listNetBalances`), `NetList` on Home and the event's Bills page. Tests: `tests/unit/net.test.ts`, `tests/integration/net.test.ts`, `tests/e2e/slips-and-net.spec.ts`.
+- **G2 (#21, transfer slip).** Migration `0014` (`bill_slips`); `markIPaid` takes the photo, `confirmPaid` and `notYet` delete it; `getBillSlip`, the `slip` route, and the attach field and **View slip** on the bill page. Tests: `tests/integration/slips.test.ts`, `tests/e2e/slips-and-net.spec.ts`.
+- **G3 (#21, item-by-item).** Not built; see the spec.
 
 ## Part H: finish
 

@@ -237,13 +237,24 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
             <p class="your-share-amount">{`Your share ${formatAmount(myShare.amountSen)}`}</p>
             {byMeal && you.mealSen !== null && <p class="share-detail">{shareDetail(you.mealSen, myShare.amountSen, bill.currency)}</p>}
             {myShare.paymentStatus === 'owed' && (
-              <form method="POST" action={act}>
+              <form class="slip-form" method="POST" action={act} enctype="multipart/form-data">
                 <input type="hidden" name="op" value="iPaid" />
                 <input type="hidden" name="billId" value={bill.id} />
-                <button class="btn" type="submit">I've paid</button>
+                {/* A photo of the transfer is optional, and tucked away: paying in cash needs none (review #21). */}
+                <details class="slip-attach">
+                  <summary class="link-btn">Add a transfer slip</summary>
+                  <div class="field">
+                    <label for="slip-file">Photo of the transfer</label>
+                    <input id="slip-file" class="file-input" type="file" name="slip" accept="image/*" data-shrink-photo aria-describedby="slip-hint" />
+                    <p class="field-hint" id="slip-hint">{`So ${bill.payer.name} can match it in their bank. ${bill.payer.name} can see it until they answer, then it is deleted.`}</p>
+                    <p class="field-error"></p>
+                  </div>
+                </details>
+                <div><button class="btn" type="submit">I've paid</button></div>
               </form>
             )}
             {myShareLine && <p class="pay-status" data-paid={myShare.paymentStatus === 'paid' ? '' : undefined}>{myShareLine}</p>}
+            {you?.hasSlip && <a class="link-btn" href={`${here}/slip?person=${encodeURIComponent(you.key)}`} target="_blank" rel="noopener">Your transfer slip</a>}
           </section>
         )}
 
@@ -288,6 +299,9 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                     {person.share.paymentStatus === 'says_paid' && (
                       <>
                         <span class="pay-status">{`${person.name} says they've paid`}</span>
+                        {person.hasSlip && (
+                          <a class="link-btn" href={`${here}/slip?person=${encodeURIComponent(person.key)}`} target="_blank" rel="noopener" aria-label={`View ${person.name}'s transfer slip`}>View slip</a>
+                        )}
                         <form method="POST" action={act}>
                           <input type="hidden" name="op" value="gotIt" />
                           <input type="hidden" name="billId" value={bill.id} />

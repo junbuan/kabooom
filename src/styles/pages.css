@@ -359,6 +359,13 @@
 /* Leaving asks twice: the second question sits inside the first and stands out from it. */
 .confirm-again > .confirm-body { background: var(--tile); }
 
+/* "I've paid" with an optional transfer slip tucked into a fold (review #21). */
+.slip-form { display: grid; gap: 12px; justify-items: start; }
+.slip-attach { width: 100%; }
+.slip-attach summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; }
+.slip-attach summary::-webkit-details-marker { display: none; }
+.slip-attach .field { margin-top: 8px; }
+
 /* A payment QR code: white behind it, so phones can scan it from the screen. */
 .pay-qr { display: block; width: min(240px, 100%); height: auto; padding: 10px; border-radius: 14px; background: #fff; box-shadow: 0 1px 3px rgb(var(--shadow-rgb) / .16); }
 .pay-qr-box { display: grid; gap: 10px; justify-items: start; }

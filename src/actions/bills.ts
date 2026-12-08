@@ -75,7 +75,9 @@ const editInput = z.object({ billId: id, removePhoto: z.boolean().optional(), ..
 
 const sen = z.number().int().min(0);
 const actInput = z.discriminatedUnion('op', [
-  z.object({ op: z.literal(['delete', 'clearMeal', 'close', 'reopen', 'iPaid', 'remindAll']), billId: id }),
+  z.object({ op: z.literal(['delete', 'clearMeal', 'close', 'reopen', 'remindAll']), billId: id }),
+  // "I've paid", with a photo of the transfer slip if there is one (review #21).
+  z.object({ op: z.literal('iPaid'), billId: id, slip: z.instanceof(File).optional() }),
   z.object({ op: z.literal('nudgeMeal'), billId: id, participantId: id }),
   // Approve all: each waiting meal as it was shown, as "person key=amount" (the key itself holds no "=").
   z.object({ op: z.literal('approveAll'), billId: id, approvals: z.array(z.string().max(120)).min(1).max(60) }),
@@ -156,7 +158,7 @@ export const billActions = {
           case 'clearMeal': await clearMeal(db, actor, billId); break;
           case 'close': await closeBill(db, actor, billId, outbox); break;
           case 'reopen': await reopenBill(db, actor, billId); break;
-          case 'iPaid': await markIPaid(db, actor, billId, outbox); break;
+          case 'iPaid': await markIPaid(db, actor, billId, outbox, await fileBytes(input.slip)); break;
           case 'enterMeal': await enterMeal(db, actor, billId, input.meal ?? ''); break;
           case 'enterMealFor': await enterMealFor(db, actor, billId, input.participantId, input.meal ?? ''); break;
           case 'addGuest': await addGuest(db, actor, billId, input.name ?? '', input.meal ?? ''); break;

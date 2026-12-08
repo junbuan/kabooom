@@ -1,5 +1,6 @@
 import { formatMinor, impliedRate, rateText, RINGGIT } from '../currency';
 import { formatAmount } from '../money';
+import type { Netted } from './net';
 import type { BillPosition, BillSummary, BillView, CloseBlocker, OutstandingDebt, PaymentStatus, PersonStatus } from './read';
 
 /** The words the bill screens use, kept in one place so the pages and the tests agree. */
@@ -189,6 +190,31 @@ export function debtLine(debt: Pick<OutstandingDebt, 'debtor' | 'debtorIsYou' | 
   const who = debt.debtorIsYou ? 'You owe' : `${debt.debtor} owes`;
   const to = debt.payerIsYou ? 'you' : debt.payer;
   return `${who} ${to} ${formatAmount(debt.amountSen)}`;
+}
+
+/**
+ * One line of a netted pair (review #21): "You owe Fariq RM 20.00", "Fariq owes you RM 20.00", "Fariq owes Mei RM 20.00", or, when
+ * what each owes the other cancels out, "You and Fariq are square". `youKey` is the viewer's own key, if they are one of the two.
+ */
+export function nettedLine(net: Netted, youKey: string | null): string {
+  const fromIsYou = net.fromKey === youKey;
+  const toIsYou = net.toKey === youKey;
+  if (net.netSen === 0) {
+    if (fromIsYou) return `You and ${net.toName} are square`;
+    if (toIsYou) return `You and ${net.fromName} are square`;
+    return `${net.fromName} and ${net.toName} are square`;
+  }
+  return `${fromIsYou ? 'You owe' : `${net.fromName} owes`} ${toIsYou ? 'you' : net.toName} ${formatAmount(net.netSen)}`;
+}
+
+/** What sits under a netted pair: the two amounts set against each other. */
+export function nettedNote(net: Netted, youKey: string | null): string {
+  const owes = formatAmount(net.owesSen);
+  const owed = formatAmount(net.owedSen);
+  if (net.netSen === 0) return `${owes} each way cancels out`;
+  if (net.fromKey === youKey) return `${owes} you owe, less ${owed} owed to you`;
+  if (net.toKey === youKey) return `${owes} owed to you, less ${owed} you owe`;
+  return `${owes} owed, less ${owed} owed back`;
 }
 
 /**

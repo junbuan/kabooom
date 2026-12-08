@@ -237,6 +237,18 @@ export const billShares = pgTable('bill_shares', {
   autoReminders: integer('auto_reminders').notNull().default(0),
 }, t => [index('bill_shares_bill_id_idx').on(t.billId)]);
 
+/**
+ * A transfer slip (review #21): the photo of a bank transfer someone attached to "I've paid", for the payer to match against their
+ * bank. Kept only while the payer hasn't answered: "Got it" or "Not yet" removes it, and so does deleting the bill.
+ */
+export const billSlips = pgTable('bill_slips', {
+  billPersonId: text('bill_person_id').primaryKey().references(() => billPeople.id, { onDelete: 'cascade' }),
+  billId: text('bill_id').notNull().references(() => bills.id, { onDelete: 'cascade' }),
+  contentType: text('content_type').notNull(),
+  data: bytea('data').notNull(),
+  createdAt: at('created_at').notNull().defaultNow(),
+}, t => [index('bill_slips_bill_id_idx').on(t.billId)]);
+
 /** "How to pay me", kept apart from the sign-in library's user table. */
 export const profiles = pgTable('profiles', {
   userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),

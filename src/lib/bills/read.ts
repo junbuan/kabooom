@@ -1,12 +1,13 @@
 import { and, asc, desc, eq, getTableColumns, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
-import { billPeople, billPhotos, billShares, bills, events, participants } from '../db/schema';
+import { billPeople, billPhotos, billShares, billSlips, bills, events, participants } from '../db/schema';
 import { ownTotalOf } from '../currency';
 import { notFound } from '../errors';
 import { listMembers, listMembersByEvent, memberContext, requireMember, type EventMember, type MemberContext } from '../events';
 import { getPayQrOfParticipant, getProfileOfParticipant, type PayQr } from '../profiles';
 import type { SessionUser } from '../session';
-import { guestKey, memberKey } from './access';
+import { guestKey, memberKey, parsePersonKey } from './access';
+import { netBetweenPeople, type Netted } from './net';
 
 /** Reading bills as a member sees them (spec §6, §9). */
 
@@ -25,6 +26,8 @@ export interface BillPersonView {
   note: string | null;
   /** What they owe once the bill is closed; null while it's open. */
   share: { amountSen: number; paymentStatus: PaymentStatus } | null;
+  /** They said they'd paid with a photo of the transfer slip, which the payer hasn't answered yet; true only for those who may see it (review #21). */
+  hasSlip: boolean;
 }
 
 export interface BillView {
@@ -224,15 +227,21 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
   const { bill, eventTitle, me } = await billForMember(db, actor, billId);
   const status = bill.status as BillView['status'];
   const splitMode = bill.splitMode as BillView['splitMode'];
-  const [[photo], payTo, members, rows, shares] = await Promise.all([
+  const [[photo], payTo, members, rows, shares, slips] = await Promise.all([
     db.select({ billId: billPhotos.billId }).from(billPhotos).where(eq(billPhotos.billId, bill.id)),
     getProfileOfParticipant(db, bill.payerParticipantId),
     // Everyone who ever answered, so a payer or a person with a share who has since left keeps their place and name.
     listMembers(db, bill.eventId, 'ever'),
     rowsOf(db, [bill.id]),
     status === 'closed' ? sharesOf(db, [bill.id]) : null,
+    // Who has a transfer slip waiting (review #21): a person on Kaboom, since someone who isn't can't say they've paid.
+    status === 'closed'
+      ? db.select({ participantId: billPeople.participantId }).from(billSlips).innerJoin(billPeople, eq(billPeople.id, billSlips.billPersonId)).where(eq(billSlips.billId, bill.id))
+      : [],
   ]);
   const records = assemblePeople(members, rows, shares);
+  const canManage = me.isOrganiser || me.participantId === bill.payerParticipantId;
+  const withSlip = new Set(slips.flatMap(slip => (slip.participantId ? [slip.participantId] : [])));
 
   const people: BillPersonView[] = records.map(p => ({
     key: p.key,
@@ -244,10 +253,11 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
     mealSen: p.mealSen,
     note: p.note,
     share: p.share,
+    // Only the person who sent it, the payer and the organiser may know there is one.
+    hasSlip: p.participantId !== null && withSlip.has(p.participantId) && (canManage || p.participantId === me.participantId),
   }));
   const approvedSen = sum(people.filter(p => p.status === 'approved').map(p => p.mealSen ?? 0));
   const waitingSen = sum(people.filter(p => p.status === 'waiting').map(p => p.mealSen ?? 0));
-  const canManage = me.isOrganiser || me.participantId === bill.payerParticipantId;
   const blocker = status === 'open' ? closeBlockerOf(splitMode, people) : { closeBlocker: null, peopleLeft: 0 };
 
   return {
@@ -299,6 +309,22 @@ export async function getBillPhoto(db: Db, actor: SessionUser, billId: string, i
   const [photo] = await db.select({ contentType: billPhotos.contentType, data: billPhotos.data })
     .from(billPhotos).where(eq(billPhotos.billId, bill.id));
   return photo ?? null;
+}
+
+/**
+ * The transfer slip someone attached to "I've paid" (review #21), for the person who sent it, the payer and the organiser; null
+ * when there is none (it is gone once the payer has answered). Anyone else, a person who isn't on Kaboom included, is
+ * not_found. With `inEvent`, as for getBillPayerQr.
+ */
+export async function getBillSlip(db: Db, actor: SessionUser, billId: string, personKey: string, inEvent?: string): Promise<{ contentType: string; data: Buffer } | null> {
+  const { bill, me } = await billForMember(db, actor, billId, inEvent);
+  const { kind, id: participantId } = parsePersonKey(personKey);
+  if (kind !== 'member' || !(me.isOrganiser || me.participantId === bill.payerParticipantId || me.participantId === participantId)) throw notFound();
+  const [slip] = await db.select({ contentType: billSlips.contentType, data: billSlips.data })
+    .from(billSlips)
+    .innerJoin(billPeople, eq(billPeople.id, billSlips.billPersonId))
+    .where(and(eq(billSlips.billId, bill.id), eq(billPeople.participantId, participantId)));
+  return slip ?? null;
 }
 
 /** Where `me` stands on one bill (spec §6.9). */
@@ -515,6 +541,10 @@ export interface BillsDashboard {
   youWaitingSen: number;
   /** Who still owes whom, largest first. */
   debts: OutstandingDebt[];
+  /** The same debts where two people owe each other both ways, set against each other (review #21). */
+  netted: Netted[];
+  /** The viewer's own key in `netted`: their place in the event. */
+  youKey: string;
 }
 
 /** An event's bills as a dashboard, for a member of the event (anyone else gets not_found). */
@@ -571,5 +601,13 @@ export async function getBillsDashboard(db: Db, actor: SessionUser, eventId: str
     owedToYouSen: sheet.owedToYouSen,
     youWaitingSen: sum(unpaid.filter(row => row.participantId === me.participantId && row.paymentStatus === 'says_paid').map(row => row.amountSen)),
     debts,
+    youKey: me.participantId,
+    netted: netBetweenPeople(unpaid.map(row => ({
+      fromKey: row.participantId ?? `guest:${row.billPersonId}`,
+      fromName: row.participantId ? nameOf.get(row.participantId) ?? '' : row.guestName ?? '',
+      toKey: row.payerParticipantId,
+      toName: nameOf.get(row.payerParticipantId) ?? '',
+      amountSen: row.amountSen,
+    }))),
   };
 }
