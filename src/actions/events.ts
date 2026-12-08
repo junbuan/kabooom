@@ -5,7 +5,7 @@ import { getDb } from '../lib/db/client';
 import { siteUrl } from '../lib/env';
 import { cancelEvent, checkEvent, createEvent, deleteEvent, eventFields, eventInputSchema, setAnswer, updateEvent } from '../lib/events';
 import { inviteByEmail, nudgeUnanswered, removeInvite, retryInvite, type InviteDeps } from '../lib/invites';
-import { leaveEvent, removeMember } from '../lib/membership';
+import { handOverOrganiser, leaveEvent, removeMember } from '../lib/membership';
 import { joinByLink, resetJoinLink } from '../lib/join-links';
 import { getMailer } from '../lib/mail/mailer';
 import type { Notice } from '../lib/notify';
@@ -126,6 +126,15 @@ export const events = {
     handler: async ({ eventId }, context) => {
       const outbox: Notice[] = [];
       await runRule(() => cancelEvent(getDb(), actorOf(context), eventId, new Date(), outbox));
+      await sendNotices(outbox);
+    },
+  }),
+  handOver: defineAction({
+    accept: 'form',
+    input: z.object({ eventId: id, participantId: id }),
+    handler: async ({ eventId, participantId }, context) => {
+      const outbox: Notice[] = [];
+      await runRule(() => handOverOrganiser(getDb(), actorOf(context), eventId, participantId, new Date(), outbox));
       await sendNotices(outbox);
     },
   }),

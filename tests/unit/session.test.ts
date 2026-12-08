@@ -18,6 +18,9 @@ describe('safeNext', () => {
 describe('classifyPath', () => {
   it.each([
     ['/_astro/main.abc.css', 'asset'], ['/favicon.svg', 'asset'], ['/robots.txt', 'asset'], ['/favicon.ico', 'asset'], ['/og.png', 'asset'],
+    // What makes the site installable and gives it an offline page: asked for before anyone has signed in.
+    ['/manifest.webmanifest', 'asset'], ['/sw.js', 'asset'], ['/offline.html', 'asset'], ['/apple-touch-icon.png', 'asset'],
+    ['/icons/icon-192.png', 'asset'], ['/icons/icon-512.png', 'asset'], ['/icons/icon-maskable-512.png', 'asset'],
     ['/api/auth/get-session', 'auth-api'], ['/', 'public'], ['/404', 'public'], ['/500', 'public'],
     ['/invite/abc', 'public'], ['/join/abc', 'public'], ['/signin', 'signin'], ['/welcome', 'welcome'], ['/account', 'private'], ['/events/abc', 'private'], ['/nope', 'private'],
     ['/api/cron/reminders', 'cron'], ['/api/cronjob', 'private'],
@@ -25,7 +28,7 @@ describe('classifyPath', () => {
 
   // A page address may contain a dot (an event id is free text in the route), so looking like a file
   // must never be enough to skip the sign-in check.
-  it.each(['/events/abc.png', '/account.json', '/account.html', '/events/x.css'])('%s is still private', path =>
+  it.each(['/events/abc.png', '/account.json', '/account.html', '/events/x.css', '/icons/icon-192.png.json', '/icons/other.png', '/sw.js/x', '/offline.html.bak'])('%s is still private', path =>
     expect(classifyPath(path)).toBe('private'));
 });
 

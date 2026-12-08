@@ -40,6 +40,11 @@ const justCancelled = Astro.url.searchParams.get('cancelled') === '1';
 const leaveResult = Astro.getActionResult(actions.events.leave);
 if (leaveResult && !leaveResult.error) return Astro.redirect('/events?left=1');
 const leaveError = leaveResult?.error ? actionErrorMessage(leaveResult.error) : undefined;
+// Handing the event over lands on a fresh copy of the page, which says so; a handover that didn't happen says why (review #19).
+const handOverResult = Astro.getActionResult(actions.events.handOver);
+if (handOverResult && !handOverResult.error) return Astro.redirect(`${here}?handedOver=1`);
+const handOverError = handOverResult?.error ? actionErrorMessage(handOverResult.error) : undefined;
+const handedOver = Astro.url.searchParams.get('handedOver') === '1';
 // Removing someone lands on a fresh copy of the page, which says so; a removal that didn't happen says why.
 const removeResult = Astro.getActionResult(actions.events.removeMember);
 if (removeResult && !removeResult.error) return Astro.redirect(`${here}?removed=1`);
@@ -162,6 +167,8 @@ const inviting = {
 // A map search for the place, and a calendar file once there is a date to put in one (review suggestion 6).
 const mapLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.place)}`;
 const whenText = [eventWhenText(event), optionsNote].filter(Boolean).join(' · ');
+// Who the organiser can hand the event to: another member who has said Going (review #19).
+const handOverChoices = event.you.isOrganiser && !event.cancelled ? event.members.filter(member => member.answer === 'going' && !member.isOrganiser) : [];
 const canAddToCalendar = event.you.joined && !event.dateVoteOpen && !event.cancelled;
 ---
 <AppLayout title={event.title}>
@@ -187,6 +194,7 @@ const canAddToCalendar = event.you.joined && !event.dateVoteOpen && !event.cance
     {voteError && <p class="notice notice-error" role="alert">{voteError}</p>}
     {/* Up here with the other notices, where a page lands after an action: Remove and Leave are far down it. */}
     {removed && <p class="notice" role="status">Member removed.</p>}
+    {handedOver && !event.you.isOrganiser && <p class="notice" role="status">{`You handed ${event.title} to ${event.organiserName}. You're still in it, as a member.`}</p>}
     {removeError && <p class="notice notice-error" role="alert">{removeError}</p>}
     {leaveError && <p class="notice notice-error" role="alert">{leaveError}</p>}
     {event.you.isOrganiser && !event.cancelled && <div><a class="btn secondary small" href={`/events/${event.id}/edit`} data-lift>Edit event</a></div>}
@@ -392,6 +400,25 @@ const canAddToCalendar = event.you.joined && !event.dateVoteOpen && !event.cance
                   <form method="POST" action={actions.events.cancel}>
                     <input type="hidden" name="eventId" value={event.id} />
                     <button class="btn danger small" type="submit">Cancel for everyone</button>
+                  </form>
+                </div>
+              </details>
+            )}
+            {handOverChoices.length > 0 && (
+              <details class="confirm" open={handOverError ? true : undefined}>
+                <summary class="btn secondary small">Hand over organising</summary>
+                <div class="confirm-body">
+                  <p>{`Hand ${event.title} to someone else? They become its organiser, with everything that comes with it. You stay in it as a member, still Going.`}</p>
+                  {handOverError && <p class="auth-error" role="alert">{handOverError}</p>}
+                  <form class="auth-form" method="POST" action={actions.events.handOver}>
+                    <input type="hidden" name="eventId" value={event.id} />
+                    <div class="field">
+                      <label for="handover-to">Who takes over</label>
+                      <select id="handover-to" name="participantId" required>
+                        {handOverChoices.map(member => <option value={member.participantId}>{member.name}</option>)}
+                      </select>
+                    </div>
+                    <div><button class="btn danger small" type="submit">Hand over</button></div>
                   </form>
                 </div>
               </details>

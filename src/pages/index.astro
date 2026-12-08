@@ -17,6 +17,8 @@ const comingUp = lists?.upcoming ?? [];
 const invitations = lists?.invitations ?? [];
 const bills = pending?.bills ?? [];
 const nothing = comingUp.length + invitations.length + bills.length === 0;
+// Deleting an account lands here, signed out, and says it is done (review #19).
+const accountDeleted = Astro.url.searchParams.get('accountDeleted') === '1';
 
 // Only what works today. Something not built yet is named once, as coming soon; nothing is waiting now.
 const features = [
@@ -81,6 +83,7 @@ const features = [
   <PlainLayout>
     <div class="landing">
       <Logo />
+      {accountDeleted && <p class="notice" role="status">Your account has been deleted. You're signed out everywhere.</p>}
       <header class="landing-hero">
         {/* The spaces live inside the separators: Astro drops whitespace-only gaps between elements. */}
         <h1 class="tagline"><span class="t1">Plan it</span><span class="dot"> · </span><span class="t2">Split it</span><span class="dot"> · </span><span class="t3">Settle it</span></h1>

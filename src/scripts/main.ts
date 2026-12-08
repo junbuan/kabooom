@@ -3,6 +3,7 @@ import { initAuthForms } from './auth';
 import { initCurrencyForm } from './currency-form';
 import { initLift } from './lift';
 import { initMorph } from './morph';
+import { registerOfflinePage } from './offline';
 import { initRail } from './rail';
 import { initPhotoShrink, initReceiptForm } from './receipt';
 import { initShareLinks } from './share-link';
@@ -29,6 +30,7 @@ setUpRail();
 initContentSwap(swapFunctions);
 initMorph(env);
 initSubmitOnce();
+registerOfflinePage();
 
 // Runs on the first load and after every client-side navigation.
 document.addEventListener('astro:page-load', () => {

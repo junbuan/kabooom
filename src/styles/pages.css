@@ -31,6 +31,12 @@
 
 .account { display: grid; gap: 20px; }
 .account .btn.secondary { justify-self: start; }
+/* Delete account sits apart, at the foot of Account (review #19). What is in the way is listed, each event a link to it. */
+.delete-account { display: grid; gap: 12px; margin-top: 20px; padding-top: 24px; border-top: 1px solid var(--line); }
+.delete-account h2 { font-size: 1.25rem; line-height: 1.2; }
+.delete-blockers { display: grid; gap: 8px; padding: 14px; border-radius: 14px; background: var(--panel); }
+.delete-blockers ul { display: grid; gap: 2px; padding: 0; list-style: none; }
+.delete-blockers a { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 
 .field { display: grid; gap: 6px; }
 .field label { font-size: 0.875rem; font-weight: 600; color: var(--ink); }

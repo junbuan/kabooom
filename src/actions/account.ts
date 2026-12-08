@@ -1,6 +1,7 @@
 import { ActionError, defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
 import { displayNameSchema } from '../lib/account';
+import { deleteAccount } from '../lib/account-deletion';
 import { getAuth } from '../lib/auth';
 import { getDb } from '../lib/db/client';
 import { payDetailsProblem, payQrProblem, saveProfile } from '../lib/profiles';
@@ -52,6 +53,18 @@ export const account = {
         autoReminders: autoReminders ?? false,
         notices: notices ?? false,
       }));
+    },
+  }),
+
+  /**
+   * Delete my account (review #19): refused while the person organises an event other people are in, or while money still
+   * ties them to a bill. Done, it ends every session of theirs; the page then leads to the landing page.
+   */
+  deleteAccount: defineAction({
+    accept: 'form',
+    input: z.object({}),
+    handler: async (_input, context) => {
+      await runRule(() => deleteAccount(getDb(), actorOf(context)));
     },
   }),
 };

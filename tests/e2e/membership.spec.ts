@@ -141,3 +141,37 @@ test("the event's Bills page shows its totals, what needs you and who still owes
   await host.getByRole('list').last().getByRole('link', { name: /Haidilao SS15/ }).click();
   await expect(host.getByRole('heading', { level: 1, name: 'Haidilao SS15' })).toBeVisible();
 });
+
+// Review #19: an organiser could only delete the event, so nobody could take it over.
+test('the organiser hands the event to a member who is going, and stays in it as a member', async ({ browser }) => {
+  const host = await (await browser.newContext()).newPage();
+  const eventUrl = await newEventAsOrganiser(host, 'Aina');
+  // On their own there is nobody to hand it to.
+  await expect(host.getByText('Hand over organising', { exact: true })).toHaveCount(0);
+
+  const friend = await joinedFriend(browser, host, eventUrl, 'Fariq');
+  await host.goto(eventUrl);
+  await host.getByText('Hand over organising', { exact: true }).click();
+  await expect(host.getByText(/They become its organiser/)).toBeVisible();
+  await expectAccessible(host);
+  await host.getByLabel('Who takes over').selectOption({ label: 'Fariq' });
+  await host.getByRole('button', { name: 'Hand over' }).click();
+
+  // Aina is a member now, and says so; the organiser's tools are Fariq's.
+  await expect(host.getByRole('status').filter({ hasText: "You handed Steamboat Night to Fariq. You're still in it, as a member." })).toBeVisible();
+  await expect(host.getByRole('link', { name: 'Edit event' })).toHaveCount(0);
+  await expect(host.getByText('Delete event', { exact: true })).toHaveCount(0);
+  await expect(host.getByText('Hand over organising', { exact: true })).toHaveCount(0);
+  await expect(host.getByText('Leave event', { exact: true })).toBeVisible();
+  await expect(host.getByRole('heading', { level: 3, name: 'Going (2)' })).toBeVisible();
+
+  await friend.goto(eventUrl);
+  await expect(friend.getByRole('link', { name: 'Edit event' })).toBeVisible();
+  await expect(friend.getByText('Delete event', { exact: true })).toBeVisible();
+  await expect(friend.locator('.member-list li', { hasText: 'Fariq' }).locator('.tag')).toHaveText('Organiser');
+  await expect(friend.locator('.member-list li', { hasText: 'Aina' }).locator('.tag')).toHaveCount(0);
+  await friend.goto('/activity');
+  await expect(friend.getByText('Aina made you the organiser of Steamboat Night.')).toBeVisible();
+  await host.goto('/activity');
+  await expect(host.getByText('You made Fariq the organiser of Steamboat Night.')).toBeVisible();
+});
