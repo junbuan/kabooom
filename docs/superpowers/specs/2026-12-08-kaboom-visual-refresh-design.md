@@ -71,10 +71,12 @@ The tickets' notches are layered radial gradients, not a mask or a clip-path: a 
 
 ## 7. Verification
 
-- `npx vitest run --project unit --project components`: 890 tests (849 before; the new ones pin the demo's arithmetic against `splitByMeal`, the ticket's date stub, and the new tokens).
-- `npx astro check`: 0 errors, 0 warnings, 0 hints.
-- The browser suite on desktop and phone, and in dark: see the commit that closes this work for the result.
-- By eye, light and dark at 390 and 1280 px, on a seeded busy corner of the app: landing, home, events, an event, its bills, an itemised bill, a closed bill, someone else's bill with the share slip, history, activity, account, sign-in, edit, date vote and a cancelled event. The demo is also driven by a script (21 checks, including no sideways scroll at 320 px in the widest common font and in dark).
+- **Unit and component tests:** 890 passed in 52 files (849 before; the new ones pin the demo's arithmetic against `splitByMeal`, the ticket's date stub and the new tokens). `npx astro check`: 0 errors, 0 warnings, 0 hints.
+- **Browser suite, light, desktop and phone (333 tests), at the last code commit:** 327 passed, 6 skipped, 0 failed. The six skips are the suite's own: "phones only", "wide screens only", "no hover on touch", and the responsive sweep, which sets its own sizes on a phone.
+- **Browser suite, dark (the same 333), one commit earlier than that:** 326 passed, 6 skipped, 1 failed. The failure was `dark.spec.ts` "an event with members and a bill" on the phone, and it is not from this refresh: its accessibility check could start before the click's page change had finished, and axe then flagged every line of text. It fails 3 runs in 8 on the commit before this refresh as well. A one-line wait for the new page's heading fixed it: 12 runs in 12 on the phone, and the whole dark spec 4 times over on both projects. It is the only existing browser test changed; the other new tests are unit tests.
+- **What the first light run caught:** the demo's live region was `role="status"`, and the landing page an account lands on after deleting it already holds a status notice, so the test's `getByRole('status')` found two. The demo's region is now a plain `aria-live` one.
+- **By eye**, light and dark at 390 and 1280 px, on a seeded busy corner of the app: landing, home, events, an event, its bills, an itemised bill, a closed bill, someone else's bill with the share slip, history, activity, account, sign-in, edit, date vote and a cancelled event. Keyboard focus is the same 2 px ring on every control, in order, through the demo.
+- **The demo is also driven by a script** (21 checks: the settled bill, each tick, the odd sen, the announcement a screen reader gets, no sideways scroll at 320 px in the widest common font and in dark).
 
 ## 8. Non-goals
 
