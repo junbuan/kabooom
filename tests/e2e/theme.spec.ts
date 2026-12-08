@@ -198,3 +198,62 @@ test.describe('where it sits', () => {
     }
   });
 });
+
+test.describe('the pages without a nav', () => {
+  test.skip(({ isMobile }) => isMobile, 'It sets its own sizes.');
+
+  for (const [name, path, signedIn] of [['sign-in', '/signin', false], ['page not found', '/no-such-page', true]] as const) {
+    test(`the corner button is clear of the words on ${name}, at three widths`, async ({ browser }) => {
+      const context = await browser.newContext({ storageState: signedIn ? AINA : { cookies: [], origins: [] } });
+      const page = await context.newPage();
+      for (const [width, height] of [[320, 640], [390, 844], [1280, 800]] as const) {
+        await page.setViewportSize({ width, height });
+        await page.goto(path);
+        await expect(page.locator('.theme-corner')).toBeVisible();
+        const box = (await page.locator('.theme-corner').boundingBox())!;
+        const covered = await page.evaluate(({ x, y, width: w, height: h }) => [...document.querySelectorAll('main *')]
+          .filter(el => {
+            if (el.children.length || (el.textContent ?? '').trim() === '') return false;
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && r.height > 0 && r.left < x + w && r.right > x && r.top < y + h && r.bottom > y;
+          })
+          .map(el => `${el.tagName}: ${el.textContent!.trim().slice(0, 30)}`), box);
+        expect(covered, `${name}, ${width} px`).toEqual([]);
+      }
+      await context.close();
+    });
+  }
+
+  test('Google\'s button keeps its own dark look, for a chosen theme and for a device alone', async ({ browser }) => {
+    // Hidden in the test runs until Google sign-in is configured, so a button of the same class stands in for it.
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    const page = await context.newPage();
+    await page.goto('/signin');
+    const look = () => page.evaluate(() => {
+      let button = document.getElementById('google-probe');
+      if (!button) {
+        button = document.createElement('button');
+        button.id = 'google-probe';
+        button.className = 'google-btn';
+        button.textContent = 'Sign in with Google';
+        document.body.append(button);
+      }
+      const style = getComputedStyle(button);
+      return { background: style.backgroundColor, color: style.color, border: style.borderTopColor };
+    });
+    const LIGHT = { background: 'rgb(255, 255, 255)', color: 'rgb(31, 31, 31)', border: 'rgb(116, 119, 117)' };
+    const DARK = { background: 'rgb(19, 19, 20)', color: 'rgb(227, 227, 227)', border: 'rgb(142, 145, 143)' };
+    expect(await look()).toEqual(LIGHT);
+    await toggle(page).click();
+    await expect.poll(look).toEqual(DARK);
+    await toggle(page).click();
+    await expect.poll(look).toEqual(LIGHT);
+    // A browser running no script has no theme on the page, so the device decides, as it did before the button.
+    await page.evaluate(() => document.documentElement.removeAttribute('data-theme'));
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect.poll(look).toEqual(DARK);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect.poll(look).toEqual(LIGHT);
+    await context.close();
+  });
+});
