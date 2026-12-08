@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { and, asc, count, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { recordActivity } from './activity';
 import type { Db } from './db/client';
@@ -7,6 +7,7 @@ import { bills, billShares, eventDateOptions, events, participants, user } from 
 import { formatEventWhen, isPastEvent, parseEventWhen, sameWhen, startOfMalaysiaDay, type EventWhen, type WhenFields } from './datetime';
 import { conflict, forbidden, notFound, validation } from './errors';
 import { newId } from './ids';
+import type { Notice } from './notify';
 import type { SessionUser } from './session';
 
 /**
@@ -188,8 +189,11 @@ function eventChanges(
   return changes;
 }
 
-/** Changes an event's title, time, place and plan (spec §6.6). Only the organiser may, and nobody is emailed. */
-export async function updateEvent(db: Db, actor: SessionUser, eventId: string, input: EventInput, now = new Date()): Promise<void> {
+/**
+ * Changes an event's title, time, place and plan (spec §6.6). Only the organiser may. Everyone in the event sees it in their
+ * Activity, and a change to its name, date or place is added to `outbox` to be emailed (a change to the plan alone is not).
+ */
+export async function updateEvent(db: Db, actor: SessionUser, eventId: string, input: EventInput, now = new Date(), outbox?: Notice[]): Promise<void> {
   await requireOrganiser(db, actor, eventId);
   const { title, place, when, plan } = readEventInput(input, now);
   await db.transaction(async tx => {
@@ -198,7 +202,14 @@ export async function updateEvent(db: Db, actor: SessionUser, eventId: string, i
     await tx.update(events).set({ title, location: place, description: plan, ...when, updatedAt: now }).where(eq(events.id, eventId));
     const changes = eventChanges(before, { title, place, plan, when }, now);
     if (changes.length > 0) {
-      await recordActivity(tx, { kind: 'event_edited', eventId, actorUserId: actor.id, details: { actorName: actor.name, eventTitle: title, changes }, to: [actor.id] }, now);
+      const audience = await eventAudience(tx, eventId);
+      await recordActivity(tx, {
+        kind: 'event_edited', eventId, actorUserId: actor.id, details: { actorName: actor.name, eventTitle: title, changes },
+        to: [actor.id, ...audience],
+      }, now);
+      if (changes.some(change => change.field !== 'plan')) {
+        outbox?.push({ kind: 'event_changed', eventId, actorUserId: actor.id, actorName: actor.name, eventTitle: title, to: audience, changes });
+      }
     }
   });
 }
@@ -267,6 +278,17 @@ export function memberContext(eventId: string, row: { id: string; role: string; 
 export function canRetryInvite(row: { sendStatus: string; lastSentAt: Date | null; invitedAt: Date }, now: Date): boolean {
   if (row.sendStatus === 'failed') return true;
   return row.sendStatus === 'pending' && now.getTime() - (row.lastSentAt ?? row.invitedAt).getTime() > RETRY_AFTER_MS;
+}
+
+/**
+ * Who hears about a change to an event (review #1): everyone in it who has an account and hasn't left, so its members and
+ * people invited who already have an account (they can see its title, date and place). Not someone invited by email who
+ * has no account yet. The person who made the change is among them; a rule that doesn't want them leaves them out.
+ */
+export async function eventAudience(db: Db, eventId: string): Promise<string[]> {
+  const rows = await db.select({ userId: participants.userId }).from(participants)
+    .where(and(eq(participants.eventId, eventId), isNull(participants.leftAt), isNotNull(participants.userId)));
+  return rows.map(row => row.userId!);
 }
 
 /** Whether an event's date vote is open, as a column: exactly when it has date options (spec §6.3). */

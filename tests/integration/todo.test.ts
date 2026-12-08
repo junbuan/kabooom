@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createTestDb, type TestDb } from './helpers/db';
 import { addUser, billFor, eventWithMembers } from './helpers/people';
 import { memberKey } from '../../src/lib/bills/access';
-import { closeBill, markIPaid, reopenBill } from '../../src/lib/bills/settle';
+import { closeBill, confirmPaid, markIPaid, reopenBill } from '../../src/lib/bills/settle';
 import { enterMeal, markNotOnBill, updateBill } from '../../src/lib/bills/write';
 import { addDateOption, setCanMake } from '../../src/lib/date-vote';
 import { participants } from '../../src/lib/db/schema';
@@ -10,7 +10,7 @@ import { setAnswer } from '../../src/lib/events';
 import { newId } from '../../src/lib/ids';
 import type { SessionUser } from '../../src/lib/session';
 import { todoText } from '../../src/lib/activity-copy';
-import { listTodo } from '../../src/lib/todo';
+import { hasTodo, listTodo } from '../../src/lib/todo';
 
 /** Activity's To do (spec §6.5): what's waiting on each person, worked out from how things stand. */
 
@@ -115,5 +115,99 @@ describe('To do on a bill in another currency', () => {
     const approve = (await listTodo(t.db, aina, now)).find(item => item.kind === 'approve')!;
     expect(approve).toMatchObject({ kind: 'approve', billId, name: 'Fariq', mealSen: 2000, currency: 'CHF' });
     expect(todoText(approve)).toBe('Fariq entered CHF 20.00 on Berghotel');
+  });
+});
+
+/**
+ * The dot on Activity's icon (review #1). Every page asks for it, so it takes shortcuts, and the one thing it must never do
+ * is disagree with the list.
+ */
+describe('hasTodo', () => {
+  /** Whether the list has anything, after checking the dot says the same. */
+  const agrees = async (who: SessionUser) => {
+    const listed = (await listTodo(t.db, who, now)).length > 0;
+    expect(await hasTodo(t.db, who, now), `the dot for ${who.name}`).toBe(listed);
+    return listed;
+  };
+
+  it('is off for someone with nothing going on, and for someone in nothing', async () => {
+    const [aina, sam] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Sam')];
+    expect(await agrees(sam)).toBe(false);
+    await eventWithMembers(t.db, aina, []);
+    expect(await agrees(aina)).toBe(false);
+  });
+
+  it('agrees with the list for everyone in an event with a bit of everything going on', async () => {
+    const [aina, fariq, mei, junHao, sam, nobody] = [
+      await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq'), await addUser(t.db, 'Mei'), await addUser(t.db, 'Jun Hao'), await addUser(t.db, 'Sam'), await addUser(t.db, 'Nobody'),
+    ];
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq, mei, junHao]);
+    await invite(eventId, sam);
+    const boba = await billFor(t.db, aina, eventId, { splitMode: 'equal', total: '40', description: 'Boba' });
+    await markNotOnBill(t.db, aina, boba, memberKey(pid(mei)));
+    await markNotOnBill(t.db, aina, boba, memberKey(pid(junHao)));
+    await closeBill(t.db, aina, boba);
+    await markIPaid(t.db, fariq, boba);
+    const haidilao = await billFor(t.db, aina, eventId);
+    await enterMeal(t.db, mei, haidilao, '40');
+    await billFor(t.db, aina, eventId, { splitMode: 'equal', total: '30', description: 'Karaoke' });
+    await addDateOption(t.db, aina, eventId, day('2027-03-06'), now);
+    for (const who of [aina, fariq, mei, junHao, sam]) expect(await agrees(who)).toBe(true);
+    expect(await agrees(nobody)).toBe(false);
+  });
+
+  it.each([
+    ['an invitation', 'invitation'],
+    ['a date to tick', 'vote'],
+    ['a meal to approve', 'approve'],
+    ['a payment to confirm', 'confirm'],
+    ['money owed', 'owe'],
+    ['a meal to enter', 'enter_meal'],
+    ['a bill ready to close', 'close'],
+  ])('is on for %s, and off once it is dealt with', async (_, kind) => {
+    const [aina, fariq] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq')];
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq]);
+    const watched = kind === 'invitation' ? await addUser(t.db, 'Sam') : fariq;
+    switch (kind) {
+      case 'invitation': await invite(eventId, watched); break;
+      case 'vote': await addDateOption(t.db, aina, eventId, day('2027-03-06'), now); break;
+      case 'approve': {
+        // A friend's meal waits for the payer; the payer's own, or the organiser's, is approved as it is entered.
+        const bill = await billFor(t.db, aina, eventId);
+        await enterMeal(t.db, fariq, bill, '10');
+        break;
+      }
+      case 'confirm': {
+        const bill = await billFor(t.db, fariq, eventId, { splitMode: 'equal', total: '20' });
+        await closeBill(t.db, fariq, bill);
+        await markIPaid(t.db, aina, bill);
+        break;
+      }
+      case 'owe': {
+        const bill = await billFor(t.db, aina, eventId, { splitMode: 'equal', total: '20' });
+        await closeBill(t.db, aina, bill);
+        break;
+      }
+      case 'enter_meal': await billFor(t.db, aina, eventId); break;
+      case 'close': await billFor(t.db, fariq, eventId, { splitMode: 'equal', total: '20' }); break;
+    }
+    // Whoever the thing is for: the list names them, and the dot follows.
+    const who = kind === 'approve' ? aina : kind === 'confirm' || kind === 'close' ? fariq : watched;
+    expect(await agrees(who), `${kind} is the dot's reason`).toBe(true);
+    expect((await listTodo(t.db, who, now)).map(item => item.kind)).toContain(kind);
+  });
+
+  it('goes off once everything has been done', async () => {
+    const [aina, fariq] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq')];
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq]);
+    const bill = await billFor(t.db, aina, eventId, { splitMode: 'equal', total: '20' });
+    expect(await agrees(aina)).toBe(true);
+    await closeBill(t.db, aina, bill);
+    expect(await agrees(fariq)).toBe(true);
+    await markIPaid(t.db, fariq, bill);
+    expect(await agrees(aina)).toBe(true);
+    await confirmPaid(t.db, aina, bill, memberKey(pid(fariq)));
+    expect(await agrees(aina)).toBe(false);
+    expect(await agrees(fariq)).toBe(false);
   });
 });

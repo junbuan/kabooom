@@ -1,11 +1,12 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { recordActivity } from './activity';
 import type { Db } from './db/client';
-import { eventDateOptions, eventDateVotes, events } from './db/schema';
+import { eventDateOptions, eventDateVotes, events, participants } from './db/schema';
 import { formatEventWhen, parseEventWhen, sameWhen, type EventWhen, type WhenFields } from './datetime';
 import { conflict, limitExceeded, validation } from './errors';
-import { listMembers, requireMember, requireOrganiser } from './events';
+import { eventAudience, listMembers, requireMember, requireOrganiser } from './events';
 import { newId } from './ids';
+import type { Notice } from './notify';
 import type { SessionUser } from './session';
 
 /**
@@ -31,9 +32,11 @@ export async function addDateOption(db: Db, actor: SessionUser, eventId: string,
     if (existing.length >= MAX_DATE_OPTIONS) throw limitExceeded('A vote can have 6 dates at most.');
     const id = newId();
     await tx.insert(eventDateOptions).values({ id, eventId, ...read.when });
+    // Everyone in the event hears there's a date to tick (review #1).
     await recordActivity(tx, {
       kind: 'date_option_added', eventId, actorUserId: actor.id,
-      details: { actorName: actor.name, eventTitle: event.title, when: formatEventWhen(read.when, now) }, to: [actor.id],
+      details: { actorName: actor.name, eventTitle: event.title, when: formatEventWhen(read.when, now) },
+      to: [actor.id, ...await eventAudience(tx, eventId)],
     }, now);
     return { id };
   });
@@ -43,13 +46,18 @@ export async function addDateOption(db: Db, actor: SessionUser, eventId: string,
 export async function removeDateOption(db: Db, actor: SessionUser, eventId: string, optionId: string, now = new Date()): Promise<void> {
   await requireOrganiser(db, actor, eventId);
   await db.transaction(async tx => {
+    // Whoever had ticked this date is told it's gone: their tick goes with it (review #1, F5). Read before the delete takes the ticks.
+    const ticked = await tx.select({ userId: participants.userId }).from(eventDateVotes)
+      .innerJoin(participants, eq(participants.id, eventDateVotes.participantId))
+      .where(eq(eventDateVotes.optionId, optionId));
     const [removed] = await tx.delete(eventDateOptions)
       .where(and(eq(eventDateOptions.id, optionId), eq(eventDateOptions.eventId, eventId))).returning();
     if (!removed) return;
     const [event] = await tx.select({ title: events.title }).from(events).where(eq(events.id, eventId));
     await recordActivity(tx, {
       kind: 'date_option_removed', eventId, actorUserId: actor.id,
-      details: { actorName: actor.name, eventTitle: event.title, when: formatEventWhen(removed, now) }, to: [actor.id],
+      details: { actorName: actor.name, eventTitle: event.title, when: formatEventWhen(removed, now) },
+      to: [actor.id, ...ticked.map(vote => vote.userId)],
     }, now);
   });
 }
@@ -73,8 +81,11 @@ export async function setCanMake(db: Db, actor: SessionUser, eventId: string, op
   }
 }
 
-/** Picks a date: the event takes its time, and every option and tick is cleared in the same transaction. */
-export async function pickDate(db: Db, actor: SessionUser, eventId: string, optionId: string, now = new Date()): Promise<EventWhen> {
+/**
+ * Picks a date: the event takes its time, and every option and tick is cleared in the same transaction. Everyone in the event
+ * hears of it in Activity, and it is added to `outbox` to be emailed.
+ */
+export async function pickDate(db: Db, actor: SessionUser, eventId: string, optionId: string, now = new Date(), outbox?: Notice[]): Promise<EventWhen> {
   await requireOrganiser(db, actor, eventId);
   return db.transaction(async tx => {
     const [event] = await tx.select({ title: events.title }).from(events).where(eq(events.id, eventId)).for('update');
@@ -84,10 +95,15 @@ export async function pickDate(db: Db, actor: SessionUser, eventId: string, opti
     const when: EventWhen = { startsAt: option.startsAt, endsAt: option.endsAt, allDay: option.allDay };
     await tx.update(events).set({ ...when, updatedAt: now }).where(eq(events.id, eventId));
     await tx.delete(eventDateOptions).where(eq(eventDateOptions.eventId, eventId));
+    // Everyone in the event is told the date: nobody was, and one member found out from the event page (review #1).
+    const audience = await eventAudience(tx, eventId);
+    const written = formatEventWhen(when, now);
     await recordActivity(tx, {
       kind: 'date_picked', eventId, actorUserId: actor.id,
-      details: { actorName: actor.name, eventTitle: event.title, when: formatEventWhen(when, now) }, to: [actor.id],
+      details: { actorName: actor.name, eventTitle: event.title, when: written },
+      to: [actor.id, ...audience],
     }, now);
+    outbox?.push({ kind: 'date_picked', eventId, actorUserId: actor.id, actorName: actor.name, eventTitle: event.title, to: audience, when: written });
     return when;
   });
 }

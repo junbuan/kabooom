@@ -82,6 +82,8 @@ const [vote, billList] = event.you.joined
 const optionCount = vote?.options.length ?? 0;
 const optionsNote = optionCount > 0 ? `${optionCount} ${optionCount === 1 ? 'option' : 'options'}` : '';
 const when = [eventWhenText(event), optionsNote, event.place].filter(Boolean).join(' · ');
+// Times are Malaysian time: said once, where a time is shown (review F12).
+const showsATime = !event.allDay || (vote?.options.some(option => !option.when.allDay) ?? false);
 const canMakeLine = (names: string[]) => `${names.length} can make it${names.length > 0 ? `: ${names.join(', ')}` : ''}`;
 // The organiser's shareable link (spec §6.7), on the site's own address.
 const inviteLink = event.joinToken ? `${siteUrl()}/join/${event.joinToken}` : null;
@@ -140,6 +142,7 @@ const retryError = retryResult?.error ? actionErrorMessage(retryResult.error) : 
     <header class="event-head" data-morph-dest={`event-${event.id}`}>
       <h1 class="page-title" data-morph-title>{event.title}</h1>
       <p class="event-when">{when}</p>
+      {showsATime && <p class="event-note">Times are Malaysian time (MYT).</p>}
     </header>
     {picked && <p class="notice" role="status">{`Date set to ${eventWhenText(event)}`}</p>}
     {voteError && <p class="notice notice-error" role="alert">{voteError}</p>}

@@ -62,6 +62,8 @@ export interface Profile {
   qrVersion: number | null;
   /** On unless turned off (spec §6.4); a friend's Remind reaches them either way. */
   autoReminders: boolean;
+  /** On unless turned off: emails when a date is picked, an event changes or is cancelled, or a bill closes (review #1). */
+  notices: boolean;
 }
 
 const profileColumns = {
@@ -69,9 +71,14 @@ const profileColumns = {
   hasQr: sql<boolean>`${profiles.payQr} is not null`,
   updatedAt: profiles.updatedAt,
   off: profiles.autoRemindersOff,
+  noticesOff: profiles.noticesOff,
 };
-const profileOf = (row: { payDetails: string; hasQr: boolean; updatedAt: Date; off: boolean } | undefined): Profile =>
-  ({ payDetails: row?.payDetails ?? '', qrVersion: row?.hasQr ? row.updatedAt.getTime() : null, autoReminders: !(row?.off ?? false) });
+const profileOf = (row: { payDetails: string; hasQr: boolean; updatedAt: Date; off: boolean; noticesOff: boolean } | undefined): Profile => ({
+  payDetails: row?.payDetails ?? '',
+  qrVersion: row?.hasQr ? row.updatedAt.getTime() : null,
+  autoReminders: !(row?.off ?? false),
+  notices: !(row?.noticesOff ?? false),
+});
 
 /** Someone's profile as the Account page shows it. Someone who never saved one has the defaults. */
 export async function getProfile(db: Db, userId: string): Promise<Profile> {
@@ -87,8 +94,11 @@ export async function getProfileOfParticipant(db: Db, participantId: string): Pr
   return profileOf(row);
 }
 
-/** What Edit profile saves besides the name (spec §6.3): the note, the QR code (new, kept or removed) and reminders. */
-export interface ProfileChanges { payDetails: string; qr: Uint8Array | 'keep' | 'remove'; autoReminders: boolean }
+/**
+ * What Edit profile saves besides the name (spec §6.3): the note, the QR code (new, kept or removed), reminders and emails about
+ * changes. `notices` left out keeps it as it was.
+ */
+export interface ProfileChanges { payDetails: string; qr: Uint8Array | 'keep' | 'remove'; autoReminders: boolean; notices?: boolean }
 
 /**
  * Saves everything on Edit profile except the name, in one go: every part is checked first, so a refused
@@ -107,7 +117,10 @@ export async function saveProfile(db: Db, actor: SessionUser, changes: ProfileCh
     if (qrProblem) throw validation({ payQr: qrProblem });
     qr = { payQr: Buffer.from(changes.qr), payQrType: sniffImageType(changes.qr)! };
   }
-  const values = { payDetails, autoRemindersOff: !changes.autoReminders, updatedAt: now, ...qr };
+  const values = {
+    payDetails, autoRemindersOff: !changes.autoReminders, updatedAt: now, ...qr,
+    ...(changes.notices === undefined ? {} : { noticesOff: !changes.notices }),
+  };
   await db.insert(profiles).values({ userId: actor.id, ...values })
     .onConflictDoUpdate({ target: profiles.userId, set: values });
 }

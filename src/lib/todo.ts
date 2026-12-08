@@ -30,9 +30,9 @@ const person = alias(participants, 'person');
 const keyOf = (row: { participantId: string | null; billPersonId: string }) =>
   row.participantId ? memberKey(row.participantId) : guestKey(row.billPersonId);
 
-/** Payments marked as paid to the actor, on bills the actor paid, waiting for Got it. Only the payer can know. */
-async function paymentsToConfirm(db: Db, actor: SessionUser) {
-  const rows = await db.select({
+/** Payments marked as paid to the actor, on bills the actor paid, waiting for Got it. Only the payer can know. `limit` stops at that many. */
+async function paymentsToConfirm(db: Db, actor: SessionUser, limit?: number) {
+  const query = db.select({
     billId: bills.id, eventId: bills.eventId, billDescription: bills.description, eventTitle: events.title,
     billPersonId: billPeople.id, participantId: billPeople.participantId, guestName: billPeople.guestName,
     memberName: user.name, amountSen: billShares.amountSen,
@@ -46,15 +46,16 @@ async function paymentsToConfirm(db: Db, actor: SessionUser) {
     .leftJoin(user, eq(user.id, person.userId))
     .where(and(eq(payer.userId, actor.id), eq(bills.status, 'closed'), eq(billShares.paymentStatus, 'says_paid')))
     .orderBy(asc(bills.closedAt), asc(bills.id), asc(billPeople.createdAt));
+  const rows = await (limit === undefined ? query : query.limit(limit));
   return rows.map(row => ({
     kind: 'confirm' as const, billId: row.billId, eventId: row.eventId, billDescription: row.billDescription, eventTitle: row.eventTitle,
     personKey: keyOf(row), name: row.memberName ?? row.guestName ?? '', amountSen: row.amountSen,
   }));
 }
 
-/** Meals waiting for approval on open bills split by meal, where the actor paid or organises. */
-async function mealsToApprove(db: Db, actor: SessionUser) {
-  const rows = await db.select({
+/** Meals waiting for approval on open bills split by meal, where the actor paid or organises. `limit` stops at that many. */
+async function mealsToApprove(db: Db, actor: SessionUser, limit?: number) {
+  const query = db.select({
     billId: bills.id, eventId: bills.eventId, billDescription: bills.description, eventTitle: events.title,
     billPersonId: billPeople.id, participantId: billPeople.participantId, guestName: billPeople.guestName,
     memberName: user.name, mealSen: billPeople.mealSen, currency: bills.currency,
@@ -70,6 +71,7 @@ async function mealsToApprove(db: Db, actor: SessionUser) {
       or(eq(payer.userId, actor.id), eq(events.hostId, actor.id)),
     ))
     .orderBy(asc(bills.createdAt), asc(bills.id), asc(billPeople.createdAt));
+  const rows = await (limit === undefined ? query : query.limit(limit));
   return rows.map(row => ({
     kind: 'approve' as const, billId: row.billId, eventId: row.eventId, billDescription: row.billDescription, eventTitle: row.eventTitle,
     personKey: keyOf(row), name: row.memberName ?? row.guestName ?? '', mealSen: row.mealSen ?? 0, currency: row.currency,
@@ -96,9 +98,9 @@ async function payersOwnMealsToEnter(db: Db, actor: SessionUser): Promise<Set<st
   return new Set(rows.map(row => row.billId));
 }
 
-/** Events with an open date vote where the actor has answered and hasn't ticked any date yet. */
-async function votesToTick(db: Db, actor: SessionUser) {
-  const rows = await db.select({ eventId: events.id, eventTitle: events.title })
+/** Events with an open date vote where the actor has answered and hasn't ticked any date yet. `limit` stops at that many. */
+async function votesToTick(db: Db, actor: SessionUser, limit?: number) {
+  const query = db.select({ eventId: events.id, eventTitle: events.title })
     .from(participants)
     .innerJoin(events, eq(events.id, participants.eventId))
     .where(and(
@@ -107,7 +109,44 @@ async function votesToTick(db: Db, actor: SessionUser) {
       sql`not exists (select 1 from ${eventDateVotes} v join ${eventDateOptions} o on o.id = v.option_id where o.event_id = ${events.id} and v.participant_id = ${participants.id})`,
     ))
     .orderBy(asc(events.startsAt), asc(events.id));
+  const rows = await (limit === undefined ? query : query.limit(limit));
   return rows.map(row => ({ kind: 'vote' as const, eventId: row.eventId, eventTitle: row.eventTitle }));
+}
+
+/** Whether the actor has an invitation to answer, as `listEventsForUser` would list it: any date, but not one to a cancelled event. */
+async function hasInvitation(db: Db, actor: SessionUser): Promise<boolean> {
+  const [row] = await db.select({ id: participants.id }).from(participants)
+    .innerJoin(events, eq(events.id, participants.eventId))
+    .where(and(eq(participants.userId, actor.id), eq(participants.answer, 'invited'), isNull(participants.leftAt), isNull(events.cancelledAt)))
+    .limit(1);
+  return row !== undefined;
+}
+
+/** Whether the actor is in an event with a bill that isn't finished: open, or closed with money not yet paid. */
+async function onUnfinishedBill(db: Db, actor: SessionUser): Promise<boolean> {
+  const [row] = await db.select({ id: bills.id }).from(bills)
+    .innerJoin(participants, and(eq(participants.eventId, bills.eventId), eq(participants.userId, actor.id), ne(participants.answer, 'invited'), isNull(participants.leftAt)))
+    .where(or(
+      eq(bills.status, 'open'),
+      sql`exists (select 1 from ${billShares} s where s.bill_id = ${bills.id} and s.payment_status <> 'paid' and s.amount_sen > 0)`,
+    ))
+    .limit(1);
+  return row !== undefined;
+}
+
+/**
+ * Whether anything is waiting on the actor: the dot on Activity's icon, which every page asks for. So it asks the cheap
+ * questions first, one row each is enough (an invitation, a payment to confirm, a meal to approve, a date to tick), and only
+ * when none says yes and the actor is on a bill that isn't finished does it build the whole list, for what only that can
+ * tell: money owed, a meal to enter, a bill ready to close. It never says anything `listTodo` wouldn't.
+ */
+export async function hasTodo(db: Db, actor: SessionUser, now = new Date()): Promise<boolean> {
+  const [invited, confirm, approve, vote] = await Promise.all([
+    hasInvitation(db, actor), paymentsToConfirm(db, actor, 1), mealsToApprove(db, actor, 1), votesToTick(db, actor, 1),
+  ]);
+  if (invited || confirm.length > 0 || approve.length > 0 || vote.length > 0) return true;
+  if (!(await onUnfinishedBill(db, actor))) return false;
+  return (await listTodo(db, actor, now)).length > 0;
 }
 
 /**

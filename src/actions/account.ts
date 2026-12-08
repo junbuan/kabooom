@@ -21,7 +21,7 @@ export const account = {
 
   /**
    * Edit profile's one Save (spec §6.3): the name, "How to pay me", the QR code (a new picture, removed, or left
-   * as it is) and automatic reminders. Every field is checked before anything is saved, each message beside its
+   * as it is), automatic reminders and emails about changes. Every field is checked before anything is saved, each message beside its
    * field. An unticked box arrives as nothing: reminders off.
    */
   saveProfile: defineAction({
@@ -33,6 +33,7 @@ export const account = {
       payQr: z.instanceof(File).optional(),
       removePayQr: z.boolean().optional(),
       autoReminders: z.boolean().optional(),
+      notices: z.boolean().optional(),
     }).superRefine(async (input, ctx) => {
       // The rule's own checks, run here too so each message shows beside its field; the rule checks again.
       const noteProblem = payDetailsProblem(input.payDetails ?? '');
@@ -41,7 +42,7 @@ export const account = {
       const qrProblem = bytes ? payQrProblem(bytes) : undefined;
       if (qrProblem) ctx.addIssue({ code: 'custom', path: ['payQr'], message: qrProblem });
     }),
-    handler: async ({ name, payDetails, payQr, removePayQr, autoReminders }, context) => {
+    handler: async ({ name, payDetails, payQr, removePayQr, autoReminders, notices }, context) => {
       const actor = actorOf(context);
       const bytes = await fileBytes(payQr);
       await getAuth().api.updateUser({ body: { name }, headers: context.request.headers });
@@ -49,6 +50,7 @@ export const account = {
         payDetails: payDetails ?? '',
         qr: bytes ?? (removePayQr ? 'remove' : 'keep'),
         autoReminders: autoReminders ?? false,
+        notices: notices ?? false,
       }));
     },
   }),

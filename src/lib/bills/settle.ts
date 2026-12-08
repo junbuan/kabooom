@@ -4,6 +4,7 @@ import type { Db } from '../db/client';
 import { billPeople, billShares, bills } from '../db/schema';
 import { conflict, forbidden, notFound, RuleError } from '../errors';
 import { newId } from '../ids';
+import type { Notice } from '../notify';
 import type { SessionUser } from '../session';
 import { memberKey, mustManage, parsePersonKey, withBillLock, type BillContext } from './access';
 import { closeBlockerText } from './copy';
@@ -21,9 +22,10 @@ function mustBeClosed(bill: BillContext): void {
 
 /**
  * Closes a bill: re-checks that it may close, works out every share to the sen (spec §7) and stores them,
- * so later changes to the event never alter it. The payer's own share is paid from the start.
+ * so later changes to the event never alter it. The payer's own share is paid from the start. Each person who owes is added
+ * to `outbox`, to be emailed what they owe.
  */
-export async function closeBill(db: Db, actor: SessionUser, billId: string): Promise<void> {
+export async function closeBill(db: Db, actor: SessionUser, billId: string, outbox?: Notice[]): Promise<void> {
   await withBillLock(db, actor, billId, async (tx, bill) => {
     mustManage(bill);
     if (bill.status !== 'open') throw conflict('This bill is closed.');
@@ -69,10 +71,17 @@ export async function closeBill(db: Db, actor: SessionUser, billId: string): Pro
       const account = person.participantId ? accounts.get(person.participantId) : undefined;
       if (account) perRecipient[account.userId] = { yourShareSen: amounts.get(person.key)! };
     }
-    await recordBillActivity(tx, actor, bill, 'bill_closed', {
+    const facts = await recordBillActivity(tx, actor, bill, 'bill_closed', {
       owingCount: owing.length,
       owingSen: owing.reduce((sum, person) => sum + amounts.get(person.key)!, 0),
     }, facts => [facts.hostUserId, facts.payerUserId, ...[...accounts.values()].map(account => account.userId)], { perRecipient });
+    const amountsOwed = Object.fromEntries(Object.entries(perRecipient).map(([userId, details]) => [userId, details.yourShareSen!]));
+    if (Object.keys(amountsOwed).length > 0) {
+      outbox?.push({
+        kind: 'bill_closed', eventId: bill.eventId, billId: bill.billId, actorUserId: actor.id, actorName: actor.name, eventTitle: facts.eventTitle,
+        billDescription: facts.billDescription, payerName: facts.payerName, payerUserId: facts.payerUserId, to: Object.keys(amountsOwed), amounts: amountsOwed,
+      });
+    }
   });
 }
 
@@ -134,8 +143,8 @@ async function moveShare(
   await tx.update(billShares).set(changes).where(eq(billShares.billPersonId, share.billPersonId));
 }
 
-/** "I've paid": the person who owes says they've paid their share. */
-export async function markIPaid(db: Db, actor: SessionUser, billId: string): Promise<void> {
+/** "I've paid": the person who owes says they've paid their share. The payer is added to `outbox`, to be emailed. */
+export async function markIPaid(db: Db, actor: SessionUser, billId: string, outbox?: Notice[]): Promise<void> {
   await withBillLock(db, actor, billId, async (tx, bill) => {
     mustBeClosed(bill);
     // Someone with no share on this bill (marked off, or joined later) has nothing to pay.
@@ -144,8 +153,14 @@ export async function markIPaid(db: Db, actor: SessionUser, billId: string): Pro
       throw error;
     });
     await moveShare(tx, share, 'owed', { paymentStatus: 'says_paid', saysPaidAt: new Date() });
-    await recordBillActivity(tx, actor, bill, 'said_paid', { amountSen: share.amountSen, subjectUserId: actor.id, subjectName: actor.name },
+    const facts = await recordBillActivity(tx, actor, bill, 'said_paid', { amountSen: share.amountSen, subjectUserId: actor.id, subjectName: actor.name },
       facts => [facts.payerUserId]);
+    if (facts.payerUserId) {
+      outbox?.push({
+        kind: 'said_paid', eventId: bill.eventId, billId: bill.billId, actorUserId: actor.id, actorName: actor.name, eventTitle: facts.eventTitle,
+        billDescription: facts.billDescription, amountSen: share.amountSen, to: [facts.payerUserId],
+      });
+    }
   });
 }
 

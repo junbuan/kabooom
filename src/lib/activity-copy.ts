@@ -151,6 +151,25 @@ export function activityHref(row: ActivityRow, unreachable?: ReadonlySet<string>
   return null;
 }
 
+/** A change of answer, as opposed to the first one (which is joining). */
+const isChange = (row: ActivityRow) => row.kind === 'answered' && row.details.previous !== undefined && row.details.previous !== 'invited';
+
+/**
+ * Lines as the log shows them, newest first, with each run of one person's changes of answer to one event folded into
+ * its newest line (review U6: three changes were three lines). `earlier` is how many it covers. Only lines that sit
+ * next to each other fold, so nothing is hidden from between two other things that happened.
+ */
+export function foldAnswerChanges(rows: readonly ActivityRow[]): { row: ActivityRow; earlier: number }[] {
+  const shown: { row: ActivityRow; earlier: number }[] = [];
+  for (const row of rows) {
+    const last = shown.at(-1);
+    const sameRun = last && isChange(last.row) && isChange(row) && last.row.eventId === row.eventId && last.row.actorUserId === row.actorUserId;
+    if (sameRun) last.earlier += 1;
+    else shown.push({ row, earlier: 0 });
+  }
+  return shown;
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The heading a line sits under: "Today", "Yesterday" or the date, by the Malaysian day. */

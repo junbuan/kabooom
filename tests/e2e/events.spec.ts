@@ -26,6 +26,25 @@ test('an organiser creates an event and finds it on Home under Coming up', async
   await expectAccessible(page);
 });
 
+// Review F12: every time is Malaysian time, and nothing said so.
+test('the forms and the event page say times are Malaysian time', async ({ page }) => {
+  await signIn(page, uniqueEmail('host'), 'Aina');
+  await page.goto('/events/new');
+  await expect(page.getByText('Times are Malaysian time (MYT).')).toBeVisible();
+  await page.getByLabel('Title').fill('Day trip');
+  await page.getByLabel('Start date').fill(EVENT_DATE);
+  await page.getByLabel('Place').fill('Port Dickson');
+  await page.getByRole('button', { name: 'Create event' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Day trip' })).toBeVisible();
+  // All day: there is no time to say it about.
+  await expect(page.locator('.event-head').getByText('Times are Malaysian time (MYT).')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Edit event' }).click();
+  await page.getByLabel('Start time').fill('09:00');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Day trip' })).toBeVisible();
+  await expect(page.locator('.event-head').getByText('Times are Malaysian time (MYT).')).toBeVisible();
+});
+
 // Review U1: a double tap on Create event used to make two events.
 test('a double tap on Create event makes one event', async ({ page }) => {
   await signIn(page, uniqueEmail('host'), 'Aina');
@@ -172,6 +191,33 @@ test('the organiser deletes an event, after a confirmation', async ({ browser })
   await expect(page.getByRole('status')).toHaveText('Event deleted.');
   await expect(page.getByRole('link', { name: /Bubble tea run/ })).toHaveCount(0);
   expect((await page.goto(url))?.status()).toBe(404);
+});
+
+// Review U7: Events said "Nothing coming up." to someone with an invitation that Home showed.
+test('Events lists the invitations waiting for an answer, as Home does', async ({ browser }) => {
+  const { page: host, url } = await organiserWithEvent(browser);
+  const friend = uniqueEmail('friend');
+  await host.getByLabel('Email addresses').fill(friend);
+  await host.getByRole('button', { name: 'Send invitations' }).click();
+  await expect(host.getByRole('status')).toHaveText('1 invited');
+  const page = await (await browser.newContext()).newPage();
+  await page.goto(await inviteLinkFor(friend));
+  await page.getByRole('link', { name: 'Sign in to respond' }).click();
+  await page.waitForURL(/\/signin\?next=/);
+  await signIn(page, friend, 'Mei');
+  await expect(page).toHaveURL(url);
+
+  await page.goto('/events');
+  const invitations = page.getByRole('region', { name: 'Invitations' });
+  await expect(invitations.getByRole('link', { name: /Steamboat Night/ })).toBeVisible();
+  await expect(page.getByText('Nothing coming up yet. Answer an invitation above to see it here.')).toBeVisible();
+  await expectAccessible(page);
+  // Answering from here takes them into the event, and it moves under Coming up.
+  await invitations.getByRole('button', { name: 'Going' }).click();
+  await expect(page).toHaveURL(url);
+  await page.goto('/events');
+  await expect(page.getByRole('region', { name: 'Invitations' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Coming up' }).getByRole('link', { name: /Steamboat Night/ })).toBeVisible();
 });
 
 test("Events shows what's coming up, and History is a page of its own", async ({ page }) => {

@@ -20,6 +20,28 @@ async function organiser(browser: Browser): Promise<{ page: Page; eventUrl: stri
   return { page, eventUrl, eventId: new URL(eventUrl).pathname.split('/')[2] };
 }
 
+// Review F4: choosing a photo replaced the total someone had already typed.
+test('a total typed before choosing a photo is kept, and the receipt\'s can be taken instead', async ({ page }) => {
+  await newEventAsOrganiser(page);
+  await page.getByRole('link', { name: 'Add a bill' }).click();
+  await page.getByLabel('Total').fill('150.00');
+  await page.getByLabel('Receipt photo').setInputFiles('tests/fixtures/receipt.jpg');
+  const status = page.getByRole('status');
+  await expect(status).toContainText("Read RM 275.50 at Test Restaurant, but you'd typed 150.00, so that's still there.");
+  await expect(page.getByLabel('Total')).toHaveValue('150.00');
+  await expect(page.getByLabel('What it was')).toHaveValue('Test Restaurant');
+  await status.getByRole('button', { name: "Use the receipt's total" }).click();
+  await expect(page.getByLabel('Total')).toHaveValue('275.50');
+  await expect(status).toHaveText('Using RM 275.50 at Test Restaurant. Check it before saving.');
+  // A second photo may replace a total the form filled in, but never one the person has typed since.
+  await page.getByLabel('Receipt photo').setInputFiles('tests/fixtures/receipt.jpg');
+  await expect(status).toHaveText('Read RM 275.50 at Test Restaurant. Check it before saving.');
+  await page.getByLabel('Total').fill('300.00');
+  await page.getByLabel('Receipt photo').setInputFiles('tests/fixtures/receipt.jpg');
+  await expect(status).toContainText("but you'd typed 300.00");
+  await expect(page.getByLabel('Total')).toHaveValue('300.00');
+});
+
 test('adds a bill from a receipt photo, read by the (fake) reader', async ({ page }) => {
   const eventUrl = await newEventAsOrganiser(page);
   await page.getByRole('link', { name: 'Add a bill' }).click();

@@ -13,8 +13,10 @@ import { closeBill, confirmPaid, markIPaid, markPaid, notYet, reopenBill, undoPa
 import {
   addBill, addGuest, approveMeal, checkBillFields, clearMeal, deleteBill, enterMeal, enterMealFor, markNotOnBill, putBack, sendBack, updateBill,
 } from '../lib/bills/write';
+import type { Notice } from '../lib/notify';
 import { actorOf, runRule } from './errors';
 import { fileBytes, id } from './fields';
+import { sendNotices } from './notices';
 
 const personKey = z.string().min(1).max(80);
 /** Text typed into a form. An empty box arrives as nothing, and the rule says what's missing. */
@@ -139,21 +141,23 @@ export const billActions = {
       const actor = actorOf(context);
       const db = getDb();
       const { billId } = input;
-      return runRule(async () => {
+      // What the bill's rules say should be emailed, sent once they have finished and saved (review #1).
+      const outbox: Notice[] = [];
+      const done = await runRule(async () => {
         switch (input.op) {
           case 'delete': {
             const { eventId } = await deleteBill(db, actor, billId);
             return { eventId, billId, deleted: true as const };
           }
           case 'clearMeal': await clearMeal(db, actor, billId); break;
-          case 'close': await closeBill(db, actor, billId); break;
+          case 'close': await closeBill(db, actor, billId, outbox); break;
           case 'reopen': await reopenBill(db, actor, billId); break;
-          case 'iPaid': await markIPaid(db, actor, billId); break;
+          case 'iPaid': await markIPaid(db, actor, billId, outbox); break;
           case 'enterMeal': await enterMeal(db, actor, billId, input.meal ?? ''); break;
           case 'enterMealFor': await enterMealFor(db, actor, billId, input.participantId, input.meal ?? ''); break;
           case 'addGuest': await addGuest(db, actor, billId, input.name ?? '', input.meal ?? ''); break;
           case 'approve': await approveMeal(db, actor, billId, input.personKey, input.expected); break;
-          case 'sendBack': await sendBack(db, actor, billId, input.personKey, input.expected, input.note ?? ''); break;
+          case 'sendBack': await sendBack(db, actor, billId, input.personKey, input.expected, input.note ?? '', outbox); break;
           case 'notOnBill': await markNotOnBill(db, actor, billId, input.personKey); break;
           case 'putBack': await putBack(db, actor, billId, input.personKey); break;
           case 'gotIt': await confirmPaid(db, actor, billId, input.personKey); break;
@@ -167,6 +171,8 @@ export const billActions = {
         }
         return { eventId: await eventOf(billId), billId };
       });
+      await sendNotices(outbox);
+      return done;
     },
   }),
 };

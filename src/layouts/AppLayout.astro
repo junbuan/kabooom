@@ -2,7 +2,9 @@
 import BaseHead from '../components/BaseHead.astro';
 import Footer from '../components/Footer.astro';
 import Rail from '../components/Rail.astro';
+import { getDb } from '../lib/db/client';
 import { sectionForPath } from '../lib/nav';
+import { hasTodo } from '../lib/todo';
 
 // The layout for signed-in pages: the nav, then the page.
 interface Props {
@@ -11,6 +13,16 @@ interface Props {
 }
 
 const { title, description } = Astro.props;
+// The dot on Activity's icon (review #1): is something waiting on this person? A dot that can't be worked out is no dot, never a
+// page that fails. It rides on <main>, which each page change swaps in, because the nav itself is kept across pages.
+let todo = false;
+if (Astro.locals.user) {
+  try {
+    todo = await hasTodo(getDb(), Astro.locals.user);
+  } catch {
+    todo = false;
+  }
+}
 ---
 <!doctype html>
 <html lang="en">
@@ -18,8 +30,9 @@ const { title, description } = Astro.props;
     <BaseHead title={title} description={description} />
   </head>
   <body>
-    <Rail current={sectionForPath(Astro.url.pathname)} />
-    <main class="page">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <Rail current={sectionForPath(Astro.url.pathname)} todo={todo} />
+    <main class="page" id="main" tabindex="-1" data-todo={todo ? '1' : '0'}>
       <div class="page-body"><slot /></div>
       <Footer />
     </main>

@@ -189,3 +189,19 @@ export async function joinedFriend(browser: Browser, organiser: Page, eventUrl: 
   await expect(page.getByRole('heading', { level: 3, name: /^Going \(/ })).toBeVisible();
   return page;
 }
+
+/** Every email captured so far to an address whose subject contains `part`, oldest first. */
+export async function mailsTo(email: string, part: string) {
+  return (await readCaptured(MAIL_DIR)).filter(m => m.to === email.toLowerCase() && m.subject.includes(part));
+}
+
+/** Waits up to five seconds for an email to an address whose subject contains `part`, and returns the newest. */
+export async function mailArrives(email: string, part: string) {
+  const deadline = Date.now() + 5000;
+  for (;;) {
+    const found = (await mailsTo(email, part)).at(-1);
+    if (found) return found;
+    if (Date.now() > deadline) throw new Error(`No email about "${part}" arrived for ${email}`);
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+}

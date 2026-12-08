@@ -56,6 +56,46 @@ test.describe('signed in', () => {
   });
 
   test('passes the accessibility scan', async ({ page }) => { await expectAccessible(page); });
+
+  // Review U15: four stops in the nav before the content, on every page, with nothing to jump over them.
+  test('the first stop is a link that skips to the content', async ({ page }) => {
+    await page.keyboard.press('Tab');
+    const skip = page.getByRole('link', { name: 'Skip to content' });
+    await expect(skip).toBeFocused();
+    expect((await skip.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('main')).toBeFocused();
+    await page.keyboard.press('Tab');
+    // The next stop is in the page, not the nav.
+    expect(await page.evaluate(() => document.activeElement?.closest('.rail') === null)).toBe(true);
+  });
+
+  test('the skip link stays out of sight until it has the keyboard', async ({ page }) => {
+    const skip = page.getByRole('link', { name: 'Skip to content' });
+    expect((await skip.boundingBox())!.y + (await skip.boundingBox())!.height).toBeLessThanOrEqual(0);
+  });
+
+  // Review U15, and suggestion 17: on a phone the icons carry their names.
+  test('on a phone each nav icon has its name under it', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'phones only');
+    const nav = (await page.locator('.rail nav').boundingBox())!;
+    for (const name of ['Home', 'Events', 'Activity', 'Account']) {
+      const link = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name });
+      const label = link.locator('.label');
+      await expect(label).toBeVisible();
+      await expect(label).toHaveText(name);
+      const text = (await label.boundingBox())!;
+      const icon = (await link.locator('svg').boundingBox())!;
+      expect(text.y).toBeGreaterThanOrEqual(icon.y + icon.height - 4);
+      expect(text.x).toBeGreaterThanOrEqual(nav.x);
+      expect(text.x + text.width).toBeLessThanOrEqual(nav.x + nav.width);
+    }
+  });
+
+  test('on a wide screen the names show only when pointed at', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'wide screens only');
+    await expect(page.locator('.rail .label').first()).toBeHidden();
+  });
 });
 
 /** How far the footer's bottom edge sits above where it belongs: the bottom of the screen, less the page's own bottom padding. */

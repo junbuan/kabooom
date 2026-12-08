@@ -8,8 +8,10 @@ import { inviteByEmail, retryInvite, type InviteDeps } from '../lib/invites';
 import { leaveEvent, removeMember } from '../lib/membership';
 import { joinByLink, resetJoinLink } from '../lib/join-links';
 import { getMailer } from '../lib/mail/mailer';
+import type { Notice } from '../lib/notify';
 import { actorOf, runRule } from './errors';
 import { id } from './fields';
+import { sendNotices } from './notices';
 
 const inviteDeps = (): InviteDeps => ({ db: getDb(), mailer: getMailer(), baseUrl: siteUrl() });
 /** Going, Maybe or Can't go (spec §6.2). */
@@ -28,7 +30,9 @@ export const events = {
     accept: 'form',
     input: eventFields.extend({ eventId: id }).superRefine(checkEvent()),
     handler: async ({ eventId, ...input }, context) => {
-      await runRule(() => updateEvent(getDb(), actorOf(context), eventId, input));
+      const outbox: Notice[] = [];
+      await runRule(() => updateEvent(getDb(), actorOf(context), eventId, input, new Date(), outbox));
+      await sendNotices(outbox);
     },
   }),
   invite: defineAction({
@@ -75,7 +79,12 @@ export const events = {
   pickDate: defineAction({
     accept: 'form',
     input: z.object({ eventId: id, optionId: id }),
-    handler: ({ eventId, optionId }, context) => runRule(() => pickDate(getDb(), actorOf(context), eventId, optionId)),
+    handler: async ({ eventId, optionId }, context) => {
+      const outbox: Notice[] = [];
+      const picked = await runRule(() => pickDate(getDb(), actorOf(context), eventId, optionId, new Date(), outbox));
+      await sendNotices(outbox);
+      return picked;
+    },
   }),
   joinByLink: defineAction({
     accept: 'form',

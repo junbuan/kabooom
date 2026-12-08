@@ -7,6 +7,7 @@ import { PHOTO_REFUSED, RINGGIT_REQUIRED, TOTAL_TOO_LARGE_FOR_RINGGIT, TOTAL_TOO
 import { requireMember } from '../events';
 import { newId } from '../ids';
 import { formatAmount, MAX_TOTAL_SEN, parseAmount } from '../money';
+import type { Notice } from '../notify';
 import { MAX_PHOTO_BYTES, sniffImageType, type PhotoType } from '../receipts/photo';
 import type { SessionUser } from '../session';
 import { memberName, mustManage, parsePersonKey, withBillLock, type BillContext } from './access';
@@ -437,9 +438,9 @@ export async function approveMeal(db: Db, actor: SessionUser, billId: string, pe
   });
 }
 
-/** Returns a waiting meal to the person, with an optional note ("you also had the drink"). */
+/** Returns a waiting meal to the person, with an optional note ("you also had the drink"). The person is added to `outbox`, to be emailed. */
 export async function sendBack(
-  db: Db, actor: SessionUser, billId: string, personKey: string, expectedMealSen: number, note: string,
+  db: Db, actor: SessionUser, billId: string, personKey: string, expectedMealSen: number, note: string, outbox?: Notice[],
 ): Promise<void> {
   await withBillLock(db, actor, billId, async (tx, bill) => {
     mustManage(bill);
@@ -451,7 +452,13 @@ export async function sendBack(
       .set({ status: 'sent_back', note: text === '' ? null : text, decidedByParticipantId: bill.actorParticipantId, updatedAt: new Date() })
       .where(eq(billPeople.id, row.id));
     const subject = await subjectOfPerson(tx, person);
-    await recordBillActivity(tx, actor, bill, 'meal_sent_back', { amountSen: expectedMealSen, note: text === '' ? null : text, ...subject }, () => [subject.subjectUserId]);
+    const facts = await recordBillActivity(tx, actor, bill, 'meal_sent_back', { amountSen: expectedMealSen, note: text === '' ? null : text, ...subject }, () => [subject.subjectUserId]);
+    if (subject.subjectUserId) {
+      outbox?.push({
+        kind: 'meal_sent_back', eventId: bill.eventId, billId: bill.billId, actorUserId: actor.id, actorName: actor.name, eventTitle: facts.eventTitle,
+        billDescription: facts.billDescription, note: text === '' ? null : text, to: [subject.subjectUserId],
+      });
+    }
   });
 }
 

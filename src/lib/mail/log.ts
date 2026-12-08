@@ -1,15 +1,18 @@
 import type { Db } from '../db/client';
 import { emailLog } from '../db/schema';
 
-export type EmailKind = 'signin_code' | 'invite' | 'reminder';
+/** `notice` is a change someone should know about (src/lib/notify.ts); `nudge` is a friend asking for a meal (src/lib/reminders.ts). */
+export type EmailKind = 'signin_code' | 'invite' | 'reminder' | 'notice' | 'nudge';
 
 export interface EmailAttempt {
   kind: EmailKind;
   toEmail: string;
   sentBy?: string | null;
-  /** For invitations: which invitation the email was for. */
+  /** For invitations: which invitation the email was for. For a nudge, who was nudged. */
   participantId?: string | null;
-  status: 'sent' | 'failed';
+  /** For a nudge: which bill. */
+  billId?: string | null;
+  status: 'pending' | 'sent' | 'failed';
   error?: string | null;
 }
 
@@ -26,6 +29,7 @@ export async function recordEmails(db: Db, entries: EmailAttempt[]): Promise<voi
     toEmail: entry.toEmail,
     sentBy: entry.sentBy ?? null,
     participantId: entry.participantId ?? null,
+    billId: entry.billId ?? null,
     status: entry.status,
     error: entry.error ?? null,
   })));

@@ -92,6 +92,13 @@
       "when": 1796702505235,
       "tag": "0012_event_submit_token",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796704078208,
+      "tag": "0013_notices_cancel_invite",
+      "breakpoints": true
     }
   ]
 }

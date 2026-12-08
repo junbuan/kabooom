@@ -82,6 +82,10 @@ export const events = pgTable('events', {
   joinToken: text('join_token').notNull().unique().default(sql`replace(gen_random_uuid()::text, '-', '')`),
   // The New event form's own token, so the same form sent twice (a double tap) makes one event. Null for an event made without one.
   submitToken: text('submit_token'),
+  // When the organiser cancelled it; null while it is on. A cancelled event takes no answers, invitations or edits.
+  cancelledAt: at('cancelled_at'),
+  // Whether members, not only the organiser, see the invite link to pass on.
+  membersCanInvite: boolean('members_can_invite').notNull().default(false),
   createdAt: at('created_at').notNull().defaultNow(),
   updatedAt: at('updated_at').notNull().defaultNow(),
 }, t => [
@@ -141,7 +145,8 @@ export const eventDateVotes = pgTable('event_date_votes', {
 
 /**
  * One row per email Kaboom tried to send. It enforces the sending limits and helps diagnose delivery.
- * `kind` is 'signin_code', 'invite' or 'reminder'; `status` is 'pending' (a sign-in code being sent), 'sent' or 'failed'.
+ * `kind` is 'signin_code', 'invite', 'reminder', 'notice' (a change someone should know about) or 'nudge' (a friend asking
+ * for a meal); `status` is 'pending' (a sign-in code or a nudge being sent), 'sent' or 'failed'.
  */
 export const emailLog = pgTable('email_log', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),
@@ -149,6 +154,8 @@ export const emailLog = pgTable('email_log', {
   toEmail: text('to_email').notNull(),
   sentBy: text('sent_by').references(() => user.id, { onDelete: 'set null' }),
   participantId: text('participant_id').references(() => participants.id, { onDelete: 'set null' }),
+  /** For a nudge: the bill it was about, so each person is nudged once a day per bill. */
+  billId: text('bill_id').references(() => bills.id, { onDelete: 'set null' }),
   status: text('status').notNull(),
   error: text('error'),
   createdAt: at('created_at').notNull().defaultNow(),
@@ -239,6 +246,8 @@ export const profiles = pgTable('profiles', {
   payQr: bytea('pay_qr'),
   /** True when the person turned off automatic reminders about money they owe (spec §6.4). */
   autoRemindersOff: boolean('auto_reminders_off').notNull().default(false),
+  /** True when the person turned off emails about changes: a date picked, an event changed or cancelled, a bill closed. */
+  noticesOff: boolean('notices_off').notNull().default(false),
   updatedAt: at('updated_at').notNull().defaultNow(),
 });
 

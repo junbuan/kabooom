@@ -54,7 +54,7 @@ export async function subjectOf(tx: Db, person: { participantId?: string | null;
 
 /**
  * Records one line about a bill. `to` picks the recipients from the facts (the organiser, the payer, a
- * subject); the actor always gets it. Names of the bill, event, payer and actor are filled in.
+ * subject); the actor always gets it. Names of the bill, event, payer and actor are filled in. Returns the facts it used.
  */
 export async function recordBillActivity(
   tx: Db,
@@ -64,7 +64,7 @@ export async function recordBillActivity(
   details: ActivityDetails,
   to: (facts: BillFacts) => (string | null | undefined)[],
   opts: { facts?: BillFacts; perRecipient?: Record<string, Partial<ActivityDetails>> } = {},
-): Promise<void> {
+): Promise<BillFacts> {
   const facts = opts.facts ?? await billFacts(tx, bill.billId);
   await recordActivity(tx, {
     kind,
@@ -80,4 +80,5 @@ export async function recordBillActivity(
     to: [actor.id, ...to(facts)],
     perRecipient: opts.perRecipient,
   });
+  return facts;
 }

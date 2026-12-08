@@ -32,6 +32,66 @@ test('an invitation can be answered from Activity, and both sides see it in the 
   expect(eventUrl).toMatch(/\/events\//);
 });
 
+// Review #1: nothing on the nav said that something was waiting. The nav is kept across page changes, so the dot must follow them.
+test("Activity's icon wears a dot while something is waiting on you, and it follows the page changes", async ({ browser }) => {
+  const friendEmail = uniqueEmail('friend');
+  const friend = await (await browser.newContext()).newPage();
+  await signIn(friend, friendEmail, 'Fariq');
+  const nav = friend.getByRole('navigation', { name: 'Main' });
+  const bell = nav.getByRole('link', { name: /^Activity/ });
+  // Nothing yet: no dot.
+  await expect(bell).not.toHaveAttribute('data-todo');
+  await expect(bell).toHaveAccessibleName('Activity');
+  await expect(bell.locator('.dot')).toBeHidden();
+
+  const host = await (await browser.newContext()).newPage();
+  await newEventAsOrganiser(host);
+  await host.getByLabel('Email addresses').fill(friendEmail);
+  await host.getByRole('button', { name: 'Send invitations' }).click();
+  await expect(host.getByRole('status')).toHaveText('1 invited');
+
+  // A page change inside the app (no reload) brings the dot, and the name says why.
+  await nav.getByRole('link', { name: 'Events' }).click();
+  await expect(friend.getByRole('heading', { level: 1, name: 'Events' })).toBeVisible();
+  await expect(bell).toHaveAttribute('data-todo', '');
+  await expect(bell).toHaveAccessibleName('Activity, something is waiting for you');
+  await expect(bell.locator('.dot')).toBeVisible();
+  await expectAccessible(friend);
+
+  // Answering takes the reason away, and the dot goes with it.
+  await bell.click();
+  await todo(friend).getByRole('button', { name: 'Going' }).click();
+  await expect(todo(friend)).toHaveCount(0);
+  await expect(bell).not.toHaveAttribute('data-todo');
+  await expect(bell).toHaveAccessibleName('Activity');
+  await expect(bell.locator('.dot')).toBeHidden();
+});
+
+// Review U6: three changes of answer were three lines, and every line that led somewhere was underlined.
+test('a friend changing their answer is one line, and lines that lead somewhere are rows, not underlines', async ({ browser }) => {
+  const host = await (await browser.newContext()).newPage();
+  const eventUrl = await newEventAsOrganiser(host);
+  const ben = await joinedFriend(browser, host, eventUrl, 'Ben');
+  for (const answer of ['Maybe', "Can't go", 'Going']) {
+    await ben.getByRole('button', { name: answer, exact: true }).click();
+    await expect(ben.getByRole('button', { name: answer, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  }
+
+  await host.goto('/activity');
+  const changes = log(host).getByText(/^Ben changed from/);
+  await expect(changes).toHaveCount(1);
+  await expect(changes).toHaveText('Ben changed from Can\'t go to Going for Steamboat Night.');
+  await expect(log(host).getByText('and 2 earlier changes')).toBeVisible();
+  // The first answer is not a change: it stays as its own line.
+  await expect(log(host).getByText('Ben joined Steamboat Night: Going.', { exact: true })).toBeVisible();
+
+  const row = log(host).getByRole('link', { name: /Ben changed from/ });
+  await expect(row).toHaveCSS('text-decoration-line', 'none');
+  await expect(row.locator('.log-text')).toHaveCSS('text-decoration-line', 'none');
+  expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expectAccessible(host);
+});
+
 test('money is settled from Activity, and a stale button is explained', async ({ browser }) => {
   const host = await (await browser.newContext()).newPage();
   const eventUrl = await newEventAsOrganiser(host);

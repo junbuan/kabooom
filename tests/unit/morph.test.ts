@@ -195,6 +195,29 @@ describe('which navigations use the browser transition', () => {
     expect(skipTransition).toHaveBeenCalledOnce();
   });
 
+  // Review U13: skipping a transition rejects its `ready` promise with an AbortError, and nothing was listening.
+  it('skips it without leaving an unhandled rejection behind', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      dispose = initMorph({ reduce: false });
+      let rejectReady!: (reason: unknown) => void;
+      const ready = new Promise<void>((_, reject) => { rejectReady = reject; });
+      document.dispatchEvent(Object.assign(new Event('astro:before-preparation'), {
+        direction: 'forward', sourceElement: document.getElementById('plain'), from: 'http://localhost/', to: 'http://localhost/contact',
+      }));
+      document.dispatchEvent(Object.assign(new Event('astro:before-swap'), {
+        direction: 'forward',
+        swap: () => { document.body.innerHTML = '<main>contact</main>'; },
+        viewTransition: { finished: new Promise(() => {}), ready, skipTransition: () => rejectReady(new DOMException('Transition was skipped', 'AbortError')) },
+      }));
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+
   it('keeps it for a tile morph', () => {
     dispose = initMorph({ reduce: false });
     const { skipTransition } = swapWith({ direction: 'forward', sourceElement: document.querySelector('[data-morph-key="skills"]'), from: 'http://localhost/', to: 'http://localhost/about#skills' }, aboutHtml);

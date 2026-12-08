@@ -68,8 +68,9 @@ export function initReceiptForm(root: ParentNode = document): void {
     const currency = form.querySelector<HTMLSelectElement | HTMLInputElement>('[name="currency"]');
     const description = form.querySelector<HTMLInputElement>('input[name="description"]');
     if (!input || !status) return;
-    // The shop name we filled in, so a later photo may replace it but never something the person typed.
+    // The shop name and the total we filled in, so a later photo may replace them but never something the person typed.
     let filledDescription: string | null = null;
+    let filledTotal: string | null = null;
     // Only the newest photo's answer counts when photos are picked quickly one after another.
     let latest = 0;
 
@@ -122,20 +123,41 @@ export function initReceiptForm(root: ParentNode = document): void {
           status.textContent = `This receipt is in ${code}, which Kaboom can't convert yet. Type the total in ringgit.`;
           return;
         }
-        if (total) total.value = answer.total;
-        if (currency instanceof HTMLSelectElement) {
-          // The form's own script then fills in the ringgit amount from today's rate.
-          currency.value = code;
-          currency.dispatchEvent(new Event('change', { bubbles: true }));
-        }
+        const readTotal = answer.total;
+        // The receipt's total and its currency go in together, as the form's own script then fills in the ringgit amount.
+        const useReceipt = () => {
+          if (total) {
+            total.value = readTotal;
+            filledTotal = readTotal;
+          }
+          if (currency instanceof HTMLSelectElement) {
+            currency.value = code;
+            currency.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+        };
         const merchant = answer.merchant?.trim() || null;
         if (description && merchant && (description.value.trim() === '' || description.value === filledDescription)) {
           description.value = merchant;
           filledDescription = merchant;
         }
-        status.textContent = merchant
-          ? `Read ${formatMinor(minor, code)} at ${merchant}. Check it before saving.`
-          : `Read ${formatMinor(minor, code)}. Check it before saving.`;
+        const read = merchant ? `${formatMinor(minor, code)} at ${merchant}` : formatMinor(minor, code);
+        const typed = total?.value.trim() ?? '';
+        if (total && typed !== '' && typed !== readTotal && total.value !== filledTotal) {
+          // A total the person typed is theirs: leave it (and the currency that goes with it), and offer the receipt's (review F4).
+          status.textContent = `Read ${read}, but you'd typed ${typed}, so that's still there. `;
+          const take = document.createElement('button');
+          take.type = 'button';
+          take.className = 'link-btn';
+          take.textContent = "Use the receipt's total";
+          take.addEventListener('click', () => {
+            useReceipt();
+            status.textContent = `Using ${read}. Check it before saving.`;
+          });
+          status.append(take);
+          return;
+        }
+        useReceipt();
+        status.textContent = `Read ${read}. Check it before saving.`;
       } catch {
         if (run === latest) status.textContent = UNREADABLE;
       }

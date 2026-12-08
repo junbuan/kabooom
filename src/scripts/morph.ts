@@ -73,7 +73,16 @@ interface PreparationEvent extends Event {
 interface SwapEvent extends Event {
   direction: Direction;
   swap: () => void;
-  viewTransition: { finished: Promise<unknown>; skipTransition: () => void };
+  viewTransition: { finished: Promise<unknown>; ready?: Promise<unknown>; updateCallbackDone?: Promise<unknown>; skipTransition: () => void };
+}
+
+/**
+ * Skips the browser's own page transition. Skipping rejects the promises still pending (`ready`) with an AbortError that
+ * nothing listens to, and the browser logs that as an uncaught error: it did, on every tap of the nav (review U13).
+ */
+export function skipQuietly(transition: SwapEvent['viewTransition']): void {
+  for (const promise of [transition.ready, transition.updateCallbackDone, transition.finished]) promise?.catch?.(() => {});
+  transition.skipTransition();
 }
 
 /** The new page's content rises in gently. A normal animation, so the page stays interactive. */
@@ -110,7 +119,7 @@ export function initMorph(env: { reduce: boolean }): () => void {
     if (!pending) {
       // No tile morph: skip the browser's view transition. While one runs the whole page,
       // rail included, ignores hover and clicks, which breaks quick navigation.
-      ev.viewTransition.skipTransition();
+      skipQuietly(ev.viewTransition);
       if (!env.reduce) {
         const swap = ev.swap;
         ev.swap = () => {

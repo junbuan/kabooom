@@ -26,8 +26,8 @@ h1, h2, h3 { overflow-wrap: anywhere; }
 /* Signed-in pages: room for the rail on the left, or for the nav pill at the bottom on narrower screens. */
 .page { max-width: 1376px; margin: 0 auto; padding: 120px 48px 40px calc(3vw + 120px); }
 @media (max-width: 1149px) {
-  /* Bottom padding = the pill (60px) + a gap (28px) + its offset from the edge (14px) + the phone's home indicator. */
-  .page { padding: 32px 24px calc(60px + 28px + 14px + env(safe-area-inset-bottom)); }
+  /* Bottom padding = the pill (66px: its labelled items and padding) + a gap (28px) + its offset from the edge (14px) + the phone's home indicator. */
+  .page { padding: 32px 24px calc(66px + 28px + 14px + env(safe-area-inset-bottom)); }
 }
 
 /* Pages without the nav: landing, sign-in, welcome, errors. */
@@ -41,3 +41,20 @@ h1, h2, h3 { overflow-wrap: anywhere; }
    bottom: at the bottom of the screen on a short page, after the content on a long one. */
 .page, .plain { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
 .page-body { flex: 1 0 auto; }
+
+/* The first stop for the keyboard on every page: it jumps past the nav to the content (review U15). Out of sight until focused. */
+.skip-link {
+  position: fixed;
+  z-index: 100;
+  top: 8px;
+  left: 8px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: var(--strong);
+  color: var(--on-strong);
+  font-weight: 600;
+  translate: 0 -200%;
+}
+.skip-link:focus-visible { translate: 0 0; }
+/* Where it lands: a place to start reading from, not a control. */
+main:focus { outline: none; }

@@ -36,6 +36,10 @@ const saved = Astro.url.searchParams.get('saved') === '1';
         <dt>Automatic reminders</dt>
         <dd>{profile.autoReminders ? 'On' : 'Off'}</dd>
       </div>
+      <div class="profile-row">
+        <dt>Emails about changes</dt>
+        <dd>{profile.notices ? 'On' : 'Off'}</dd>
+      </div>
     </dl>
     <div><a class="btn" href="/account/edit" data-lift>Edit profile</a></div>
     <button type="button" class="btn secondary" data-auth="signout">Sign out</button>

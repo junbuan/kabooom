@@ -217,11 +217,11 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
         <PaymentDetails payer={bill.payer} here={here} startOpen={payDetailsOpen} />
 
         <section class="bill-section" aria-labelledby="everyone-heading">
-          <h2 id="everyone-heading">Everyone:</h2>
+          <h2 id="everyone-heading">Everyone</h2>
           <ul class="share-list">
             {bill.people.map(person => person.share && (
               <li>
-                <span class="share-line">{`${person.name} ${formatAmount(person.share.amountSen)}`}</span>
+                <span class="share-line"><span class="share-name">{person.name}</span> <span class="amount">{formatAmount(person.share.amountSen)}</span></span>
                 {/* The payer and the organiser see where each share stands, and settle it. */}
                 {bill.canManage && (
                   <span class="share-settle">

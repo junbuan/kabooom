@@ -86,3 +86,23 @@ export function reminderEmail(input: { lines: ReminderLine[]; accountLink?: stri
     ),
   };
 }
+
+/**
+ * A note that something changed or is waiting (review #1): what happened, a few lines about it, and one button. It ends with
+ * how to turn these emails off, unless it is one a friend sent on purpose (`accountLink` left out).
+ */
+export function noticeEmail(input: { subject: string; headline: string; lines: string[]; link: string; linkLabel: string; accountLink?: string }): EmailContent {
+  const ending = input.accountLink ? `Turn these emails off on your Account page: ${input.accountLink}` : '';
+  return {
+    subject: input.subject,
+    text: `${[input.headline, ...input.lines, `${input.linkLabel}: ${input.link}`, ending].filter(Boolean).join('\n\n')}\n`,
+    html: wrap(
+      `<p style="margin:0 0 12px;font-size:18px;"><strong>${escapeHtml(input.headline)}</strong></p>` +
+      input.lines.map(line => `<p style="margin:0 0 12px;font-size:15px;color:#4A4936;">${escapeHtml(line)}</p>`).join('') +
+      `<p style="margin:8px 0 20px;"><a href="${escapeHtml(input.link)}" style="display:inline-block;padding:12px 20px;border-radius:12px;background:#364224;color:#FDF7EA;font-size:15px;font-weight:600;text-decoration:none;">${escapeHtml(input.linkLabel)}</a></p>` +
+      (input.accountLink
+        ? `<p style="margin:0;font-size:14px;color:#68665A;">Turn these emails off on your <a href="${escapeHtml(input.accountLink)}" style="color:#68665A;">Account page</a>.</p>`
+        : ''),
+    ),
+  };
+}

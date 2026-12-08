@@ -95,6 +95,8 @@ test('without JavaScript, a picture too big to use keeps what was typed', async 
   await page.goto('/account/edit');
   await page.getByLabel('How to pay me').fill('Typed with a big picture');
   await page.getByLabel('Payment QR code (optional)').setInputFiles({ name: 'big.png', mimeType: 'image/png', buffer: Buffer.alloc(3 * 1024 * 1024) });
+  // On a phone the nav pill floats over the foot of the page until it is scrolled to the end, as a person would.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText("That photo can't be used. Try another.")).toBeVisible();
   await expect(page.getByLabel('How to pay me')).toHaveValue('Typed with a big picture');

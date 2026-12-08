@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { ActivityDetails, ActivityKind, ActivityRow } from '../../src/lib/activity';
-import { activityHref, activityText, dayLabel, timeLabel, todoText } from '../../src/lib/activity-copy';
+import { activityHref, activityText, dayLabel, foldAnswerChanges, timeLabel, todoText } from '../../src/lib/activity-copy';
 
 /** How Activity words each line, from the viewer's side (spec §6.5, §6.6). */
 
@@ -232,4 +232,41 @@ describe('todoText', () => {
     expect(todoText({ kind: 'close', ...bill })).toBe('Haidilao SS15 is ready to close');
     expect(todoText({ kind: 'vote', eventId: 'e1', eventTitle: 'Steamboat Night' })).toBe('Tick the dates you can make for Steamboat Night');
   });
+});
+
+// Review U6: Ben's three changes of answer were three lines in Aina's log.
+describe('foldAnswerChanges', () => {
+  const change = (actor: string, answer: 'going' | 'maybe' | 'declined', previous: 'going' | 'maybe' | 'declined' | 'invited', more: Partial<ActivityRow> = {}) =>
+    row('answered', actor, { answer, previous }, more);
+
+  it('keeps only the newest of one person\'s consecutive changes to one event, and says how many it covers', () => {
+    const newest = change(FARIQ, 'going', 'declined');
+    const middle = change(FARIQ, 'declined', 'maybe');
+    const oldest = change(FARIQ, 'maybe', 'going');
+    expect(foldAnswerChanges([newest, middle, oldest])).toEqual([{ row: newest, earlier: 2 }]);
+  });
+
+  it('leaves the first answer alone: joining is not a change', () => {
+    const changed = change(FARIQ, 'maybe', 'going');
+    const joined = change(FARIQ, 'going', 'invited');
+    expect(foldAnswerChanges([changed, joined])).toEqual([{ row: changed, earlier: 0 }, { row: joined, earlier: 0 }]);
+  });
+
+  it('does not fold different people, different events, other kinds of line, or changes with something between them', () => {
+    const a = change(FARIQ, 'going', 'maybe');
+    const otherPerson = change(MEI, 'going', 'maybe');
+    const otherEvent = change(FARIQ, 'maybe', 'going', { eventId: 'e2' });
+    const between = row('bill_added', AINA, { amountSen: 1000 });
+    const before = change(FARIQ, 'maybe', 'going');
+    expect(foldAnswerChanges([a, otherPerson, otherEvent, between, before]).map(item => item.earlier)).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it('keeps every line that is not folded, in order', () => {
+    const lines = [row('bill_added', AINA, {}), change(FARIQ, 'going', 'maybe'), change(FARIQ, 'maybe', 'going'), row('event_created', AINA, {})];
+    const folded = foldAnswerChanges(lines);
+    expect(folded.map(item => item.row)).toEqual([lines[0], lines[1], lines[3]]);
+    expect(folded.map(item => item.earlier)).toEqual([0, 1, 0]);
+  });
+
+  it('is fine with nothing', () => expect(foldAnswerChanges([])).toEqual([]));
 });

@@ -2,6 +2,7 @@
 import AppLayout from '../../layouts/AppLayout.astro';
 import EventTile from '../../components/EventTile.astro';
 import Icon from '../../components/Icon.astro';
+import InvitationList from '../../components/InvitationList.astro';
 import { getDb } from '../../lib/db/client';
 import { listEventsForUser } from '../../lib/events';
 
@@ -25,10 +26,18 @@ const lists = await listEventsForUser(getDb(), user, new Date(), 'current');
   {deleted && <p class="notice event-deleted" role="status">Event deleted.</p>}
   {left && <p class="notice event-deleted" role="status">You left the event.</p>}
 
+  {/* Invitations waiting for an answer, as Home lists them: this page said "Nothing coming up" to someone who had two (review U7). */}
+  {lists.invitations.length > 0 && (
+    <section class="event-group events-coming-up" aria-labelledby="events-invitations">
+      <h2 id="events-invitations">Invitations</h2>
+      <InvitationList invitations={lists.invitations} />
+    </section>
+  )}
+
   <section class="event-group events-coming-up" aria-labelledby="events-coming-up">
     <h2 id="events-coming-up">Coming up</h2>
     {lists.upcoming.length === 0 ? (
-      <p class="empty">Nothing coming up.</p>
+      <p class="empty">{lists.invitations.length > 0 ? 'Nothing coming up yet. Answer an invitation above to see it here.' : 'Nothing coming up.'}</p>
     ) : (
       <ul class="event-list">
         {lists.upcoming.map(event => <li class="event-item"><EventTile event={event} /></li>)}
