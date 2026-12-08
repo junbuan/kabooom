@@ -4,6 +4,10 @@ import { AINA, expectAccessible } from './helpers';
 // The light and dark button, from the personal site: it turns every page light or dark, remembers the choice, and where there is no
 // choice yet the device decides. (tests/e2e/dark.spec.ts is about a device set to dark; these are about the button.)
 
+// These start from a device set to light whatever the run is set to (`npm run test:e2e:dark` sets every other test's device to dark),
+// and the one about a device set to dark says so for itself.
+test.use({ colorScheme: 'light' });
+
 const LIGHT_BG = 'rgb(253, 247, 234)';
 const DARK_BG = 'rgb(27, 29, 21)';
 const background = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
