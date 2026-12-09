@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { contrastRatio } from '../../src/lib/color';
+import { THEME_COLORS } from '../../src/lib/theme';
 
 const css = readFileSync('src/styles/tokens.css', 'utf8');
 const token = (name: string) => css.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1].trim();
@@ -30,8 +31,11 @@ describe('design tokens', () => {
   ])('%s on %s reaches %d:1', (fg, bg, min) => expect(contrastRatio(palette[fg], palette[bg])).toBeGreaterThanOrEqual(min));
 });
 
-// Dark (review #18): the same names, turned over. They are read from the dark block, which follows the light one.
-const dark = css.slice(css.indexOf('@media (prefers-color-scheme: dark)'));
+// Dark (review #18): the same names, turned over. They are read from the block for a page set to dark, which follows the light one.
+// The same colours are written a second time for a visitor whose browser runs no script: the device decides, as it always did.
+const DARK_BLOCK = ':root[data-theme="dark"]';
+const DEVICE_BLOCK = '@media (prefers-color-scheme: dark)';
+const dark = css.slice(css.indexOf(DARK_BLOCK));
 const darkToken = (name: string) => dark.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1].trim();
 
 const darkPalette: Record<string, string> = {
@@ -70,11 +74,38 @@ describe('dark design tokens', () => {
   ])('%s on %s reaches 3:1 in the dark', (fg, bg) => expect(contrastRatio(darkPalette[fg], darkPalette[bg])).toBeGreaterThanOrEqual(3));
 
   it('gives every colour the light palette has a dark one, so nothing is left cream', () => {
-    const light = css.slice(0, css.indexOf('@media (prefers-color-scheme: dark)'));
+    const light = css.slice(0, css.indexOf(':root[data-theme="light"]'));
     const named = [...light.matchAll(/(--[a-z0-9-]+):/g)].map(match => match[1]);
     // Fonts and the easing curve are the same in both.
     const same = new Set(['--ease-out', '--display', '--font']);
     for (const name of named.filter(name => !same.has(name))) expect(darkToken(name), name).toBeDefined();
+  });
+
+  /** What a rule sets, as written: every `--name: value;` between the braces that follow `selector`. */
+  const declarations = (from: string, selector: string) => {
+    const start = css.indexOf(selector, css.indexOf(from));
+    return [...css.slice(css.indexOf('{', start), css.indexOf('}', start)).matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map(match => `${match[1]}: ${match[2].trim()}`);
+  };
+
+  it('writes the dark colours once for a page set to dark, and again, word for word, for a device set to dark with no script', () => {
+    const chosen = declarations(DARK_BLOCK, DARK_BLOCK);
+    expect(chosen.length).toBeGreaterThan(20);
+    expect(declarations(DEVICE_BLOCK, ':root:not([data-theme])')).toEqual(chosen);
+  });
+
+  it('lets a choice beat the device: the device only decides while the page has been given no theme', () => {
+    expect(css).toMatch(/@media \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme\]\) \{/);
+    expect(css).not.toMatch(/@media \(prefers-color-scheme: dark\) \{\s*:root \{/);
+  });
+
+  it('tells the browser which of the two the page is in, so scrollbars and form controls follow the choice and not the device', () => {
+    expect(css).toMatch(/:root\[data-theme="light"\] \{\s*color-scheme: light;/);
+    expect(css).toMatch(/:root\[data-theme="dark"\] \{\s*color-scheme: dark;/);
+    expect(css).toMatch(/:root:not\(\[data-theme\]\) \{\s*color-scheme: dark;/);
+  });
+
+  it('keeps the colours the script puts on the browser bar the same as the page colour in each theme', () => {
+    expect(THEME_COLORS).toEqual({ light: palette['--bg'], dark: darkPalette['--bg'] });
   });
 
   it('supports both appearances, and tells the browser so', () => {

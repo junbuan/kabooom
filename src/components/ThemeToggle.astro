@@ -1,0 +1,84 @@
+---
+// The light and dark button, from the personal site (jjunhhong.vercel.app). src/scripts/theme.ts keeps its pressed state and
+// label in line with the page; the choice it makes is remembered in the browser. Whoever places it sets its size and where
+// the hover name goes: --btn-w and --btn-h on its wrapper, and the rail (Rail.astro) shows the name beside it on wide screens.
+---
+<button class="theme-btn" type="button" aria-label="Dark mode" aria-pressed="false">
+  <!-- Sun and moon in one drawing, after paulstamatiou.com: the circle grows and a shadow slides across it to make the crescent
+       while the dotted rays spin away. Which it shows follows the page's theme (the rules below), so it needs no script of its own. -->
+  <svg class="theme-toggle" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true" focusable="false">
+    <defs>
+      <clipPath id="theme-toggle-cutout"><path d="M0-11h25a1 1 0 0117 13v30H0Z"></path></clipPath>
+      <mask id="theme-toggle-moon">
+        <rect width="32" height="32" fill="white"></rect>
+        <circle class="moon-cradle" cx="28" cy="8" r="10" fill="black"></circle>
+      </mask>
+    </defs>
+    <g clip-path="url(#theme-toggle-cutout)">
+      <circle class="main-circle" cx="16" cy="16" r="8.5" mask="url(#theme-toggle-moon)"></circle>
+      <path class="sun-rays" d="M16 .9c1.3 0 2.3 1 2.3 2.3s-1 2.3-2.3 2.3-2.3-1-2.3-2.3S14.7.9 16 .9zm0 25.6c1.3 0 2.3 1 2.3 2.3s-1 2.3-2.3 2.3-2.3-1-2.3-2.3 1-2.3 2.3-2.3zm12.8-12.8c1.3 0 2.3 1 2.3 2.3s-1 2.3-2.3 2.3-2.3-1-2.3-2.3 1-2.3 2.3-2.3zM3.2 13.7c1.3 0 2.3 1 2.3 2.3s-1 2.3-2.3 2.3S.9 17.3.9 16s1-2.3 2.3-2.3zM6.7 4.4c1.3 0 2.3 1 2.3 2.3S8 9 6.7 9 4.4 8 4.4 6.7s1-2.3 2.3-2.3zm18.6 18.6c1.3 0 2.3 1 2.3 2.3s-1 2.3-2.3 2.3-2.3-1-2.3-2.3 1-2.3 2.3-2.3zM25.3 4.4c1.3 0 2.3 1 2.3 2.3S26.6 9 25.3 9 23 8 23 6.7s1-2.3 2.3-2.3zM6.7 23c1.3 0 2.3 1 2.3 2.3s-1 2.3-2.3 2.3-2.3-1-2.3-2.3 1-2.3 2.3-2.3z"></path>
+    </g>
+  </svg>
+  <!-- The theme the page is in now; the button's own name stays "Dark mode" and pressed means it is on. -->
+  <span class="label" aria-hidden="true">Light mode</span>
+</button>
+
+<style>
+  .theme-btn {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: var(--btn-w, 52px);
+    height: var(--btn-h, 52px);
+    padding: 0;
+    border: 0;
+    border-radius: 18px;
+    background: none;
+    color: var(--rail-icon);
+    font: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: color .3s var(--ease-out), background-color .3s var(--ease-out);
+  }
+  .theme-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+  .theme-toggle { width: 22px; height: 22px; transition: scale .3s var(--ease-out); }
+  .theme-btn:active .theme-toggle { transition-duration: 80ms; scale: .85; }
+  .theme-toggle > g, .main-circle { transform-origin: 50%; transition: transform .5s cubic-bezier(.4, 0, .2, 1); }
+  .sun-rays { transform-origin: 50%; transition: transform .5s cubic-bezier(.4, 0, .2, 1), opacity .5s cubic-bezier(.4, 0, .2, 1); }
+  .moon-cradle { transform: translate(20px, -20px); transition: transform .4s cubic-bezier(.4, 0, .2, 1); }
+  :global(:root[data-theme="dark"]) .main-circle { transform: scale(1.5); }
+  :global(:root[data-theme="dark"]) .sun-rays { opacity: 0; transform: scale(.8) rotate(.5turn); }
+  :global(:root[data-theme="dark"]) .moon-cradle { transform: translate(-5px, 2px); }
+
+  /* Wide screens: its name slides out beside it, as the nav's names do. */
+  .label {
+    position: absolute;
+    left: 4.5rem;
+    top: 50%;
+    translate: 5px -50%;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    white-space: nowrap;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    color: var(--ink);
+    transition: translate .3s var(--ease-out), opacity .3s var(--ease-out), visibility .3s;
+  }
+  .theme-btn:focus-visible .label { translate: 0 -50%; opacity: 1; visibility: visible; }
+  @media (hover: hover) {
+    .theme-btn:hover { color: var(--ink); background: var(--nav-hover-bg); }
+    .theme-btn:hover .theme-toggle { scale: 1.08; }
+    .theme-btn:hover .label { translate: 0 -50%; opacity: 1; visibility: visible; }
+  }
+
+  /* On a phone the sun and moon speak for themselves, and a name would not fit beside the nav; a lone button in a corner has no room for one either. */
+  @media (max-width: 1149px) { .label { display: none; } }
+  :global(.theme-corner) .label { display: none; }
+
+  @media (prefers-contrast: more) {
+    .theme-btn { color: var(--muted); }
+  }
+</style>

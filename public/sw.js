@@ -6,7 +6,7 @@
  * bills and email address to the next person on the same phone. Everything else goes straight to the network, and so does every
  * page that loads. Only /offline.html is kept, and it is the same for everyone.
  */
-const KEPT = 'kaboom-offline-1';
+const KEPT = 'kaboom-offline-2';
 const OFFLINE = '/offline.html';
 
 self.addEventListener('install', event => {

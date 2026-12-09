@@ -9,7 +9,10 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The e2e step alone takes 16 to 21 minutes depending on the runner, plus about 3 for setup, which is why 20 was cancelling
+    # runs before they finished. If the suite keeps growing, split it across a matrix instead of raising this again; each shard
+    # would need its own database name and port (tests/e2e/e2e-env.mjs), since the tests drop and recreate one database.
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:16
