@@ -171,6 +171,46 @@ test.describe('where it sits', () => {
     });
   }
 
+  // Someone who has turned their text size up. Text sized in rem grows with it (setting the root size is how this simulates that), but
+  // the nav's names sit in items of a fixed width, so on a small phone they have to stop growing before they leave their item or run
+  // into the name beside them. The widths are either side of each step in the item width (349/350 and 379/380), and the widest.
+  const LARGE_TEXT = 'html { font-size: 130%; }';
+  const nameSizes = (page: Page) => page.locator('.rail nav a .label').evaluateAll(labels => labels.map(label => parseFloat(getComputedStyle(label).fontSize)));
+
+  for (const width of [320, 349, 350, 379, 380, 390, 1149]) {
+    test(`${width} px, text at 130%: every name stays inside its item and clear of the next name`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/');
+      await page.addStyleTag({ content: WIDE_FONT + LARGE_TEXT });
+      let previousEnd: number | null = null;
+      for (const item of await page.locator('.rail nav a').all()) {
+        const itemBox = (await item.boundingBox())!;
+        const label = (await item.locator('.label').boundingBox())!;
+        const name = await item.locator('.label').textContent();
+        expect(label.x, `${name} is cut off on the left`).toBeGreaterThanOrEqual(itemBox.x - 0.5);
+        expect(label.x + label.width, `${name} is cut off on the right`).toBeLessThanOrEqual(itemBox.x + itemBox.width + 0.5);
+        // Two names read as two words only if there is at least a word space between them.
+        if (previousEnd !== null) expect(label.x - previousEnd, `${name} runs into the name before it`).toBeGreaterThanOrEqual(4);
+        previousEnd = label.x + label.width;
+      }
+    });
+  }
+
+  test('at the normal text size the names are 11 px at every phone width: the cap bites only on enlarged text', async ({ page }) => {
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/');
+      expect(await nameSizes(page), `${width} px`).toEqual([11, 11, 11, 11]);
+    }
+  });
+
+  test('where an item has room the names still follow the text size: at 390 px, 130% text makes them 14.3 px', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto('/');
+    await page.addStyleTag({ content: LARGE_TEXT });
+    for (const size of await nameSizes(page)) expect(size).toBeCloseTo(14.3, 1);
+  });
+
   test('wide screen: under the nav, lined up with it, and its name slides out beside it', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/');
