@@ -153,7 +153,10 @@ const index = NAV_ITEMS.findIndex(item => item.key === current);
       translate: none;
       opacity: 1;
       visibility: visible;
-      font-size: 0.6875rem;
+      /* 11px at the normal text size, and it grows with a larger one, but the items are a fixed width: past about a quarter of its item's
+         width a name leaves the item or runs into the one beside it, in the site's own font (Atkinson). So it stops there: 14.6px in a
+         56px item, 17.2px in 66 and 18.7px in 72. That is past 130% text at every width, so at 130% the names are their full size. */
+      font-size: min(0.6875rem, calc(var(--item-w) * 0.26));
       font-weight: 600;
       line-height: 1;
       /* Darker than --muted: the pill is see-through, and a dark button scrolling under it must not drop the name below 4.5:1. */

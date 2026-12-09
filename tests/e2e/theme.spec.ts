@@ -171,6 +171,63 @@ test.describe('where it sits', () => {
     });
   }
 
+  // Someone who has turned their text size up. Text sized in rem grows with it (setting the root size is how this simulates that), but
+  // the nav's names sit in items of a fixed width, so on a small phone they have to stop growing before they leave their item or run
+  // into the name beside them. This is measured in the font people are given, once it has loaded, and not in the widest system font
+  // above: that is wider than the font any phone shows, and a cap that held the names in it would hold them back for no one.
+  // The widths are either side of each step in the item width (349/350 and 379/380), and the widest.
+  const SITE_FONT = 'Atkinson Hyperlegible Next Variable';
+  const largeText = (percent: number) => `html { font-size: ${percent}%; }`;
+  const nameSizes = (page: Page) => page.locator('.rail nav a .label').evaluateAll(labels => labels.map(label => parseFloat(getComputedStyle(label).fontSize)));
+  // Names measured in whatever stands in for the font while it loads would prove nothing, so make sure the real one is there.
+  const inSiteFont = async (page: Page) => {
+    await page.evaluate(async font => { await document.fonts.load(`600 14px "${font}"`, 'Home Events Activity Account'); }, SITE_FONT);
+    const loaded = await page.evaluate(font => [...document.fonts].some(face => face.status === 'loaded' && face.family.replace(/["']/g, '') === font), SITE_FONT);
+    expect(loaded, `${SITE_FONT} has loaded`).toBe(true);
+    expect(await page.locator('.rail nav a .label').first().evaluate(label => getComputedStyle(label).fontFamily), 'the names are set in it').toContain(SITE_FONT);
+  };
+
+  // 130% is the size the names have to hold at. 200%, the most that accessibility guidance asks text to survive, is where the cap does
+  // the holding: at 130% it bites nowhere, so only the larger size would notice if it were missing or too generous.
+  for (const percent of [130, 200]) {
+    for (const width of [320, 349, 350, 379, 380, 390, 1149]) {
+      test(`${width} px, text at ${percent}%: every name stays inside its item and clear of the next name`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto('/');
+        await page.addStyleTag({ content: largeText(percent) });
+        await inSiteFont(page);
+        let previousEnd: number | null = null;
+        for (const item of await page.locator('.rail nav a').all()) {
+          const itemBox = (await item.boundingBox())!;
+          const label = (await item.locator('.label').boundingBox())!;
+          const name = await item.locator('.label').textContent();
+          expect(label.x, `${name} is cut off on the left`).toBeGreaterThanOrEqual(itemBox.x - 0.5);
+          expect(label.x + label.width, `${name} is cut off on the right`).toBeLessThanOrEqual(itemBox.x + itemBox.width + 0.5);
+          // Two names read as two words only if there is about a word space between them.
+          if (previousEnd !== null) expect(label.x - previousEnd, `${name} runs into the name before it`).toBeGreaterThanOrEqual(3);
+          previousEnd = label.x + label.width;
+        }
+      });
+    }
+  }
+
+  test('at the normal text size the names are 11 px at every phone width: the cap bites only on enlarged text', async ({ page }) => {
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/');
+      expect(await nameSizes(page), `${width} px`).toEqual([11, 11, 11, 11]);
+    }
+  });
+
+  test('the names follow the text size up to 130% at every phone width: 14.3 px, not held back where they fit', async ({ page }) => {
+    for (const width of [320, 349, 350, 379, 380, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/');
+      await page.addStyleTag({ content: largeText(130) });
+      for (const size of await nameSizes(page)) expect(size, `${width} px`).toBeCloseTo(14.3, 1);
+    }
+  });
+
   test('wide screen: under the nav, lined up with it, and its name slides out beside it', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/');
