@@ -158,9 +158,13 @@
 .event-item { display: grid; gap: 10px; align-content: start; }
 .event-item form .btn { width: 100%; }
 .event-tile p { margin-top: 0; }
-.event-people { font-size: var(--text-sm); color: var(--muted); }
+.event-people { display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--muted); }
+.event-people svg { width: 16px; height: 16px; flex: none; }
 .event-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .event-note { font-size: var(--text-sm); color: var(--muted); }
+/* A fact for your information: its icon is pen blue, its words stay quiet. The icon lines up with the first line when the words wrap. */
+.fact { display: flex; align-items: flex-start; gap: 6px; }
+.fact svg { width: 16px; height: 16px; flex: none; margin-top: .2em; color: var(--info); }
 /* Home, wide: what is coming up on the left, the money to sort out beside it. */
 @media (min-width: 1150px) {
   .home-groups { grid-template-columns: minmax(0, 1fr) minmax(0, 26rem); column-gap: 72px; row-gap: 56px; align-items: start; }
@@ -212,7 +216,12 @@
 .member-remove, .invite-remove { margin-left: auto; }
 .member-remove[open], .invite-remove[open] { flex-basis: 100%; margin-left: 0; }
 .member-list .member-remove[open] summary, .invite-list .invite-remove[open] summary { background: none; }
-.tag { padding: 2px 10px; border-radius: 99px; background: var(--panel); font-size: var(--text-xs); color: var(--ink); }
+.tag { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: 99px; background: var(--panel); font-size: var(--text-xs); color: var(--ink); }
+.tag svg { width: 14px; height: 14px; flex: none; margin-left: -3px; }
+/* Your answer: green yes, amber maybe, red no. Each also has its icon and its words, so colour is never all there is. */
+.tag-going { background: var(--success-tint); color: var(--success); }
+.tag-maybe { background: var(--warn-tint); color: var(--warn); }
+.tag-declined, .tag-cancelled { background: var(--danger-tint); color: var(--danger); }
 .invite-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; }
 /* Offered with the answer, not as a section of its own, so it sits close under it. */
 .event-section[aria-labelledby="answer-heading"] + .vote-start { margin-top: -28px; }
@@ -420,8 +429,7 @@
 .recap-card h3 { font-size: var(--title-md); line-height: 1.15; }
 .recap-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .tag-now { justify-self: start; background: var(--accent); color: var(--on-accent); font-weight: 600; }
-/* Cancelled: said in words and a line through nothing, so it never relies on colour alone. */
-.tag-cancelled { background: color-mix(in srgb, var(--danger) 14%, var(--bg)); }
+/* Cancelled: said in words and a cross, red like a no (see .tag-declined), so it never relies on colour alone. */
 .recap-card .recap-standing { color: var(--ink); font-weight: 600; }
 .event-rows { max-width: 44rem; }
 .event-rows .event-tile.compact { position: relative; margin: 0 -12px; padding: 14px 40px 14px 12px; border-radius: var(--radius-field); }
@@ -465,15 +473,26 @@
 .pay-details-box summary { display: flex; align-items: center; min-height: 52px; cursor: pointer; font-weight: 600; color: var(--ink); }
 .pay-details-body { display: grid; gap: 10px; padding-bottom: 16px; }
 
-/* Going, Maybe, Can't go and I can make it: the pressed one is filled (spec §6.2.2, §6.3). */
+/* Going, Maybe, Can't go and I can make it: the pressed one is filled in its own ink (spec §6.2.2, §6.3), the others show it in their icon. */
 .answer-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-.answer-buttons .btn.secondary[aria-pressed='true'],
-.date-option .btn.secondary[aria-pressed='true'] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-/* Stays filled under a hovering pointer, so the light text keeps its contrast. */
+.ink-going { color: var(--success); }
+.ink-maybe { color: var(--warn); }
+.ink-declined { color: var(--danger); }
+.answer-buttons .btn.secondary[aria-pressed='true'] svg { color: inherit; }
+.answer-buttons .btn.secondary[aria-pressed='true'][value='going'],
+.date-option .btn.secondary[aria-pressed='true'] { background: var(--success); color: var(--on-strong); }
+.answer-buttons .btn.secondary[aria-pressed='true'][value='maybe'] { background: var(--accent); color: var(--on-accent); }
+.answer-buttons .btn.secondary[aria-pressed='true'][value='declined'] { background: var(--danger); color: var(--on-strong); }
+/* Stays filled under a hovering pointer, so the text keeps its contrast. */
 @media (hover: hover) {
-  .answer-buttons .btn.secondary[aria-pressed='true']:not([disabled]):hover,
-  .date-option .btn.secondary[aria-pressed='true']:not([disabled]):hover { background: var(--ink); }
+  .answer-buttons .btn.secondary[aria-pressed='true'][value='going']:not([disabled]):hover,
+  .date-option .btn.secondary[aria-pressed='true']:not([disabled]):hover { background: var(--success); }
+  .answer-buttons .btn.secondary[aria-pressed='true'][value='maybe']:not([disabled]):hover { background: var(--accent); }
+  .answer-buttons .btn.secondary[aria-pressed='true'][value='declined']:not([disabled]):hover { background: var(--danger); }
 }
+/* The member list's headings carry the same icons, in the same inks. */
+.group-heading { display: flex; align-items: center; gap: 8px; }
+.group-heading svg { width: 20px; height: 20px; flex: none; }
 /* On Home, each invitation's three answers sit in one row under its box. */
 .event-item .answer-form .btn { width: auto; }
 .member-group { display: grid; gap: 8px; }

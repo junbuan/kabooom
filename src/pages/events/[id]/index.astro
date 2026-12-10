@@ -111,8 +111,8 @@ const inviteLink = event.joinToken ? `${siteUrl()}/join/${event.joinToken}` : nu
 const waiting = event.waitingCount > 0 ? `${event.waitingCount} more invited` : '';
 // Members grouped by answer (spec §6.2.3), showing only groups with people in them. A long group shows its first people and
 // folds the rest away behind "Show N more" (review #15).
-const GROUPS = [['going', 'Going'], ['maybe', 'Maybe'], ['declined', "Can't go"]] as const;
-const groups = GROUPS.map(([answer, label]) => ({ label, people: event.members.filter(member => member.answer === answer) }))
+const GROUPS = [['going', 'Going', 'check'], ['maybe', 'Maybe', 'help'], ['declined', "Can't go", 'x']] as const;
+const groups = GROUPS.map(([answer, label, icon]) => ({ answer, label, icon, people: event.members.filter(member => member.answer === answer) }))
   .filter(group => group.people.length > 0)
   .map(group => ({ ...group, ...collapseList(group.people) }));
 
@@ -178,15 +178,15 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
       <h1 class="page-title" data-morph-title>{event.title}</h1>
       {(event.cancelled || event.ended) && (
         <p class="tile-tags">
-          {event.cancelled ? <span class="tag tag-cancelled">Cancelled</span> : <span class="tag">Ended</span>}
+          {event.cancelled ? <span class="tag tag-cancelled"><Icon name="x-circle" />Cancelled</span> : <span class="tag">Ended</span>}
         </p>
       )}
       <p class="event-when">{whenText} · <a class="place-link" href={mapLink} target="_blank" rel="noopener noreferrer">{event.place}</a></p>
-      {showsATime && <p class="event-note">Times are Malaysian time (MYT).</p>}
+      {showsATime && <p class="event-note fact"><Icon name="info" />Times are Malaysian time (MYT).</p>}
       {(canAddToCalendar || canEdit) && (
         <div class="event-actions">
-          {canAddToCalendar && <a class="btn secondary small" href={`/events/${event.id}/event.ics`} data-astro-reload>Add to calendar</a>}
-          {canEdit && <a class="btn secondary small" href={`/events/${event.id}/edit`} data-lift>Edit event</a>}
+          {canAddToCalendar && <a class="btn secondary small" href={`/events/${event.id}/event.ics`} data-astro-reload><Icon name="calendar-plus" />Add to calendar</a>}
+          {canEdit && <a class="btn secondary small" href={`/events/${event.id}/edit`} data-lift><Icon name="pencil" />Edit event</a>}
         </div>
       )}
     </header>
@@ -241,7 +241,7 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
                       <input type="hidden" name="optionId" value={option.id} />
                       <input type="hidden" name="canMake" value={option.youCanMake ? 'no' : 'yes'} />
                       <button class="btn secondary small" type="submit" aria-pressed={option.youCanMake ? 'true' : 'false'} aria-describedby={`option-${option.id}`}>
-                        {option.youCanMake && <span aria-hidden="true">✓</span>}I can make it
+                        {option.youCanMake && <Icon name="check" />}I can make it
                       </button>
                     </form>
                     {event.you.isOrganiser && (
@@ -349,7 +349,7 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
           <h2 id="members-heading">Members</h2>
           {groups.map(group => (
             <div class="member-group">
-              <h3 class="sub-heading">{`${group.label} (${group.people.length})`}</h3>
+              <h3 class="sub-heading group-heading"><Icon name={group.icon} class={`ink-${group.answer}`} />{`${group.label} (${group.people.length})`}</h3>
               <ul class="member-list">
                 {group.visible.map(member => <MemberRow member={member} eventId={event.id} eventTitle={event.title} canRemove={event.you.isOrganiser} />)}
               </ul>
@@ -367,7 +367,7 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
             </div>
           ))}
           {/* The organiser sees who hasn't answered under Invite by email; everyone else gets the count (spec §6.2.3). */}
-          {waiting && !event.you.isOrganiser && <p class="event-note">{waiting}</p>}
+          {waiting && !event.you.isOrganiser && <p class="event-note fact"><Icon name="mail" />{waiting}</p>}
         </section>
 
         {!invitesFirst && !event.cancelled && <InviteSections {...inviting} />}
