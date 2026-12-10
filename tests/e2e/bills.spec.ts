@@ -97,6 +97,8 @@ test('meals wait for approval, and changes or a send-back are clear to both side
   await aina.reload();
   await aina.getByRole('row', { name: /Fariq/ }).getByRole('button', { name: 'Approve' }).click();
   await expect(aina.getByRole('row', { name: /Fariq/ })).toContainText('Approved');
+  // Each step wears its icon beside the words: approved a tick, waiting a clock, sent back an alert.
+  await expect(aina.getByRole('row', { name: /Fariq/ }).locator('.status svg[data-icon="check"]')).toHaveCount(1);
   await expect(aina.getByText('Left in the pool RM 225.50')).toBeVisible();
 
   await fariq.reload();
@@ -111,6 +113,7 @@ test('meals wait for approval, and changes or a send-back are clear to both side
   await row.getByLabel('Note').fill('you also had the drink');
   await row.getByRole('button', { name: 'Send back' }).click();
   await expect(aina.getByRole('row', { name: /Fariq/ })).toContainText('Sent back');
+  await expect(aina.getByRole('row', { name: /Fariq/ }).locator('.status svg[data-icon="alert"]')).toHaveCount(1);
   // A member sees how to pay the payer, or that there's nothing set yet.
   await fariq.reload();
   await fariq.getByText('Payment details', { exact: true }).click();
@@ -132,9 +135,11 @@ test('the payer adds someone not on Kaboom and marks a member off', async ({ bro
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   // Someone not on Kaboom waits for approval like everyone else.
   await expect(page.getByRole('row', { name: /Uncle Lim/ })).toContainText('Waiting · not on Kaboom');
+  await expect(page.getByRole('row', { name: /Uncle Lim/ }).locator('.status svg[data-icon="clock"]')).toHaveCount(1);
   await expect(page.getByRole('row', { name: /Uncle Lim/ }).getByRole('button', { name: 'Send back' })).toHaveCount(0);
   await page.getByRole('row', { name: /Uncle Lim/ }).getByRole('button', { name: 'Approve' }).click();
   await expect(page.getByRole('row', { name: /Uncle Lim/ })).toContainText('Approved · not on Kaboom');
+  await expect(page.getByRole('row', { name: /Uncle Lim/ }).locator('.status svg[data-icon="check"]')).toHaveCount(1);
   await expect(page.getByRole('row', { name: /Aina/ })).toHaveCount(0);
   await page.getByRole('row', { name: /Mei/ }).getByRole('button', { name: 'Not on this bill' }).click();
   await expect(page.getByRole('row', { name: /Mei/ })).toContainText('Not on this bill');

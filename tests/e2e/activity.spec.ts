@@ -102,11 +102,16 @@ test('money is settled from Activity, and a stale button is explained', async ({
   await host.getByLabel('Total').fill('20.00');
   await host.getByLabel('Equally').check();
   await host.getByRole('button', { name: 'Save bill' }).click();
+  // Split equally, nobody waits to be approved: their status is words alone, with no icon.
+  await expect(host.getByRole('row', { name: /Fariq/ }).locator('.status')).toHaveText('On this bill');
+  await expect(host.getByRole('row', { name: /Fariq/ }).locator('.status svg')).toHaveCount(0);
   await host.getByRole('button', { name: 'Close bill' }).click();
   await expect(host.getByText('Fariq RM 10.00')).toBeVisible();
 
   await fariq.goto('/activity');
   await expect(todo(fariq)).toContainText('You owe Aina RM 10.00 for Boba run (Steamboat Night)');
+  // What you owe is red, an arrow going out.
+  await expect(todo(fariq).locator('svg[data-icon="arrow-up-right"].todo-icon.bad')).toHaveCount(1);
   await todo(fariq).getByRole('button', { name: "I've paid" }).click();
   await expect(log(fariq)).toContainText('You told Aina you paid RM 10.00 for Boba run.');
   await expect(fariq).toHaveURL(/\/activity$/);
@@ -116,6 +121,7 @@ test('money is settled from Activity, and a stale button is explained', async ({
   await host.goto('/activity');
   await second.goto('/activity');
   await expect(todo(host)).toContainText('Fariq marked RM 10.00 for Boba run as paid to you');
+  await expect(todo(host).locator('svg[data-icon="check-circle"].todo-icon')).toHaveCount(1);
   await todo(host).getByRole('button', { name: 'Got it' }).click();
   await expect(log(host)).toContainText("You confirmed Fariq's RM 10.00 for Boba run.");
   await expectAccessible(host);
@@ -139,6 +145,9 @@ test('a meal is approved from Activity', async ({ browser }) => {
   await host.getByLabel('Total').fill('275.50');
   await host.getByRole('button', { name: 'Save bill' }).click();
   await expect(host.getByRole('heading', { level: 1, name: 'Haidilao SS15' })).toBeVisible();
+  // A to-do that opens the bill wears its icon too: a pencil for the meal Fariq has yet to enter.
+  await fariq.goto('/activity');
+  await expect(todo(fariq).getByRole('link', { name: 'Enter your meal on Haidilao SS15' }).locator('svg[data-icon="pencil"].todo-icon')).toHaveCount(1);
   await fariq.goto(host.url());
   await fariq.getByLabel('Your meal').fill('50.00');
   await fariq.getByRole('button', { name: 'Save' }).first().click();
@@ -146,6 +155,7 @@ test('a meal is approved from Activity', async ({ browser }) => {
 
   await host.goto('/activity');
   await expect(todo(host)).toContainText('Fariq entered RM 50.00 on Haidilao SS15');
+  await expect(todo(host).locator('svg[data-icon="check-circle"].todo-icon')).toHaveCount(1);
   await todo(host).getByRole('button', { name: 'Approve' }).click();
   await expect(log(host)).toContainText("You approved Fariq's meal on Haidilao SS15: RM 50.00.");
   await fariq.goto('/activity');

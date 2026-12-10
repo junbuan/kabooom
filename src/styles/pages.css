@@ -293,8 +293,18 @@
 @media (hover: hover) { .bill-row:hover { background: var(--tile); } }
 .bill-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .bill-row-title { font-weight: 600; overflow-wrap: anywhere; }
-.bill-row-status { font-size: var(--text-sm); color: var(--body-text); overflow-wrap: anywhere; }
+.bill-row-status { display: flex; align-items: center; gap: 5px; font-size: var(--text-sm); color: var(--body-text); overflow-wrap: anywhere; }
+.bill-row-status svg { width: 16px; height: 16px; flex: none; }
+/* Where you stand, in its ink: something for you to do is amber, money you owe red, done green, waiting a quiet clock. The words never change. */
+.bill-row-status[data-tone='action'] svg { color: var(--warn); }
+.bill-row-status[data-tone='bad'] { color: var(--danger); font-weight: 600; }
+.bill-row-status[data-tone='good'] svg { color: var(--success); }
+.bill-row-status[data-tone='wait'] svg { color: var(--muted); }
 .bill-totals { font-size: var(--text-sm); color: var(--body-text); font-variant-numeric: tabular-nums; }
+.bill-totals svg { width: 16px; height: 16px; flex: none; }
+.bill-totals .owe, .bill-totals .owed { display: inline-flex; align-items: center; gap: 5px; }
+.bill-totals .owe { color: var(--danger); }
+.bill-totals .owed { color: var(--success); }
 /* An event's Bills page: four numbers across the top, then who still owes whom. */
 .bills-dashboard { display: grid; gap: 20px; }
 /* The four figures are one ledger line, not four boxes: a single outline with hairlines between them (2 by 2 on a phone). */
@@ -349,7 +359,8 @@
 .people thead th { font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
 .people tbody th { font-weight: 600; overflow-wrap: break-word; }
 .people .amount { text-align: right; }
-.people .status { font-weight: 500; }
+.people .status { display: inline-flex; align-items: center; gap: 5px; font-weight: 500; }
+.people .status svg { width: 16px; height: 16px; flex: none; }
 .people [data-status="waiting"] .status { color: var(--link); }
 .people [data-status="approved"] .status { color: var(--success); }
 .people [data-status="sent_back"] .status { color: var(--danger); }
@@ -552,12 +563,14 @@
 .activity-alert { margin-top: 20px; max-width: 760px; }
 .todo-list { display: grid; gap: 0; padding: 0; list-style: none; }
 .todo-item { display: grid; gap: 8px; padding: 16px 0; border-bottom: 1px solid var(--line); }
-.todo-text { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.todo-text { display: flex; align-items: flex-start; gap: 10px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.todo-icon { width: 20px; height: 20px; flex: none; margin-top: 1px; color: var(--warn); }
+.todo-icon.bad { color: var(--danger); }
 .todo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .todo-more { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.9375rem; font-weight: 600; color: var(--link); }
 /* A to-do that's done somewhere else is one tap through to it. */
 /* Its hairline is on the list item: a bottom border on a rounded row would curl up at both ends. */
-.todo-link { position: relative; display: block; margin: 0 -12px; padding: 16px 40px 16px 12px; border-bottom: 0; border-radius: var(--radius-field); font-weight: 600; overflow-wrap: anywhere; }
+.todo-link { position: relative; display: flex; align-items: flex-start; gap: 10px; margin: 0 -12px; padding: 16px 40px 16px 12px; border-bottom: 0; border-radius: var(--radius-field); font-weight: 600; overflow-wrap: anywhere; }
 .todo-list > li:has(> .todo-link) { border-bottom: 1px solid var(--line); }
 @media (hover: hover) { .todo-link:hover { background: var(--tile); } }
 /* An invitation: its event's box, with Going, Maybe and Can't go in a row underneath. */

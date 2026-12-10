@@ -1,0 +1,21 @@
+---
+import { totalsParts } from '../lib/bills/copy';
+import Icon from './Icon.astro';
+
+// The totals under a list of bills: what you owe in red and what is owed to you in green, each only when it isn't zero, and nothing
+// at all when both are. The dot between them is a string, because Astro drops whitespace-only text between elements.
+interface Props {
+  youOweSen: number;
+  owedToYouSen: number;
+}
+
+const { youOweSen, owedToYouSen } = Astro.props;
+const { owe, owed } = totalsParts(youOweSen, owedToYouSen);
+---
+{(owe || owed) && (
+  <p class="bill-totals">
+    {owe && <span class="owe"><Icon name="arrow-up-right" />{owe}</span>}
+    {owe && owed && ' · '}
+    {owed && <span class="owed"><Icon name="arrow-down-left" />{owed}</span>}
+  </p>
+)}

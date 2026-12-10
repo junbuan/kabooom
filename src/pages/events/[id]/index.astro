@@ -5,11 +5,12 @@ import Icon from '../../../components/Icon.astro';
 import PlanText from '../../../components/PlanText.astro';
 import AnswerButtons from '../../../components/AnswerButtons.astro';
 import BillRow from '../../../components/BillRow.astro';
+import BillTotals from '../../../components/BillTotals.astro';
 import InviteSections from '../../../components/InviteSections.astro';
 import MemberRow from '../../../components/MemberRow.astro';
 import WhenFields from '../../../components/WhenFields.astro';
 import Notice from '../../../components/Notice.astro';
-import { billLine, billStatusLine, totalsLine } from '../../../lib/bills/copy';
+import { billLine, billStatusLine } from '../../../lib/bills/copy';
 import { listBillsForEvent } from '../../../lib/bills/read';
 import { collapseList } from '../../../lib/collapse';
 import { getDateVote, MAX_DATE_OPTIONS } from '../../../lib/date-vote';
@@ -336,11 +337,11 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
                 <ul class="bill-list">
                   {billList.bills.map(bill => (
                     <li>
-                      <BillRow href={`/events/${event.id}/bills/${bill.id}`} title={billLine(bill)} status={billStatusLine(bill)} statusKind={bill.status} />
+                      <BillRow href={`/events/${event.id}/bills/${bill.id}`} title={billLine(bill)} status={billStatusLine(bill)} statusKind={bill.status} position={bill.position} />
                     </li>
                   ))}
                 </ul>
-                {totalsLine(billList.youOweSen, billList.owedToYouSen) && <p class="bill-totals">{totalsLine(billList.youOweSen, billList.owedToYouSen)}</p>}
+                <BillTotals youOweSen={billList.youOweSen} owedToYouSen={billList.owedToYouSen} />
               </>
             )}
           </section>

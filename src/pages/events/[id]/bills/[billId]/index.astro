@@ -4,7 +4,7 @@ import AppLayout from '../../../../../layouts/AppLayout.astro';
 import PaymentDetails from '../../../../../components/PaymentDetails.astro';
 import Icon from '../../../../../components/Icon.astro';
 import Notice from '../../../../../components/Notice.astro';
-import { billHeadline, billRateLine, claimantsText, closeHint, guestMessage, itemsSummary, lockedLine, personStatusLabel, portionLine, remindedLine, shareDetail, shareStatusLine, UNCLAIMED_NOTE, yourStatusLine } from '../../../../../lib/bills/copy';
+import { billHeadline, billRateLine, claimantsText, closeHint, guestMessage, itemsSummary, lockedLine, personStatusIcon, personStatusLabel, portionLine, remindedLine, shareDetail, shareStatusLine, UNCLAIMED_NOTE, yourStatusLine } from '../../../../../lib/bills/copy';
 import { getBillForUser, type BillPersonView, type BillView } from '../../../../../lib/bills/read';
 import { getReceiptReader } from '../../../../../lib/receipts/reader';
 import { getDb } from '../../../../../lib/db/client';
@@ -303,12 +303,12 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
           </tr>
         </thead>
         <tbody>
-          {others.map(person => (
+          {others.map(person => { const statusIcon = personStatusIcon(person.status, bill.splitMode); return (
             <tr data-status={person.status}>
               <th scope="row">{person.name}</th>
               {byMeal && <td class="amount">{person.mealSen === null || person.status === 'not_on_bill' ? '—' : own(person.mealSen)}</td>}
               <td>
-                <span class="status">{personStatusLabel(person, bill.splitMode)}</span>
+                <span class="status">{statusIcon && <Icon name={statusIcon} />}{personStatusLabel(person, bill.splitMode)}</span>
                 {byMeal && person.status === 'sent_back' && person.note && <span class="note">{`“${person.note}”`}</span>}
                 {/* The payer's and organiser's buttons sit under the status, so a phone needs no extra column. */}
                 {manage && (
@@ -386,7 +386,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                 )}
               </td>
             </tr>
-          ))}
+          ); })}
         </tbody>
       </table>}
       <PaymentDetails payer={bill.payer} here={here} startOpen={false} />

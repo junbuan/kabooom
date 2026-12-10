@@ -61,7 +61,7 @@ const stats = [
             <ul class="bill-list">
               {dash.toSort.map(bill => (
                 <li>
-                  <BillRow href={`${eventHref}/bills/${bill.id}`} title={billLine(bill)} status={billStatusLine(bill)} statusKind={bill.status} />
+                  <BillRow href={`${eventHref}/bills/${bill.id}`} title={billLine(bill)} status={billStatusLine(bill)} statusKind={bill.status} position={bill.position} />
                 </li>
               ))}
             </ul>
@@ -93,7 +93,7 @@ const stats = [
           <ul class="bill-list">
             {dash.bills.map(bill => (
               <li>
-                <BillRow href={`${eventHref}/bills/${bill.id}`} title={billLine(bill)} status={billStatusLine(bill)} statusKind={bill.status} />
+                <BillRow href={`${eventHref}/bills/${bill.id}`} title={billLine(bill)} status={billStatusLine(bill)} statusKind={bill.status} position={bill.position} />
               </li>
             ))}
           </ul>

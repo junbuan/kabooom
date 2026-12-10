@@ -1,4 +1,9 @@
 ---
+import { positionTone } from '../lib/bills/copy';
+import type { BillPosition } from '../lib/bills/read';
+import type { IconName } from '../lib/icons';
+import Icon from './Icon.astro';
+
 // One bill in a list: what it was and where you stand on it. On Home it also names its event (spec §6.2).
 interface Props {
   href: string;
@@ -7,12 +12,18 @@ interface Props {
   /** 'open' or 'closed', for styling. */
   statusKind?: string;
   eventTitle?: string;
+  /** Where you stand, for its colour and icon: something to do, waiting, money you owe, or done. Left out, the row is plain. */
+  position?: BillPosition;
 }
 
-const { href, title, status, statusKind, eventTitle } = Astro.props;
+const { href, title, status, statusKind, eventTitle, position } = Astro.props;
+const tone = position ? positionTone(position) : undefined;
+// "Not on this bill" is quiet and has no icon: there is nothing to do and nothing owed.
+const TONE_ICON: Record<string, IconName> = { action: 'pencil', wait: 'clock', bad: 'arrow-up-right', good: 'check' };
+const icon = tone ? TONE_ICON[tone] : undefined;
 ---
 <a class="bill-row" href={href}>
   <span class="bill-row-title">{title}</span>
   {eventTitle && <span class="bill-row-event">{eventTitle}</span>}
-  <span class="bill-row-status" data-status={statusKind}>{status}</span>
+  <span class="bill-row-status" data-status={statusKind} data-tone={tone}>{icon && <Icon name={icon} />}{status}</span>
 </a>
