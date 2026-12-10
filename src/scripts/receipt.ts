@@ -53,6 +53,9 @@ interface ScanAnswer {
   total?: string;
   currency?: string;
   merchant?: string | null;
+  /** The service charge and tax the receipt lists, as the boxes take them; absent when it lists none. */
+  service?: string;
+  tax?: string;
   unsupportedCurrency?: string;
 }
 
@@ -67,10 +70,15 @@ export function initReceiptForm(root: ParentNode = document): void {
     // A select when the currency can be chosen; on the edit form, a hidden input holding the bill's own.
     const currency = form.querySelector<HTMLSelectElement | HTMLInputElement>('[name="currency"]');
     const description = form.querySelector<HTMLInputElement>('input[name="description"]');
+    // The service charge and tax the receipt lists, in the Service charge and Tax boxes tucked under the total.
+    const service = form.querySelector<HTMLInputElement>('input[name="service"]');
+    const tax = form.querySelector<HTMLInputElement>('input[name="tax"]');
+    const extras = form.querySelector<HTMLDetailsElement>('details[data-extras]');
     if (!input || !status) return;
-    // The shop name and the total we filled in, so a later photo may replace them but never something the person typed.
+    // The shop name, the total, the service charge and the tax we filled in, so a later photo may replace them but never something the person typed.
     let filledDescription: string | null = null;
     let filledTotal: string | null = null;
+    const filledExtra = new Map<HTMLInputElement, string>();
     // Only the newest photo's answer counts when photos are picked quickly one after another.
     let latest = 0;
 
@@ -124,12 +132,29 @@ export function initReceiptForm(root: ParentNode = document): void {
           return;
         }
         const readTotal = answer.total;
+        // What the receipt lists beside the food, as amounts in the receipt's own currency (a bad one is just not shown).
+        const listed = (text: string | undefined) => (text && parseMinor(text, code) !== null ? text : undefined);
+        const readService = listed(answer.service);
+        const readTax = listed(answer.tax);
+        // A box takes the receipt's amount while it is empty or still holds what an earlier photo put there; a photo listing none takes
+        // back what an earlier one put there, and leaves what the person typed.
+        const fillExtra = (box: HTMLInputElement | null, value: string | undefined) => {
+          if (!box) return;
+          const earlier = filledExtra.get(box);
+          if (box.value.trim() !== '' && box.value !== earlier) return;
+          box.value = value ?? '';
+          if (value === undefined) filledExtra.delete(box);
+          else filledExtra.set(box, value);
+        };
         // The receipt's total and its currency go in together, as the form's own script then fills in the ringgit amount.
         const useReceipt = () => {
           if (total) {
             total.value = readTotal;
             filledTotal = readTotal;
           }
+          fillExtra(service, readService);
+          fillExtra(tax, readTax);
+          if (extras && (readService || readTax)) extras.open = true;
           if (currency instanceof HTMLSelectElement) {
             currency.value = code;
             currency.dispatchEvent(new Event('change', { bubbles: true }));
@@ -140,7 +165,11 @@ export function initReceiptForm(root: ParentNode = document): void {
           description.value = merchant;
           filledDescription = merchant;
         }
-        const read = merchant ? `${formatMinor(minor, code)} at ${merchant}` : formatMinor(minor, code);
+        const beside = [
+          readService ? `${formatMinor(parseMinor(readService, code)!, code)} service charge` : null,
+          readTax ? `${formatMinor(parseMinor(readTax, code)!, code)} tax` : null,
+        ].filter(Boolean);
+        const read = (merchant ? `${formatMinor(minor, code)} at ${merchant}` : formatMinor(minor, code)) + (beside.length > 0 ? `, with ${beside.join(' and ')}` : '');
         const typed = total?.value.trim() ?? '';
         if (total && typed !== '' && typed !== readTotal && total.value !== filledTotal) {
           // A total the person typed is theirs: leave it (and the currency that goes with it), and offer the receipt's (review F4).

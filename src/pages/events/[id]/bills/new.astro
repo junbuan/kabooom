@@ -29,7 +29,7 @@ if (!event.you.joined) return new Response(null, { status: 404 });
 
 // The bill starts on the currency of the last one in this event: a trip is usually spent in one.
 let values: BillFormValues = {
-  description: '', total: '', splitMode: 'by_meal', payerParticipantId: event.you.participantId, ringgit: '',
+  description: '', total: '', splitMode: 'by_meal', payerParticipantId: event.you.participantId, ringgit: '', service: '', tax: '',
   currency: await lastBillCurrency(getDb(), event.id),
 };
 let carried: { currency: string; reason: string } | null = values.currency === RINGGIT ? null : { currency: values.currency, reason: 'the last bill in this event' };

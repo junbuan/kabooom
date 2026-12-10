@@ -180,6 +180,13 @@ export const bills = pgTable('bills', {
   currency: text('currency').notNull().default('MYR'),
   /** The total in the currency's smallest unit; null for a ringgit bill (spec §6.0). */
   foreignTotal: integer('foreign_total'),
+  /**
+   * The receipt's service charge and tax, in the bill's currency (its smallest unit), when it lists them: read off the photo or
+   * typed. They are already in the total. They change nothing about who owes what; they only let the bill say how a share
+   * comes about. Null when the receipt has none.
+   */
+  serviceMinor: integer('service_minor'),
+  taxMinor: integer('tax_minor'),
   splitMode: text('split_mode').notNull().default('by_meal'),
   status: text('status').notNull().default('open'),
   closedAt: at('closed_at'),
@@ -189,6 +196,8 @@ export const bills = pgTable('bills', {
   index('bills_event_id_idx').on(t.eventId),
   // A bill has a foreign total exactly when it isn't in ringgit.
   check('bills_currency_foreign_total', sql`(${t.currency} = 'MYR') = (${t.foreignTotal} is null)`),
+  // Service charge and tax are part of the total, never more than it.
+  check('bills_service_tax_within_total', sql`coalesce(${t.serviceMinor}, 0) >= 0 and coalesce(${t.taxMinor}, 0) >= 0 and coalesce(${t.serviceMinor}, 0) + coalesce(${t.taxMinor}, 0) <= coalesce(${t.foreignTotal}, ${t.totalSen})`),
 ]);
 
 /** A bill's receipt photo, kept apart so reading bills never loads the bytes. */

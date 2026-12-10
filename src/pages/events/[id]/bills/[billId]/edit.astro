@@ -38,6 +38,8 @@ let values: BillFormValues = {
   payerParticipantId: bill.payer.participantId,
   currency: bill.currency,
   ringgit: plainAmount(bill.totalSen),
+  service: bill.serviceMinor === null ? '' : plainMinor(bill.serviceMinor, bill.currency),
+  tax: bill.taxMinor === null ? '' : plainMinor(bill.taxMinor, bill.currency),
 };
 let placed: ReturnType<typeof placeErrors> = { errors: {} };
 if (result?.error) {

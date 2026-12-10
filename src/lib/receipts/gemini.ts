@@ -31,7 +31,10 @@ export type GenerateFn = (request: {
 
 const INSTRUCTION = 'Read this receipt. Return the final amount payable (after service charge, SST and any rounding adjustment) as "total", '
   + 'written as digits with a dot before the cents and no currency, like 1234.50; the currency as "currency", its ISO 4217 code, like MYR for '
-  + 'Malaysian ringgit, which receipts print as RM, or CHF; and the shop\'s name as "merchant". If this isn\'t a receipt or the total can\'t be read, leave "total" empty.';
+  + 'Malaysian ringgit, which receipts print as RM, or CHF; and the shop\'s name as "merchant". Also return, written the same way, the service '
+  + 'charge as "service_charge" and the tax (SST, GST, VAT or service tax) as "tax", each exactly as the receipt prints it on a line of its own. '
+  + 'Leave either empty if the receipt doesn\'t print it as a separate amount; never work one out, and never put one inside the other. '
+  + 'If this isn\'t a receipt or the total can\'t be read, leave "total" empty.';
 
 const ANSWER_SCHEMA = {
   type: 'object',
@@ -39,6 +42,8 @@ const ANSWER_SCHEMA = {
     total: { type: 'string', description: 'The final amount payable, as digits with a dot before the cents and no currency, like 1234.50' },
     currency: { type: 'string', description: 'The ISO 4217 currency code, like MYR or CHF' },
     merchant: { type: 'string', description: "The shop's name" },
+    service_charge: { type: 'string', description: 'The service charge printed on its own line, as digits with a dot before the cents and no currency, like 25.00; empty if there is none' },
+    tax: { type: 'string', description: 'The tax (SST, GST, VAT or service tax) printed on its own line, as digits with a dot before the cents and no currency, like 15.00; empty if there is none' },
   },
   required: ['total'],
 };
@@ -109,7 +114,7 @@ export function parseGeminiAnswer(text: string | undefined): ReceiptReading | Un
     return null;
   }
   if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) return null;
-  const { total, currency, merchant } = answer as Record<string, unknown>;
+  const { total, currency, merchant, service_charge, tax } = answer as Record<string, unknown>;
   let code = RINGGIT;
   if (currency !== undefined && currency !== null) {
     if (typeof currency !== 'string') return null;
@@ -123,17 +128,36 @@ export function parseGeminiAnswer(text: string | undefined): ReceiptReading | Un
   const hasTotal = (typeof total === 'string' && total.trim() !== '') || (typeof total === 'number' && Number.isFinite(total));
   if (!isSupportedCurrency(code)) return hasTotal ? { unsupportedCurrency: code } : null;
   // Asked for "1234.50"; a model may still give a number, or put the currency beside the amount.
-  const decimals = currencyOf(code)!.decimals;
-  const written = typeof total === 'number' && Number.isFinite(total) ? (decimals === 0 ? String(total) : total.toFixed(2)) : total;
-  if (typeof written !== 'string') return null;
-  const beside = new RegExp(`^(?:rm|myr|${code})\\s*|\\s*(?:rm|myr|${code})$`, 'gi');
-  // A currency with no cents is sometimes written with a zero fraction ("1500.00"), which is the same amount. One or two
-  // zeros only: three ("1.000") are a thousands separator, and any other fraction is not a whole amount.
-  const bare = written.trim().replace(beside, '');
-  const minor = parseMinor(decimals === 0 ? bare.replace(/[.,]0{1,2}$/, '') : bare, code);
+  const minor = amountOf(total, code);
   if (minor === null || minor < 1 || minor > (code === RINGGIT ? MAX_TOTAL_SEN : MAX_FOREIGN_MINOR)) return null;
   const name = typeof merchant === 'string' ? cut(merchant.trim(), MERCHANT_MAX).trim() : '';
-  return { total: minor, currency: code, merchant: name === '' ? null : name };
+  // The service charge and tax are only believed when they are amounts, and fit inside the total with some food left over:
+  // a mistake there is dropped, never a reason to refuse the whole receipt.
+  const serviceRead = amountOf(service_charge, code);
+  const taxRead = amountOf(tax, code);
+  const service = serviceRead !== null && serviceRead >= 1 ? serviceRead : null;
+  const taxAmount = taxRead !== null && taxRead >= 1 ? taxRead : null;
+  const fits = (service ?? 0) + (taxAmount ?? 0) < minor;
+  return {
+    total: minor, currency: code, merchant: name === '' ? null : name,
+    ...(fits && service ? { service } : {}),
+    ...(fits && taxAmount ? { tax: taxAmount } : {}),
+  };
+}
+
+/**
+ * An amount as a model wrote it, in `code`'s smallest unit, or null when it isn't one. Asked for "1234.50", a model may still give a
+ * number, or put the currency beside the amount. A currency with no cents is sometimes written with a zero fraction ("1500.00"),
+ * which is the same amount: one or two zeros only, since three ("1.000") are a thousands separator, and any other fraction is not a
+ * whole amount.
+ */
+function amountOf(value: unknown, code: string): number | null {
+  const decimals = currencyOf(code)!.decimals;
+  const written = typeof value === 'number' && Number.isFinite(value) ? (decimals === 0 ? String(value) : value.toFixed(2)) : value;
+  if (typeof written !== 'string') return null;
+  const beside = new RegExp(`^(?:rm|myr|${code})\\s*|\\s*(?:rm|myr|${code})$`, 'gi');
+  const bare = written.trim().replace(beside, '');
+  return parseMinor(decimals === 0 ? bare.replace(/[.,]0{1,2}$/, '') : bare, code);
 }
 
 /**

@@ -33,6 +33,9 @@ const billFields = {
   /** The bill's currency code, and the ringgit amount for one in another currency (empty: today's rate). */
   currency: text(10),
   ringgit: text(100),
+  /** The receipt's service charge and tax, in the bill's currency; empty for none. */
+  service: text(100),
+  tax: text(100),
   // An empty file input still sends a file, with no bytes: that counts as no photo.
   photo: z.instanceof(File).optional(),
 };
@@ -42,7 +45,7 @@ const billFields = {
  * a new bill in another currency is left to today's rate: when there is none, that is said beside the box.
  */
 async function fieldIssues(
-  input: { description?: string; total?: string; splitMode?: string; photo?: File; currency?: string; ringgit?: string },
+  input: { description?: string; total?: string; splitMode?: string; photo?: File; currency?: string; ringgit?: string; service?: string; tax?: string },
   opts: { ringgitRequired: boolean; lookUpRate: boolean },
 ) {
   const fields = checkBillFields({
@@ -52,6 +55,8 @@ async function fieldIssues(
     photo: await fileBytes(input.photo),
     currency: input.currency,
     ringgit: input.ringgit,
+    service: input.service,
+    tax: input.tax,
   }, { ringgitRequired: opts.ringgitRequired });
   const currency = input.currency ?? RINGGIT;
   if (opts.lookUpRate && currency !== RINGGIT && isSupportedCurrency(currency) && !fields.total && !fields.ringgit && !input.ringgit?.trim()) {
@@ -118,6 +123,8 @@ export const billActions = {
         total: input.total ?? '',
         currency,
         ringgit,
+        service: input.service ?? '',
+        tax: input.tax ?? '',
         splitMode: input.splitMode ?? 'by_meal',
         payerParticipantId: input.payerParticipantId,
         photo,
@@ -137,6 +144,9 @@ export const billActions = {
         total: input.total ?? '',
         currency: input.currency,
         ringgit: input.ringgit ?? '',
+        // The form always sends both boxes, and an empty one means none: it takes a service charge or tax off.
+        service: input.service ?? '',
+        tax: input.tax ?? '',
         splitMode: input.splitMode ?? 'by_meal',
         ...(input.payerParticipantId ? { payerParticipantId: input.payerParticipantId } : {}),
         photo,

@@ -22,7 +22,7 @@ const own = (d: ActivityDetails) => (d.currency && isSupportedCurrency(d.currenc
 const possessive = (name: string) => `${name}'s`;
 
 /** What a change's field is called in a line. */
-const FIELD: Record<string, string> = { title: 'name', description: 'name', when: 'date', place: 'place', total: 'total', split: 'split', payer: 'paid by', ringgit: 'in ringgit' };
+const FIELD: Record<string, string> = { title: 'name', description: 'name', when: 'date', place: 'place', total: 'total', split: 'split', payer: 'paid by', ringgit: 'in ringgit', service: 'service charge', tax: 'tax' };
 
 function changesText(changes: ActivityDetails['changes']): string {
   return (changes ?? []).map(change => {

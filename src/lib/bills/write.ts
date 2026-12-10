@@ -38,6 +38,12 @@ export interface BillInput {
    */
   ringgit?: string;
   splitMode: 'by_meal' | 'equal';
+  /**
+   * The receipt's service charge and tax as typed, in the bill's currency ("25.00"); blank or left out for none. They are
+   * part of the total, and let the bill say how each share comes about.
+   */
+  service?: string;
+  tax?: string;
   /** Who paid. The person adding the bill unless the organiser names another member. */
   payerParticipantId?: string;
   photo?: Uint8Array | null;
@@ -99,6 +105,26 @@ function checkMoney(input: { total: string; currency?: string; ringgit?: string 
   return { currency, totalSen: typed.trim() === '' && !ringgitRequired ? 0 : checkRinggit(typed, fields), foreignTotal: total };
 }
 
+/** The most the form takes for what a box is called, in a message. */
+const EXTRA_NAME = { service: 'service charge', tax: 'tax' } as const;
+
+/** A service charge or tax typed in `currency`, in its smallest unit; null for none (blank or zero). */
+function checkExtra(text: string | undefined, which: 'service' | 'tax', currency: string, fields: Fields): number | null {
+  if (text === undefined || text.trim() === '') return null;
+  const minor = parseMinor(text, currency);
+  if (minor === null) {
+    fields[which] = currencyOf(currency)!.decimals === 0 ? `Enter the ${EXTRA_NAME[which]} as a whole number, like 100.` : `Enter the ${EXTRA_NAME[which]}, like ${which === 'service' ? '25.00' : '15.00'}.`;
+    return null;
+  }
+  return minor === 0 ? null : minor;
+}
+
+/** What the service charge and tax come to may not pass the total: it is part of it. */
+function checkExtrasWithin(service: number | null, tax: number | null, ownTotal: number, currency: string, fields: Fields): void {
+  if ((service ?? 0) + (tax ?? 0) <= ownTotal || fields.service || fields.tax) return;
+  fields[tax === null ? 'service' : 'tax'] = `The service charge and tax come to ${formatMinor((service ?? 0) + (tax ?? 0), currency)}, more than the total.`;
+}
+
 function checkSplitMode(mode: string, fields: Fields): void {
   if (!(SPLIT_MODES as readonly string[]).includes(mode)) fields.splitMode = 'Choose how to split the bill.';
 }
@@ -126,12 +152,18 @@ function checkMeal(text: string, ownTotal: number, currency: string, fields: Fie
  * them too, so each message can show beside its field; the rules always check again.
  */
 export function checkBillFields(
-  input: { description: string; total: string; splitMode: string; photo: Uint8Array | null; currency?: string; ringgit?: string },
+  input: { description: string; total: string; splitMode: string; photo: Uint8Array | null; currency?: string; ringgit?: string; service?: string; tax?: string },
   opts: { ringgitRequired?: boolean } = {},
 ): Record<string, string> {
   const fields: Fields = {};
   checkDescription(input.description, fields);
-  checkMoney(input, fields, opts.ringgitRequired ?? true);
+  const money = checkMoney(input, fields, opts.ringgitRequired ?? true);
+  if (isSupportedCurrency(money.currency)) {
+    const service = checkExtra(input.service, 'service', money.currency, fields);
+    const tax = checkExtra(input.tax, 'tax', money.currency, fields);
+    // Only once the total itself is fine: otherwise there is nothing to compare with.
+    if (!fields.total) checkExtrasWithin(service, tax, money.foreignTotal ?? money.totalSen, money.currency, fields);
+  }
   checkSplitMode(input.splitMode, fields);
   if (input.photo?.length) checkPhoto(input.photo, fields);
   return fields;
@@ -161,6 +193,9 @@ export async function addBill(db: Db, actor: SessionUser, eventId: string, input
     const fields: Fields = {};
     const description = checkDescription(input.description, fields);
     const { currency, totalSen, foreignTotal } = checkMoney(input, fields, true);
+    const serviceMinor = isSupportedCurrency(currency) ? checkExtra(input.service, 'service', currency, fields) : null;
+    const taxMinor = isSupportedCurrency(currency) ? checkExtra(input.tax, 'tax', currency, fields) : null;
+    if (!fields.total && isSupportedCurrency(currency)) checkExtrasWithin(serviceMinor, taxMinor, foreignTotal ?? totalSen, currency, fields);
     checkSplitMode(input.splitMode, fields);
     const photo = input.photo?.length ? checkPhoto(input.photo, fields) : null;
     settled(fields);
@@ -183,7 +218,7 @@ export async function addBill(db: Db, actor: SessionUser, eventId: string, input
 
     const id = newId();
     await tx.insert(bills).values({
-      id, eventId, payerParticipantId: payer, createdByParticipantId: me.participantId, description, totalSen, currency, foreignTotal, splitMode: input.splitMode,
+      id, eventId, payerParticipantId: payer, createdByParticipantId: me.participantId, description, totalSen, currency, foreignTotal, serviceMinor, taxMinor, splitMode: input.splitMode,
     });
     if (photo) await savePhoto(tx, id, photo);
     await recordBillActivity(tx, actor, { billId: id, eventId }, 'bill_added', { amountSen: totalSen, ...(foreignTotal === null ? {} : { foreignAmount: foreignTotal }) }, facts => [facts.hostUserId]);
@@ -258,12 +293,18 @@ export async function updateBill(
     }
     const description = changes.description === undefined ? undefined : checkDescription(changes.description, fields);
     const newOwn = changes.total === undefined ? undefined : checkTotal(changes.total, bill.currency, fields);
+    // Left out, a service charge or tax stays as it is; blank takes it off.
+    const newService = changes.service === undefined ? undefined : checkExtra(changes.service, 'service', bill.currency, fields);
+    const newTax = changes.tax === undefined ? undefined : checkExtra(changes.tax, 'tax', bill.currency, fields);
     const typedSen = foreign && changes.ringgit !== undefined ? checkRinggit(changes.ringgit, fields) : undefined;
     if (changes.splitMode !== undefined) checkSplitMode(changes.splitMode, fields);
     const photo = changes.photo?.length ? checkPhoto(changes.photo, fields) : null;
     settled(fields);
 
     const ownChanged = newOwn !== undefined && newOwn !== bill.ownTotal;
+    const service = newService === undefined ? bill.serviceMinor : newService;
+    const tax = newTax === undefined ? bill.taxMinor : newTax;
+    if (!fields.total) checkExtrasWithin(service, tax, newOwn ?? bill.ownTotal, bill.currency, fields);
     // The ringgit amount to store, when it moves.
     let totalSen: number | undefined;
     if (!foreign) totalSen = newOwn;
@@ -301,6 +342,8 @@ export async function updateBill(
       ...(description === undefined ? {} : { description }),
       ...(totalSen === undefined ? {} : { totalSen }),
       ...(foreign && newOwn !== undefined ? { foreignTotal: newOwn } : {}),
+      ...(newService === undefined ? {} : { serviceMinor: newService }),
+      ...(newTax === undefined ? {} : { taxMinor: newTax }),
       ...(changes.splitMode === undefined ? {} : { splitMode: changes.splitMode }),
       ...(changes.payerParticipantId === undefined ? {} : { payerParticipantId: changes.payerParticipantId }),
       updatedAt: new Date(),
@@ -314,6 +357,8 @@ export async function updateBill(
     if (description !== undefined && description !== before.billDescription) edits.push({ field: 'description', from: before.billDescription, to: description });
     if (ownChanged) edits.push({ field: 'total', from: formatMinor(bill.ownTotal, bill.currency), to: formatMinor(newOwn!, bill.currency) });
     if (foreign && totalSen !== undefined && totalSen !== bill.totalSen) edits.push({ field: 'ringgit', from: formatAmount(bill.totalSen), to: formatAmount(totalSen) });
+    if (service !== bill.serviceMinor) edits.push({ field: 'service', from: bill.serviceMinor === null ? 'none' : formatMinor(bill.serviceMinor, bill.currency), to: service === null ? 'none' : formatMinor(service, bill.currency) });
+    if (tax !== bill.taxMinor) edits.push({ field: 'tax', from: bill.taxMinor === null ? 'none' : formatMinor(bill.taxMinor, bill.currency), to: tax === null ? 'none' : formatMinor(tax, bill.currency) });
     const splitMode = changes.splitMode as BillContext['splitMode'] | undefined;
     if (splitMode !== undefined && splitMode !== bill.splitMode) edits.push({ field: 'split', from: SPLIT_TEXT[bill.splitMode], to: SPLIT_TEXT[splitMode] });
     if (newPayerName !== undefined) edits.push({ field: 'payer', from: before.payerName, to: newPayerName });

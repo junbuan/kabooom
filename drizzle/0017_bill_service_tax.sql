@@ -1,0 +1,3 @@
+ALTER TABLE "bills" ADD COLUMN "service_minor" integer;--> statement-breakpoint
+ALTER TABLE "bills" ADD COLUMN "tax_minor" integer;--> statement-breakpoint
+ALTER TABLE "bills" ADD CONSTRAINT "bills_service_tax_within_total" CHECK (coalesce("bills"."service_minor", 0) >= 0 and coalesce("bills"."tax_minor", 0) >= 0 and coalesce("bills"."service_minor", 0) + coalesce("bills"."tax_minor", 0) <= coalesce("bills"."foreign_total", "bills"."total_sen"));

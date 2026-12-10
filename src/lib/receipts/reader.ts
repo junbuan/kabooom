@@ -10,6 +10,12 @@ export interface ReceiptReading {
   total: number;
   currency: string;
   merchant: string | null;
+  /**
+   * The service charge and the tax the receipt lists as lines of their own, in the same smallest unit, when it does and they can
+   * be trusted (together they are less than the total). Both are already in the total. Left out or null when the receipt has none.
+   */
+  service?: number | null;
+  tax?: number | null;
 }
 
 /** The items a receipt lists, each in the smallest unit of the receipt's currency, for a bill split by item. */
@@ -39,7 +45,7 @@ export function selectReceiptReader(vars: Record<string, string | undefined>): R
   if (vars.GEMINI_API_KEY) return createGeminiReader({ apiKey: vars.GEMINI_API_KEY, model: vars.GEMINI_MODEL || undefined });
   if (vars.RECEIPT_FAKE_TOTAL) {
     if (vars.VERCEL) throw new Error('RECEIPT_FAKE_TOTAL is not allowed on Vercel');
-    return createFakeReader(vars.RECEIPT_FAKE_TOTAL, vars.RECEIPT_FAKE_CURRENCY || undefined, vars.RECEIPT_FAKE_ITEMS || undefined);
+    return createFakeReader(vars.RECEIPT_FAKE_TOTAL, vars.RECEIPT_FAKE_CURRENCY || undefined, vars.RECEIPT_FAKE_ITEMS || undefined, vars.RECEIPT_FAKE_SERVICE || undefined, vars.RECEIPT_FAKE_TAX || undefined);
   }
   return null;
 }
@@ -48,6 +54,6 @@ let shared: { reader: ReceiptReader | null } | undefined;
 
 /** The app's receipt reader, chosen on first use from the environment; null when none is set up. */
 export function getReceiptReader(): ReceiptReader | null {
-  shared ??= { reader: selectReceiptReader(Object.fromEntries(['GEMINI_API_KEY', 'GEMINI_MODEL', 'RECEIPT_FAKE_TOTAL', 'RECEIPT_FAKE_CURRENCY', 'RECEIPT_FAKE_ITEMS', 'VERCEL'].map(name => [name, env(name)]))) };
+  shared ??= { reader: selectReceiptReader(Object.fromEntries(['GEMINI_API_KEY', 'GEMINI_MODEL', 'RECEIPT_FAKE_TOTAL', 'RECEIPT_FAKE_CURRENCY', 'RECEIPT_FAKE_ITEMS', 'RECEIPT_FAKE_SERVICE', 'RECEIPT_FAKE_TAX', 'VERCEL'].map(name => [name, env(name)]))) };
   return shared.reader;
 }

@@ -1,4 +1,5 @@
 import { formatMinor, impliedRate, rateText, RINGGIT } from '../currency';
+import type { ShareParts } from './breakdown';
 import { formatAmount } from '../money';
 import type { Netted } from './net';
 import type { BillItemView, BillPosition, BillSummary, BillView, CloseBlocker, OutstandingDebt, PaymentStatus, PersonStatus } from './read';
@@ -109,6 +110,40 @@ export function shareDetail(mealMinor: number, shareSen: number, currency = RING
     : `(meal ${formatAmount(mealMinor)} less ${formatAmount(-rest)} of the discount)`;
 }
 
+/**
+ * How a share comes about from the receipt: "meal RM 40.00 + service charge RM 4.00 + tax RM 2.64". A part of nothing is left out, and
+ * what is left over after them is called what it is (`leftover`: the receipt's rounding, usually).
+ */
+export function sharePartsText(parts: ShareParts, leftover: 'rounding' | 'other charges' | null = 'rounding'): string {
+  const bits = [`meal ${formatAmount(parts.meal)}`];
+  if (parts.service > 0) bits.push(`service charge ${formatAmount(parts.service)}`);
+  if (parts.tax > 0) bits.push(`tax ${formatAmount(parts.tax)}`);
+  if (parts.other > 0) bits.push(`${leftover ?? 'rounding'} ${formatAmount(parts.other)}`);
+  return bits.join(' + ');
+}
+
+/** What the top of a bill says about the receipt's service charge and tax: "Includes RM 25.00 service charge and RM 15.00 tax"; null when it has neither. */
+export function includesLine(bill: Pick<BillView, 'serviceMinor' | 'taxMinor' | 'currency'>): string | null {
+  const parts = [
+    bill.serviceMinor ? `${formatMinor(bill.serviceMinor, bill.currency)} service charge` : null,
+    bill.taxMinor ? `${formatMinor(bill.taxMinor, bill.currency)} tax` : null,
+  ].filter(Boolean);
+  return parts.length > 0 ? `Includes ${parts.join(' and ')}` : null;
+}
+
+/**
+ * What is said under the Your meal box, so nobody wonders whether to type the service charge and tax in: leave them out, Kaboom adds
+ * each person's share of them.
+ */
+export function mealHint(bill: Pick<BillView, 'serviceMinor' | 'taxMinor' | 'currency'>): string {
+  // The top of the page already says what they come to.
+  if (includesLine(bill)) return 'As printed on the receipt, without the service charge and tax: Kaboom adds your share of them.';
+  return 'As printed on the receipt, without any service charge or tax: they are shared out in proportion when the bill closes.';
+}
+
+/** About what a share will be, once the receipt's service charge and tax are added to a meal (see `estimateShare`). */
+export const mealEstimateLine = (estimateSen: number): string => `With your share of the service charge and tax, about ${formatAmount(estimateSen)}.`;
+
 /** Where the viewer's own share of a closed bill stands; null while it is owed (the page shows I've paid). */
 export function shareStatusLine(share: { amountSen: number; paymentStatus: PaymentStatus }, payerName: string): string | null {
   if (share.amountSen === 0) return 'Nothing to pay';
@@ -121,9 +156,11 @@ export function shareStatusLine(share: { amountSen: number; paymentStatus: Payme
  * What to send someone who isn't on Kaboom, to ask for their share (review suggestion 4): a message to copy into a chat. They have
  * no address here, so the payer sends it. How to pay is the payer's own note, line breaks and all, when they have written one.
  */
-export function guestMessage(input: { name: string; billDescription: string; eventTitle: string; amountSen: number; payerName: string; payDetails: string }): string {
+export function guestMessage(input: { name: string; billDescription: string; eventTitle: string; amountSen: number; payerName: string; payDetails: string; made?: string }): string {
   const how = input.payDetails.trim() ? `How to pay ${input.payerName}: ${input.payDetails.trim()}` : `Please pay ${input.payerName} when you can.`;
-  return `Hi ${input.name}! Your share of ${input.billDescription} (${input.eventTitle}) is ${formatAmount(input.amountSen)}.\n\n${how}\n\nThanks!`;
+  // How the share comes about, when the receipt's service charge and tax are known: "(meal RM 40.00 + service charge RM 4.00 + tax RM 2.64)".
+  const made = input.made ? ` (${input.made})` : '';
+  return `Hi ${input.name}! Your share of ${input.billDescription} (${input.eventTitle}) is ${formatAmount(input.amountSen)}${made}.\n\n${how}\n\nThanks!`;
 }
 
 /** How a round of Remind everyone unpaid went, in one line. */

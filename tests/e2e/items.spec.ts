@@ -220,8 +220,11 @@ test.describe('without JavaScript', () => {
     await page.getByLabel('What it was').fill('Mamak');
     await page.getByLabel('Total').fill('40.00');
     await page.getByRole('button', { name: 'Save bill' }).click();
-    // Without script the folds are still folds; open them with a click, which needs none.
-    await page.getByText('Split by item', { exact: true }).click();
+    // Without script the folds are still folds; open them with a click, which needs none. (Centred first: on a phone the floating nav
+    // would otherwise sit over the fold when the click scrolls it to the bottom edge of the screen.)
+    const fold = page.getByText('Split by item', { exact: true });
+    await fold.evaluate(element => element.scrollIntoView({ block: 'center' }));
+    await fold.click();
     await page.getByLabel('Items, one to a line').fill('Roti canai 8.00\nTeh tarik 4.50');
     await page.getByRole('button', { name: 'Add items' }).click();
     await expect(page.getByText('2 items, RM 12.50.')).toBeVisible();

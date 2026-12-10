@@ -7,6 +7,7 @@ import { listMembers, listMembersByEvent, memberContext, requireMember, type Eve
 import { getPayQrOfParticipant, getProfileOfParticipant, type PayQr } from '../profiles';
 import type { SessionUser } from '../session';
 import { guestKey, memberKey, parsePersonKey } from './access';
+import { breakdownShares, type ShareParts } from './breakdown';
 import { itemPortions } from './item-split';
 import { netBetweenPeople, type Netted } from './net';
 
@@ -31,6 +32,11 @@ export interface BillPersonView {
   hasSlip: boolean;
   /** The ids of the items they ticked, on a bill split by item. */
   ticked: string[];
+  /**
+   * Once the bill is closed: how their share comes about from the receipt's service charge and tax, to the sen. Null when the
+   * bill has neither, is in another currency, or the numbers don't allow saying it honestly.
+   */
+  parts: ShareParts | null;
 }
 
 /** One item of a bill split by item, with who ticked it. */
@@ -55,6 +61,11 @@ export interface BillView {
   currency: string;
   /** The total in the bill's currency, in its smallest unit; null for a ringgit bill. Meals are in that currency too. */
   foreignTotal: number | null;
+  /** The receipt's service charge and tax, in the bill's currency; null when it has none. They are part of the total. */
+  serviceMinor: number | null;
+  taxMinor: number | null;
+  /** On a closed ringgit bill whose shares can be broken down: what the sen left after meals, service charge and tax are called. */
+  leftover: 'rounding' | 'other charges' | null;
   splitMode: 'by_meal' | 'equal';
   status: 'open' | 'closed';
   hasPhoto: boolean;
@@ -299,7 +310,16 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
     // Only the person who sent it, the payer and the organiser may know there is one.
     hasSlip: p.participantId !== null && withSlip.has(p.participantId) && (canManage || p.participantId === me.participantId),
     ticked: p.rowId ? ticksOfRow.get(p.rowId) ?? [] : [],
+    parts: null,
   }));
+  // How each share of a closed ringgit bill comes about, when the receipt's service charge or tax is known (the breakdown only
+  // explains the shares; the shares themselves were worked out at closing and don't change).
+  let leftover: BillView['leftover'] = null;
+  if (status === 'closed') {
+    const explained = breakdownShares({ ...bill, splitMode }, people.flatMap(p => (p.share ? [{ key: p.key, mealSen: p.mealSen, shareSen: p.share.amountSen }] : [])));
+    for (const person of people) person.parts = explained.parts.get(person.key) ?? null;
+    if (explained.parts.size > 0) leftover = explained.leftover;
+  }
   const approvedSen = sum(people.filter(p => p.status === 'approved').map(p => p.mealSen ?? 0));
   const waitingSen = sum(people.filter(p => p.status === 'waiting').map(p => p.mealSen ?? 0));
   const blocker = status === 'open' ? closeBlockerOf(splitMode, people) : { closeBlocker: null, peopleLeft: 0 };
@@ -312,6 +332,9 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
     totalSen: bill.totalSen,
     currency: bill.currency,
     foreignTotal: bill.foreignTotal,
+    serviceMinor: bill.serviceMinor,
+    taxMinor: bill.taxMinor,
+    leftover,
     splitMode,
     status,
     hasPhoto: photo !== undefined,

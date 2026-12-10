@@ -11,8 +11,11 @@ export interface BillFormValues {
   currency: string;
   /** The ringgit amount as typed; empty when the rate is to fill it in. */
   ringgit: string;
+  /** The receipt's service charge and tax, in the bill's currency, as typed; empty for none. */
+  service: string;
+  tax: string;
 }
-type FieldName = 'description' | 'total' | 'photo' | 'splitMode' | 'currency' | 'ringgit';
+type FieldName = 'description' | 'total' | 'photo' | 'splitMode' | 'currency' | 'ringgit' | 'service' | 'tax';
 
 interface FailedAction {
   code: string;
@@ -42,6 +45,8 @@ export function sentValues(sent: FormData, defaults: BillFormValues): BillFormVa
     payerParticipantId: text('payerParticipantId', defaults.payerParticipantId),
     currency: text('currency', defaults.currency),
     ringgit: text('ringgit', defaults.ringgit),
+    service: text('service', defaults.service),
+    tax: text('tax', defaults.tax),
   };
 }
 
@@ -50,7 +55,7 @@ export function placeErrors(error: FailedAction): { errors: Partial<Record<Field
   if (tooLarge(error)) return { errors: { photo: PHOTO_REFUSED } };
   if (error.type === 'AstroActionInputError') {
     const errors: Partial<Record<FieldName, string>> = {};
-    for (const name of ['description', 'total', 'photo', 'splitMode', 'currency', 'ringgit'] as const) errors[name] = error.fields?.[name]?.[0];
+    for (const name of ['description', 'total', 'photo', 'splitMode', 'currency', 'ringgit', 'service', 'tax'] as const) errors[name] = error.fields?.[name]?.[0];
     const placed = Object.values(errors).some(Boolean);
     return placed ? { errors } : { errors, formError: SOMETHING_WRONG };
   }

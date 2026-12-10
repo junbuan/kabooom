@@ -33,7 +33,11 @@ export type Notice =
   | (Base & { kind: 'event_cancelled' })
   | (Base & { kind: 'organiser_changed' })
   /** `to` is the people who owe; `amounts` says how much each owes, in sen. */
-  | (Base & { kind: 'bill_closed'; billId: string; billDescription: string; payerName: string; payerUserId: string | null; amounts: Record<string, number> })
+  | (Base & {
+    kind: 'bill_closed'; billId: string; billDescription: string; payerName: string; payerUserId: string | null; amounts: Record<string, number>;
+    /** How each one's share comes about from the receipt's service charge and tax ("meal RM 40.00 + service charge RM 4.00 + tax RM 2.64"), when it is known. */
+    breakdowns?: Record<string, string>;
+  })
   | (Base & { kind: 'said_paid'; billId: string; billDescription: string; amountSen: number })
   | (Base & { kind: 'meal_sent_back'; billId: string; billDescription: string; note: string | null });
 
@@ -72,6 +76,8 @@ export function noticeMessage(notice: Notice, recipientUserId: string, baseUrl: 
     case 'bill_closed': {
       const owed = formatAmount(notice.amounts[recipientUserId] ?? 0);
       const lines = [`You owe ${notice.payerName} ${owed}.`];
+      const made = notice.breakdowns?.[recipientUserId];
+      if (made) lines.push(`That is ${made}.`);
       if (payDetails) lines.push(`How to pay ${notice.payerName}: ${payDetails}`);
       return {
         subject: `${notice.billDescription}: you owe ${owed}`, headline: `${who} closed ${notice.billDescription} (${notice.eventTitle}).`,

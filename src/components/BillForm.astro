@@ -7,7 +7,7 @@ import Field from './Field.astro';
 // What it was (scripts/receipt.ts); without scripts it still works as a plain form. A bill can be in another
 // currency: its total is typed in that currency, and "In ringgit" is what everyone settles in (scripts/currency-form.ts
 // fills it from today's rate; without scripts it is left empty and the server fills it in).
-type FieldName = 'description' | 'total' | 'photo' | 'splitMode' | 'currency' | 'ringgit';
+type FieldName = 'description' | 'total' | 'photo' | 'splitMode' | 'currency' | 'ringgit' | 'service' | 'tax';
 
 interface Props {
   /** The action's query string, such as `?_action=bills.add`. */
@@ -16,7 +16,7 @@ interface Props {
   /** Set when editing. */
   billId?: string;
   scanUrl: string | null;
-  values: { description: string; total: string; splitMode: 'by_meal' | 'equal'; payerParticipantId: string; currency: string; ringgit: string };
+  values: { description: string; total: string; splitMode: 'by_meal' | 'equal'; payerParticipantId: string; currency: string; ringgit: string; service: string; tax: string };
   currencies: readonly Currency[];
   /** Editing: the currency is shown as text and sent as it was, because a bill's currency can't change. */
   fixedCurrency?: boolean;
@@ -84,6 +84,16 @@ const photoHelp = [scanUrl ? 'photo-hint' : null, errors.photo ? 'field-photo-er
       <p class="field-error" id="field-ringgit-error">{errors.ringgit}</p>
     </div>
   )}
+  {/* What the receipt lists besides the food, already in the Total (scripts/receipt.ts fills them in from the photo). Kaboom uses them to
+       show each person how their share comes about. Open when there is something in them to see. */}
+  <details class="extras" data-extras open={values.service !== '' || values.tax !== '' || errors.service || errors.tax ? true : undefined}>
+    <summary class="link-btn">Service charge and tax <span class="extras-note">(optional)</span></summary>
+    <p class="field-hint" id="extras-hint">Already in the total. Kaboom reads them off the receipt photo, and uses them to show each person how their share comes about.</p>
+    <div class="amount-row">
+      <Field label="Service charge" name="service" value={values.service} inputmode="decimal" autocomplete="off" placeholder="0.00" error={errors.service} />
+      <Field label="Tax" name="tax" value={values.tax} inputmode="decimal" autocomplete="off" placeholder="0.00" error={errors.tax} />
+    </div>
+  </details>
   {payers && (
     <div class="field">
       <label for="field-payer">Paid by</label>

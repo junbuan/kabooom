@@ -2,12 +2,13 @@
 import { actions } from 'astro:actions';
 import AppLayout from '../../../../../layouts/AppLayout.astro';
 import PaymentDetails from '../../../../../components/PaymentDetails.astro';
-import { billHeadline, billRateLine, claimantsText, closeHint, guestMessage, itemsSummary, lockedLine, personStatusLabel, portionLine, remindedLine, shareDetail, shareStatusLine, UNCLAIMED_NOTE, yourStatusLine } from '../../../../../lib/bills/copy';
+import { billHeadline, billRateLine, claimantsText, closeHint, guestMessage, includesLine, itemsSummary, lockedLine, mealEstimateLine, mealHint, personStatusLabel, portionLine, remindedLine, shareDetail, sharePartsText, shareStatusLine, UNCLAIMED_NOTE, yourStatusLine } from '../../../../../lib/bills/copy';
+import { estimateShare, type ShareParts } from '../../../../../lib/bills/breakdown';
 import { getBillForUser, type BillPersonView, type BillView } from '../../../../../lib/bills/read';
 import { getReceiptReader } from '../../../../../lib/receipts/reader';
 import { getDb } from '../../../../../lib/db/client';
 import { RuleError } from '../../../../../lib/errors';
-import { currencyOf, formatMinor, plainMinor, RINGGIT } from '../../../../../lib/currency';
+import { currencyOf, formatMinor, ownTotalOf, plainMinor, RINGGIT } from '../../../../../lib/currency';
 import { actionErrorMessage } from '../../../../../lib/messages';
 import { formatAmount } from '../../../../../lib/money';
 
@@ -60,6 +61,8 @@ const pool = bill.poolLeftSen >= 0 ? own(bill.poolLeftSen) : `${own(-bill.poolLe
 const mealTag = bill.currency === RINGGIT ? '' : ` (${bill.currency})`;
 const mealPlaceholder = currencyOf(bill.currency)?.decimals === 0 ? '0' : '0.00';
 const rateLine = billRateLine(bill);
+// What the receipt lists beside the food, already in the total: said at the top, and used to say about what a meal comes to once they are added.
+const includes = includesLine(bill);
 const you = bill.you;
 // Split by item: the meal comes from what each person ticks, so there is no box to type it in (Spec §3.6).
 const itemised = bill.items.length > 0;
@@ -70,8 +73,14 @@ const linesText = typeof sentLines === 'string' ? sentLines : '';
 // The payer may have the items read off the receipt photo, when a reader is set up and there are none yet.
 const canReadItems = manage && byMeal && !itemised && bill.hasPhoto && Boolean(getReceiptReader()?.readItems);
 const showMealForm = open && byMeal && you !== null && you.status !== 'not_on_bill' && !itemised;
+// About what your meal comes to with your share of the service charge and tax, before the bill closes (when the receipt lists them).
+const estimate = open && byMeal && you?.mealSen && you.status !== 'not_on_bill'
+  ? estimateShare({ mealMinor: you.mealSen, ownTotalMinor: ownTotalOf(bill), serviceMinor: bill.serviceMinor ?? 0, taxMinor: bill.taxMinor ?? 0, totalSen: bill.totalSen })
+  : null;
 const hint = manage ? closeHint(bill, bill.splitMode) : null;
 const participantOf = (person: BillPersonView) => person.key.replace(/^member:/, '');
+// How a share comes about, in pieces that each stay on one line: "service charge RM 7.00" never breaks after "RM".
+const partsOf = (parts: ShareParts) => sharePartsText(parts, bill.leftover).split(' + ');
 // Two or more meals waiting for you to approve: one button for all of them, each as shown (review F3, suggestion 9).
 const waitingMeals = manage && byMeal ? bill.people.filter(person => person.status === 'waiting' && person.mealSen !== null) : [];
 // Closed: what the viewer owes, if anything. The payer's own share was paid when they paid the bill.
@@ -102,6 +111,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
         <h1 class="page-title">{bill.description}</h1>
         <p class="bill-total">{billHeadline(bill)}</p>
       </div>
+      {includes && <p class="bill-includes">{includes}</p>}
       {rateLine && <p class="rate-line">{rateLine}</p>}
       <p class="bill-meta">{meta}</p>
       {(bill.hasPhoto || manage) && (
@@ -140,7 +150,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
         <input type="hidden" name="billId" value={bill.id} />
         <div class="field">
           <label for="your-meal">{`Your meal${mealTag}`}</label>
-          <input id="your-meal" name="meal" inputmode="decimal" autocomplete="off" placeholder={mealPlaceholder} required value={you.mealSen === null ? '' : plainMinor(you.mealSen, bill.currency)} />
+          <input id="your-meal" name="meal" inputmode="decimal" autocomplete="off" placeholder={mealPlaceholder} required aria-describedby="meal-hint" value={you.mealSen === null ? '' : plainMinor(you.mealSen, bill.currency)} />
         </div>
         <div class="meal-buttons">
           <button class="btn" type="submit" name="op" value="enterMeal">Save</button>
@@ -160,6 +170,9 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
             <button class="link-btn" type="submit">{you.status === 'not_on_bill' ? 'Put me back' : "I'm not on this bill"}</button>
           </form>
         )}
+        {/* Whether to type the service charge and tax in: no, Kaboom adds each person's share (review #7). */}
+        {showMealForm && <p class="field-hint entry-note" id="meal-hint">{mealHint(bill)}</p>}
+        {estimate !== null && <p class="your-estimate entry-note">{mealEstimateLine(estimate)}</p>}
       </section>
     )}
 
@@ -394,7 +407,9 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
         {myShare && you && (
           <section class="your-share" aria-label="Your share">
             <p class="your-share-amount">{`Your share ${formatAmount(myShare.amountSen)}`}</p>
-            {byMeal && you.mealSen !== null && <p class="share-detail">{shareDetail(you.mealSen, myShare.amountSen, bill.currency)}</p>}
+            {you.parts
+              ? <p class="share-detail">({partsOf(you.parts).map((part, i) => <>{i > 0 && ' + '}<span class="nowrap">{part}</span></>)})</p>
+              : byMeal && you.mealSen !== null && <p class="share-detail">{shareDetail(you.mealSen, myShare.amountSen, bill.currency)}</p>}
             {myShare.paymentStatus === 'owed' && (
               <form class="slip-form" method="POST" action={act} enctype="multipart/form-data">
                 <input type="hidden" name="op" value="iPaid" />
@@ -447,6 +462,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
             {bill.people.map(person => person.share && (
               <li>
                 <span class="share-line"><span class="share-name">{person.name}</span> <span class="amount">{formatAmount(person.share.amountSen)}</span></span>
+                {person.parts && <span class="share-parts">{partsOf(person.parts).map((part, i) => <>{i > 0 && ' + '}<span class="nowrap">{part}</span></>)}</span>}
                 {/* The payer and the organiser see where each share stands, and settle it. */}
                 {bill.canManage && (
                   <span class="share-settle">
@@ -509,7 +525,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                     <div class="confirm-body">
                       <p>{`Send this to ${person.name}:`}</p>
                       <div class="link-box" data-share-link data-share-text data-share-title={`Message for ${person.name}`}>
-                        <textarea class="message-input" rows="6" readonly data-link-input aria-label={`Message for ${person.name}`}>{guestMessage({ name: person.name, billDescription: bill.description, eventTitle: bill.eventTitle, amountSen: person.share.amountSen, payerName: bill.payer.name, payDetails: bill.payer.payDetails })}</textarea>
+                        <textarea class="message-input" rows="6" readonly data-link-input aria-label={`Message for ${person.name}`}>{guestMessage({ name: person.name, billDescription: bill.description, eventTitle: bill.eventTitle, amountSen: person.share.amountSen, payerName: bill.payer.name, payDetails: bill.payer.payDetails, made: person.parts ? sharePartsText(person.parts, bill.leftover) : undefined })}</textarea>
                         <div class="link-actions">
                           <button class="btn small" type="button" data-copy-link hidden>Copy message</button>
                           <button class="btn secondary small" type="button" data-share-button hidden>Share…</button>

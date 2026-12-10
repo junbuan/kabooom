@@ -6,7 +6,10 @@ import { selectReceiptReader } from '../../src/lib/receipts/reader';
 const photo = { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 250]), contentType: 'image/jpeg' };
 const INSTRUCTION = 'Read this receipt. Return the final amount payable (after service charge, SST and any rounding adjustment) as "total", '
   + 'written as digits with a dot before the cents and no currency, like 1234.50; the currency as "currency", its ISO 4217 code, like MYR for '
-  + 'Malaysian ringgit, which receipts print as RM, or CHF; and the shop\'s name as "merchant". If this isn\'t a receipt or the total can\'t be read, leave "total" empty.';
+  + 'Malaysian ringgit, which receipts print as RM, or CHF; and the shop\'s name as "merchant". Also return, written the same way, the service '
+  + 'charge as "service_charge" and the tax (SST, GST, VAT or service tax) as "tax", each exactly as the receipt prints it on a line of its own. '
+  + 'Leave either empty if the receipt doesn\'t print it as a separate amount; never work one out, and never put one inside the other. '
+  + 'If this isn\'t a receipt or the total can\'t be read, leave "total" empty.';
 const answering = (text: string | undefined) => vi.fn<GenerateFn>(async () => ({ text }));
 
 describe('parseGeminiAnswer', () => {
@@ -57,6 +60,25 @@ describe('parseGeminiAnswer', () => {
   });
 });
 
+// The service charge and tax a receipt lists on lines of their own: read the way the total is, and only believed when they fit.
+describe('parseGeminiAnswer: service charge and tax', () => {
+  it.each([
+    ['{"total":"275.50","service_charge":"25.00","tax":"15.00"}', { total: 27550, currency: 'MYR', merchant: null, service: 2500, tax: 1500 }],
+    ['{"total":"275.50","service_charge":"25.00","tax":""}', { total: 27550, currency: 'MYR', merchant: null, service: 2500 }],
+    ['{"total":"275.50","tax":"RM 15.00"}', { total: 27550, currency: 'MYR', merchant: null, tax: 1500 }],
+    ['{"total":"275.50","service_charge":25,"tax":15.5}', { total: 27550, currency: 'MYR', merchant: null, service: 2500, tax: 1550 }],
+    // None printed, or not an amount, or nothing: the reading is just as before.
+    ['{"total":"275.50","service_charge":"","tax":null}', { total: 27550, currency: 'MYR', merchant: null }],
+    ['{"total":"275.50","service_charge":"none","tax":"0.00"}', { total: 27550, currency: 'MYR', merchant: null }],
+    // Not believed: together they would be the whole bill or more, so both go and the total is still read.
+    ['{"total":"275.50","service_charge":"200.00","tax":"100.00"}', { total: 27550, currency: 'MYR', merchant: null }],
+    ['{"total":"275.50","service_charge":"275.50"}', { total: 27550, currency: 'MYR', merchant: null }],
+    // In the receipt's own currency.
+    ['{"total":"54.50","currency":"CHF","service_charge":"4.50"}', { total: 5450, currency: 'CHF', merchant: null, service: 450 }],
+    ['{"total":"1500","currency":"JPY","tax":"136"}', { total: 1500, currency: 'JPY', merchant: null, tax: 136 }],
+  ])('%s', (text, reading) => expect(parseGeminiAnswer(text)).toEqual(reading));
+});
+
 describe('the Gemini reader', () => {
   it('sends the photo and asks for JSON', async () => {
     const generate = answering('{"total":"275.50","currency":"MYR","merchant":"Haidilao SS15"}');
@@ -75,6 +97,8 @@ describe('the Gemini reader', () => {
         total: { type: 'string', description: 'The final amount payable, as digits with a dot before the cents and no currency, like 1234.50' },
         currency: { type: 'string', description: 'The ISO 4217 currency code, like MYR or CHF' },
         merchant: { type: 'string', description: "The shop's name" },
+        service_charge: { type: 'string', description: 'The service charge printed on its own line, as digits with a dot before the cents and no currency, like 25.00; empty if there is none' },
+        tax: { type: 'string', description: 'The tax (SST, GST, VAT or service tax) printed on its own line, as digits with a dot before the cents and no currency, like 15.00; empty if there is none' },
       },
       required: ['total'],
     });
@@ -192,6 +216,19 @@ describe('choosing the reader', () => {
     expect(await fake!.read(photo)).toEqual({ total: 27550, currency: 'MYR', merchant: 'Test Restaurant' });
     expect(selectReceiptReader({})).toBeNull();
     expect(selectReceiptReader({ GEMINI_API_KEY: '', RECEIPT_FAKE_TOTAL: '' })).toBeNull();
+  });
+
+  it('the fake reader can list a service charge and tax too, in its own currency', async () => {
+    const reader = selectReceiptReader({ RECEIPT_FAKE_TOTAL: '275.50', RECEIPT_FAKE_SERVICE: '23.85', RECEIPT_FAKE_TAX: '13.15' })!;
+    expect(await reader.read(photo)).toEqual({ total: 27550, currency: 'MYR', merchant: 'Test Restaurant', service: 2385, tax: 1315 });
+    expect(await selectReceiptReader({ RECEIPT_FAKE_TOTAL: '54.50', RECEIPT_FAKE_CURRENCY: 'CHF', RECEIPT_FAKE_SERVICE: '4.50' })!.read(photo))
+      .toEqual({ total: 5450, currency: 'CHF', merchant: 'Test Restaurant', service: 450 });
+  });
+
+  it('a fake service charge or tax that is not an amount, or is too much, is a setup mistake', () => {
+    expect(() => createFakeReader('275.50', 'MYR', undefined, 'lots')).toThrow('RECEIPT_FAKE_SERVICE must be an amount, like 25.00');
+    expect(() => createFakeReader('275.50', 'MYR', undefined, undefined, '0')).toThrow('RECEIPT_FAKE_TAX must be an amount, like 25.00');
+    expect(() => createFakeReader('275.50', 'MYR', undefined, '200.00', '100.00')).toThrow('must come to less than RECEIPT_FAKE_TOTAL');
   });
 
   it('a fake total that is not an amount is a setup mistake', () => {

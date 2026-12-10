@@ -18,6 +18,9 @@ export interface BillContext {
   currency: string;
   foreignTotal: number | null;
   ownTotal: number;
+  /** The receipt's service charge and tax in the bill's currency; null when it has none. */
+  serviceMinor: number | null;
+  taxMinor: number | null;
   payerParticipantId: string;
   actorParticipantId: string;
   actorIsOrganiser: boolean;
@@ -44,6 +47,8 @@ export async function withBillLock<T>(db: Db, actor: SessionUser, billId: string
       currency: bill.currency,
       foreignTotal: bill.foreignTotal,
       ownTotal: ownTotalOf(bill),
+      serviceMinor: bill.serviceMinor,
+      taxMinor: bill.taxMinor,
       payerParticipantId: bill.payerParticipantId,
       actorParticipantId: me.participantId,
       actorIsOrganiser: me.isOrganiser,

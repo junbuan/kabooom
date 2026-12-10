@@ -9,7 +9,8 @@ import type { Notice } from '../notify';
 import { MAX_PHOTO_BYTES, sniffImageType } from '../receipts/photo';
 import type { SessionUser } from '../session';
 import { memberKey, mustManage, parsePersonKey, withBillLock, type BillContext } from './access';
-import { closeBlockerText } from './copy';
+import { breakdownShares } from './breakdown';
+import { closeBlockerText, sharePartsText } from './copy';
 import { accountsOf, recordBillActivity, subjectOf } from './log';
 import { closeBlockerOf, loadOpenPeople, someonePaid, type PaymentStatus } from './read';
 import { splitByMeal, splitEqually } from './split';
@@ -78,10 +79,19 @@ export async function closeBill(db: Db, actor: SessionUser, billId: string, outb
       owingSen: owing.reduce((sum, person) => sum + amounts.get(person.key)!, 0),
     }, facts => [facts.hostUserId, facts.payerUserId, ...[...accounts.values()].map(account => account.userId)], { perRecipient });
     const amountsOwed = Object.fromEntries(Object.entries(perRecipient).map(([userId, details]) => [userId, details.yourShareSen!]));
+    // How each one's share comes about, when the receipt's service charge or tax is known: said in their email too.
+    const explained = breakdownShares(bill, sharing.map(person => ({ key: person.key, mealSen: person.mealSen, shareSen: amounts.get(person.key)! })));
+    const breakdowns: Record<string, string> = {};
+    for (const person of owing) {
+      const account = person.participantId ? accounts.get(person.participantId) : undefined;
+      const parts = explained.parts.get(person.key);
+      if (account && parts) breakdowns[account.userId] = sharePartsText(parts, explained.leftover);
+    }
     if (Object.keys(amountsOwed).length > 0) {
       outbox?.push({
         kind: 'bill_closed', eventId: bill.eventId, billId: bill.billId, actorUserId: actor.id, actorName: actor.name, eventTitle: facts.eventTitle,
         billDescription: facts.billDescription, payerName: facts.payerName, payerUserId: facts.payerUserId, to: Object.keys(amountsOwed), amounts: amountsOwed,
+        ...(Object.keys(breakdowns).length > 0 ? { breakdowns } : {}),
       });
     }
   });

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { actionErrorMessage } from '../../src/lib/messages';
-import { billCountText, claimantsText, itemsSummary, portionLine, billHeadline, billStatesLine, billLine, debtLine, debtNote, billRateLine, billStatusLine, billTotalText, totalsLine, yourStatusLine, youOweNote, closeHint, guestMessage, lockedLine, personStatusLabel, remindedLine, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
+import { billCountText, claimantsText, itemsSummary, portionLine, billHeadline, billStatesLine, billLine, debtLine, debtNote, billRateLine, billStatusLine, billTotalText, totalsLine, yourStatusLine, youOweNote, closeHint, guestMessage, lockedLine, personStatusLabel, remindedLine, positionLine, shareDetail, shareStatusLine, sharePartsText, includesLine, mealHint, mealEstimateLine } from '../../src/lib/bills/copy';
 import type { BillPosition } from '../../src/lib/bills/read';
 
 describe('positionLine', () => {
@@ -244,3 +244,38 @@ describe('split by item', () => {
     expect(portionLine({ amountMinor: 120000, claimants: [who('Fariq', true), who('Mei')], yourPortionMinor: 60000 }, 'JPY')).toBe('Your part: JPY 60,000 of JPY 120,000, shared by 2');
   });
 });
+
+// The receipt's service charge and tax, and how a share comes about from them.
+describe('how a share comes about', () => {
+  it('writes the parts that are there, and leaves out the ones that are not', () => {
+    expect(sharePartsText({ meal: 4000, service: 400, tax: 264, other: 0 })).toBe('meal RM 40.00 + service charge RM 4.00 + tax RM 2.64');
+    expect(sharePartsText({ meal: 4000, service: 400, tax: 0, other: 0 })).toBe('meal RM 40.00 + service charge RM 4.00');
+    expect(sharePartsText({ meal: 4000, service: 0, tax: 240, other: 0 })).toBe('meal RM 40.00 + tax RM 2.40');
+    expect(sharePartsText({ meal: 4000, service: 400, tax: 264, other: 2 })).toBe('meal RM 40.00 + service charge RM 4.00 + tax RM 2.64 + rounding RM 0.02');
+    expect(sharePartsText({ meal: 4000, service: 400, tax: 264, other: 250 }, 'other charges')).toBe('meal RM 40.00 + service charge RM 4.00 + tax RM 2.64 + other charges RM 2.50');
+  });
+
+  it('says what the total includes, in the bill\'s own currency', () => {
+    expect(includesLine({ serviceMinor: 2500, taxMinor: 1500, currency: 'MYR' })).toBe('Includes RM 25.00 service charge and RM 15.00 tax');
+    expect(includesLine({ serviceMinor: 2500, taxMinor: null, currency: 'MYR' })).toBe('Includes RM 25.00 service charge');
+    expect(includesLine({ serviceMinor: null, taxMinor: 136, currency: 'JPY' })).toBe('Includes JPY 136 tax');
+    expect(includesLine({ serviceMinor: null, taxMinor: null, currency: 'MYR' })).toBeNull();
+  });
+
+  it('tells people not to type the service charge and tax in, and that Kaboom adds their share', () => {
+    expect(mealHint({ serviceMinor: 2500, taxMinor: 1500, currency: 'MYR' }))
+      .toBe('As printed on the receipt, without the service charge and tax: Kaboom adds your share of them.');
+    expect(mealHint({ serviceMinor: null, taxMinor: null, currency: 'MYR' }))
+      .toBe('As printed on the receipt, without any service charge or tax: they are shared out in proportion when the bill closes.');
+  });
+
+  it('says about what a meal comes to with them', () => expect(mealEstimateLine(4664)).toBe('With your share of the service charge and tax, about RM 46.64.'));
+
+  it('puts how a guest\'s share comes about into the message to them', () => {
+    const input = { name: 'Uncle Lim', billDescription: 'Haidilao SS15', eventTitle: 'Steamboat Night', amountSen: 4664, payerName: 'Aina', payDetails: '' };
+    expect(guestMessage({ ...input, made: 'meal RM 40.00 + service charge RM 4.00 + tax RM 2.64' }))
+      .toBe('Hi Uncle Lim! Your share of Haidilao SS15 (Steamboat Night) is RM 46.64 (meal RM 40.00 + service charge RM 4.00 + tax RM 2.64).\n\nPlease pay Aina when you can.\n\nThanks!');
+    expect(guestMessage(input)).toContain('is RM 46.64.\n\n');
+  });
+});
+
