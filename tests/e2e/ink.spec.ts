@@ -172,7 +172,7 @@ test('the arrow at the end of every kind of row is the chevron in the muted ink,
   const rows = ['.bill-row', '.event-rows .event-tile.compact', '.todo-link', '.log-link'];
   const arrowOf = (selector: string) => page.locator(selector).evaluate(node => {
     const style = getComputedStyle(node, '::after');
-    return { text: style.content, width: style.width, height: style.height, ink: style.backgroundColor, mask: style.maskImage || style.webkitMaskImage };
+    return { text: style.content, width: style.width, height: style.height, ink: style.backgroundColor, mask: style.maskImage };
   });
 
   for (const selector of rows) {
