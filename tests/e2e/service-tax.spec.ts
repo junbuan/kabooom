@@ -94,10 +94,10 @@ test('a bill with a service charge and tax says how each share comes about, and 
   // Aina: everyone's, each under their name, adding up to the bill.
   await expect(host.getByText('Includes RM 10.00 service charge and RM 6.60 tax')).toBeVisible();
   const everyone = host.getByRole('region', { name: 'Everyone' });
-  await expect(everyone.locator('li', { hasText: 'Aina' })).toContainText('RM 81.62');
-  await expect(everyone.locator('li', { hasText: 'Aina' })).toContainText('meal RM 70.00 + service charge RM 7.00 + tax RM 4.62');
-  await expect(everyone.locator('li', { hasText: 'Fariq' })).toContainText('RM 34.98');
-  await expect(everyone.locator('li', { hasText: 'Fariq' })).toContainText('meal RM 30.00 + service charge RM 3.00 + tax RM 1.98');
+  await expect(everyone.locator('li', { hasText: /^Aina/ })).toContainText('RM 81.62');
+  await expect(everyone.locator('li', { hasText: /^Aina/ })).toContainText('meal RM 70.00 + service charge RM 7.00 + tax RM 4.62');
+  await expect(everyone.locator('li', { hasText: /^Fariq/ })).toContainText('RM 34.98');
+  await expect(everyone.locator('li', { hasText: /^Fariq/ })).toContainText('meal RM 30.00 + service charge RM 3.00 + tax RM 1.98');
   await expectAccessible(host);
 });
 
@@ -111,6 +111,7 @@ test('the service charge and tax can be changed on the bill, and a total below t
   await page.getByRole('button', { name: 'Save bill' }).click();
   await expect(page.getByText('Includes RM 10.00 service charge')).toBeVisible();
 
+  await page.getByLabel('More actions').click();
   await page.getByRole('link', { name: 'Edit', exact: true }).click();
   // Open, because there is something in it.
   await expect(page.getByLabel('Service charge')).toHaveValue('10.00');

@@ -8,5 +8,11 @@ import ErrorPanel from '../components/ErrorPanel.astro';
 const retry = Astro.url.pathname + Astro.url.search;
 ---
 <PlainLayout title="Something went wrong">
-  <ErrorPanel heading="Something went wrong" text="Kaboom couldn't load this page. It may just be waking up." href={retry} label="Try again" reload />
+  <ErrorPanel
+    heading="Something went wrong"
+    text="Kaboom couldn't load this page. It may just be waking up: it sleeps when nobody has used it for a while, and takes a few seconds to start. Try again in a moment."
+    href={retry}
+    label="Try again"
+    reload
+  />
 </PlainLayout>

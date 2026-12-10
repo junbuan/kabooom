@@ -171,7 +171,7 @@ test.describe('a bill in francs', () => {
     await aina.goto('/notifications?mine=1');
     await expect(log(aina)).toContainText("You approved Fariq's meal on Berghotel: CHF 20.00.");
     await aina.goto(billUrl);
-    await expect(aina.locator('.pool-line', { hasText: 'Left in the pool' })).toContainText('CHF 34.50');
+    await expect(aina.locator('.pool-line', { hasText: 'Not yet claimed' })).toContainText('CHF 34.50');
     await aina.getByLabel('Your meal (CHF)').fill('34.50');
     await aina.getByRole('button', { name: 'Save' }).first().click();
     await aina.getByRole('button', { name: 'Close bill' }).click();
@@ -206,6 +206,7 @@ test.describe('a bill in francs', () => {
   test('editing the total scales the ringgit amount', async ({ browser }) => {
     const { aina, eventUrl } = await steamboat(browser);
     await addBerghotel(aina, eventUrl);
+    await aina.getByLabel('More actions').click();
     await aina.getByRole('link', { name: 'Edit' }).click();
     // The currency can't change: it is shown, not chosen.
     await expect(aina.getByLabel('Currency')).toHaveCount(0);

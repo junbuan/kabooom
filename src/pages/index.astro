@@ -1,6 +1,7 @@
 ---
 import AppLayout from '../layouts/AppLayout.astro';
 import PlainLayout from '../layouts/PlainLayout.astro';
+import Icon from '../components/Icon.astro';
 import Logo from '../components/Logo.astro';
 import BillRow from '../components/BillRow.astro';
 import EventTile from '../components/EventTile.astro';
@@ -9,6 +10,7 @@ import NetList from '../components/NetList.astro';
 import { billLine, billStatusLine, totalsLine } from '../lib/bills/copy';
 import { listNetBalances, userKey } from '../lib/bills/net';
 import { listPendingBills } from '../lib/bills/read';
+import { googleEnabled } from '../lib/auth';
 import { getDb } from '../lib/db/client';
 import { listEventsForUser } from '../lib/events';
 
@@ -23,6 +25,8 @@ const bills = pending?.bills ?? [];
 const nothing = comingUp.length + invitations.length + bills.length === 0;
 // Deleting an account lands here, signed out, and says it is done (review #19).
 const accountDeleted = Astro.url.searchParams.get('accountDeleted') === '1';
+// What signing in takes, said under the button: nobody has to make a password.
+const signInWays = googleEnabled() ? 'No password: sign in with Google or a 6-digit code emailed to you.' : 'No password: sign in with a 6-digit code emailed to you.';
 
 // Only what works today. Something not built yet is named once, as coming soon; nothing is waiting now.
 const features = [
@@ -36,7 +40,11 @@ const features = [
 ---
 {user ? (
   <AppLayout title="Home">
-    <h1 class="page-title">{`Hi, ${user.name}`}</h1>
+    <div class="section-head">
+      <h1 class="page-title">{`Hi, ${user.name}`}</h1>
+      {/* Starting an outing is the one thing Home is for: a button here, not Events then New event. With nothing planned the empty state below has its own. */}
+      {!nothing && <div class="head-actions"><a class="btn" href="/events/new" data-lift><Icon name="plus" /> New event</a></div>}
+    </div>
     {nothing ? (
       <div class="events-empty">
         <p class="empty">Nothing planned yet.</p>
@@ -93,7 +101,10 @@ const features = [
         {/* The spaces live inside the separators: Astro drops whitespace-only gaps between elements. */}
         <h1 class="tagline"><span class="t1">Plan it</span><span class="dot"> · </span><span class="t2">Split it</span><span class="dot"> · </span><span class="t3">Settle it</span></h1>
         <p class="pitch">Kaboom is a free app that helps friends plan outings, split the bill to the sen and settle up.</p>
-        <a class="btn" href="/signin" data-lift>Sign in</a>
+        <div class="landing-cta">
+          <a class="btn" href="/signin" data-lift>Get started, it's free</a>
+          <p class="landing-note">{signInWays} <a href="/signin">Already have an account? Sign in</a></p>
+        </div>
       </header>
       <section class="tiles" aria-label="What Kaboom does">
         {features.map(feature => (
@@ -102,6 +113,15 @@ const features = [
             <p>{feature.text}</p>
           </div>
         ))}
+      </section>
+      {/* The page used to end after the last blurb with nowhere to go: the way in is here again, for someone who has read it all. */}
+      <section class="landing-end" aria-labelledby="landing-end-heading">
+        <h2 id="landing-end-heading">Plan the next one in Kaboom</h2>
+        <p>Free, and it takes a minute to start.</p>
+        <div class="landing-cta">
+          <a class="btn" href="/signin" data-lift>Get started, it's free</a>
+          <p class="landing-note">{signInWays}</p>
+        </div>
       </section>
     </div>
   </PlainLayout>

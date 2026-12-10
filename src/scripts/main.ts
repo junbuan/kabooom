@@ -5,12 +5,14 @@ import { initLift } from './lift';
 import { initMorph } from './morph';
 import { initNotifications } from './notifications';
 import { initPendingAnswers } from './pending-answer';
+import { initProgress } from './progress';
 import { registerOfflinePage } from './offline';
 import { initRail } from './rail';
 import { initPhotoShrink, initReceiptForm } from './receipt';
 import { initShareLinks } from './share-link';
 import { initSubmitOnce } from './submit-once';
 import { initContentSwap } from './swap';
+import { initCopyText } from './copy-text';
 
 const env = {
   canHover: matchMedia('(hover: hover)').matches,
@@ -27,6 +29,7 @@ function setUpRail(): void {
   initRail(nav, env);
 }
 
+initProgress();
 setUpRail();
 // Order matters: the content swap is installed first, then the morph wraps it.
 initContentSwap(swapFunctions);
@@ -45,4 +48,5 @@ document.addEventListener('astro:page-load', () => {
   initShareLinks();
   initNotifications();
   initPendingAnswers();
+  initCopyText();
 });

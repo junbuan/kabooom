@@ -549,6 +549,13 @@ export async function lastBillCurrency(db: Db, eventId: string): Promise<string>
   return latest?.currency ?? 'MYR';
 }
 
+/** How an event's most recent bill was split, which the next Add a bill form starts on, like its currency; by meal when it has none. */
+export async function lastBillSplitMode(db: Db, eventId: string): Promise<'by_meal' | 'equal'> {
+  const [latest] = await db.select({ splitMode: bills.splitMode }).from(bills).where(eq(bills.eventId, eventId))
+    .orderBy(desc(bills.createdAt), desc(bills.id)).limit(1);
+  return latest?.splitMode === 'equal' ? 'equal' : 'by_meal';
+}
+
 /** An event's bills, newest first, each with where the actor stands, plus the totals for that event (Bill split §6.9). */
 export async function listBillsForEvent(
   db: Db,

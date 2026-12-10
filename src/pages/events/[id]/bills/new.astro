@@ -2,7 +2,7 @@
 import { actions } from 'astro:actions';
 import AppLayout from '../../../../layouts/AppLayout.astro';
 import BillForm from '../../../../components/BillForm.astro';
-import { getBillForUser, lastBillCurrency } from '../../../../lib/bills/read';
+import { getBillForUser, lastBillCurrency, lastBillSplitMode } from '../../../../lib/bills/read';
 import { canReread, placeErrors, sentValues, type BillFormValues } from '../../../../lib/bills/form';
 import { CURRENCIES, RINGGIT } from '../../../../lib/currency';
 import { getDb } from '../../../../lib/db/client';
@@ -27,9 +27,10 @@ try {
 // Bills are for people who have joined; someone only invited sees the same 404 as an outsider.
 if (!event.you.joined) return new Response(null, { status: 404 });
 
-// The bill starts on the currency of the last one in this event: a trip is usually spent in one.
+// The bill starts on the currency of the last one in this event: a trip is usually spent in one...
+// ...and on how the last one was split: a group that splits equally doesn't switch it back every time.
 let values: BillFormValues = {
-  description: '', total: '', splitMode: 'by_meal', payerParticipantId: event.you.participantId, ringgit: '', service: '', tax: '',
+  description: '', total: '', splitMode: await lastBillSplitMode(getDb(), event.id), payerParticipantId: event.you.participantId, ringgit: '', service: '', tax: '',
   currency: await lastBillCurrency(getDb(), event.id),
 };
 let carried: { currency: string; reason: string } | null = values.currency === RINGGIT ? null : { currency: values.currency, reason: 'the last bill in this event' };

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { actionErrorMessage } from '../../src/lib/messages';
-import { billCountText, claimantsText, itemsSummary, portionLine, billHeadline, billStatesLine, billLine, debtLine, debtNote, billRateLine, billStatusLine, billTotalText, totalsLine, yourStatusLine, youOweNote, closeHint, guestMessage, lockedLine, personStatusLabel, remindedLine, positionLine, shareDetail, shareStatusLine, sharePartsText, includesLine, mealHint, mealEstimateLine } from '../../src/lib/bills/copy';
+import { billCountText, claimantsText, itemsSummary, portionLine, billHeadline, billStatesLine, billLine, debtLine, debtNote, billRateLine, billStatusLine, billTotalText, totalsLine, yourStatusLine, youOweNote, closeHint, guestMessage, lockedLine, personStatusLabel, remindedLine, positionLine, shareDetail, shareStatusLine, sharePartsText, includesLine, mealHint, mealEstimateLine, nextStepOf } from '../../src/lib/bills/copy';
 import type { BillPosition } from '../../src/lib/bills/read';
 
 describe('positionLine', () => {
@@ -276,6 +276,27 @@ describe('how a share comes about', () => {
     expect(guestMessage({ ...input, made: 'meal RM 40.00 + service charge RM 4.00 + tax RM 2.64' }))
       .toBe('Hi Uncle Lim! Your share of Haidilao SS15 (Steamboat Night) is RM 46.64 (meal RM 40.00 + service charge RM 4.00 + tax RM 2.64).\n\nPlease pay Aina when you can.\n\nThanks!');
     expect(guestMessage(input)).toContain('is RM 46.64.\n\n');
+  });
+});
+
+// The next step for whoever runs an open bill, kept at the top as they scroll (review #7).
+describe('nextStepOf', () => {
+  const view = (closeBlocker: Parameters<typeof nextStepOf>[0]['closeBlocker'], peopleLeft = 0) => ({ closeBlocker, peopleLeft });
+
+  it('says to approve what is waiting, first, however the rest stands', () => {
+    expect(nextStepOf(view('people_left', 3), 1, false)).toEqual({ kind: 'approve', count: 1, text: '1 meal waiting for you' });
+    expect(nextStepOf(view('people_left', 3), 4, false)).toEqual({ kind: 'approve', count: 4, text: '4 meals waiting for you' });
+    expect(nextStepOf(view(null), 2, true)).toEqual({ kind: 'approve', count: 2, text: '2 meals waiting for you' });
+  });
+  it('says the bill is ready to close when nothing waits and nobody is left', () => expect(nextStepOf(view(null), 0, false)).toEqual({ kind: 'close', text: 'Ready to close' }));
+  it('says who is being waited for, by meal and by item', () => {
+    expect(nextStepOf(view('people_left', 1), 0, false)).toEqual({ kind: 'wait', text: 'Waiting for 1 person to enter their meal' });
+    expect(nextStepOf(view('people_left', 3), 0, false)).toEqual({ kind: 'wait', text: 'Waiting for 3 people to enter their meals' });
+    expect(nextStepOf(view('people_left', 2), 0, true)).toEqual({ kind: 'wait', text: 'Waiting for 2 people to tick what they had' });
+  });
+  it('says when nobody has entered anything, and has nothing to say when nobody is on the bill', () => {
+    expect(nextStepOf(view('nothing_entered'), 0, false)).toEqual({ kind: 'wait', text: 'Nobody has entered a meal yet' });
+    expect(nextStepOf(view('nobody_on_bill'), 0, false)).toBeNull();
   });
 });
 

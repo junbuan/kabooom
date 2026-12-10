@@ -86,6 +86,31 @@ export function closeBlockerText(closeBlocker: CloseBlocker, peopleLeft: number)
   }
 }
 
+/** What the person who runs an open bill should do next: the line under the bill's title that follows them down the page. */
+export type NextStep =
+  /** Meals are waiting for approval. */
+  | { kind: 'approve'; count: number; text: string }
+  | { kind: 'close'; text: string }
+  /** Something other people have to do first. */
+  | { kind: 'wait'; text: string };
+
+/**
+ * The next step for the payer or the organiser of an open bill: approve what is waiting, then close it, or say what is being waited for.
+ * `waiting` is how many meals wait for approval; null when there is nothing to say (nobody is on the bill).
+ */
+export function nextStepOf(view: Pick<BillView, 'closeBlocker' | 'peopleLeft'>, waiting: number, byItem: boolean): NextStep | null {
+  if (waiting > 0) return { kind: 'approve', count: waiting, text: waiting === 1 ? '1 meal waiting for you' : `${waiting} meals waiting for you` };
+  switch (view.closeBlocker) {
+    case null: return { kind: 'close', text: 'Ready to close' };
+    case 'people_left': {
+      const people = view.peopleLeft === 1 ? '1 person' : `${view.peopleLeft} people`;
+      return { kind: 'wait', text: byItem ? `Waiting for ${people} to tick what they had` : `Waiting for ${people} to enter their ${view.peopleLeft === 1 ? 'meal' : 'meals'}` };
+    }
+    case 'nothing_entered': return { kind: 'wait', text: 'Nobody has entered a meal yet' };
+    case 'nobody_on_bill': return null;
+  }
+}
+
 /** Why the bill can't close yet, or a warning before closing it; null when there's nothing to say. */
 export function closeHint(
   view: Pick<BillView, 'closeBlocker' | 'peopleLeft' | 'poolLeftSen'>,

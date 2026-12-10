@@ -52,6 +52,8 @@ async function itemisedBill(page: Page, eventUrl: string, title: string, total: 
   await page.getByRole('link', { name: 'Add a bill' }).click();
   await page.getByLabel('What it was').fill(title);
   await page.getByLabel('Total').fill(total);
+  // A new bill starts as the event's last one was split (equally, here), so by meal is asked for.
+  await page.getByLabel('By what each person ate').check();
   await page.getByRole('button', { name: 'Save bill' }).click();
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
   const billUrl = page.url();

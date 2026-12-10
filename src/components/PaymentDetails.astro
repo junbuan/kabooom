@@ -1,4 +1,5 @@
 ---
+import { copyValuesOf } from '../lib/bills/pay-copy';
 import type { BillView } from '../lib/bills/read';
 
 // How to pay the person who paid this bill, from their profile (spec §6.1). Closed until tapped, except on a
@@ -13,11 +14,18 @@ interface Props {
 const { payer, here, startOpen } = Astro.props;
 const hasDetails = payer.payDetails !== '' || payer.qrVersion !== null;
 const qrSrc = `${here}/pay-qr?v=${payer.qrVersion}`;
+// The account or phone number on each line, to copy into a banking app.
+const copyable = copyValuesOf(payer.payDetails);
 ---
 <details class="pay-details-box" open={startOpen ? true : undefined}>
   <summary>Payment details</summary>
   <div class="pay-details-body">
     {payer.payDetails && <p class="pay-details">{`How to pay ${payer.name}: ${payer.payDetails}`}</p>}
+    {copyable.length > 0 && (
+      <div class="copy-row" role="group" aria-label="Copy a number">
+        {copyable.map(value => <button class="btn secondary small" type="button" data-copy-text={value} hidden>{`Copy ${value}`}</button>)}
+      </div>
+    )}
     {payer.qrVersion !== null && (
       <div class="pay-qr-box">
         {/* Lazy: the box starts closed on most visits, and a closed box's picture isn't fetched until it opens. */}

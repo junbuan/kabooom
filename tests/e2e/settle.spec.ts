@@ -43,7 +43,7 @@ test('the design example, from receipt to paid', async ({ browser }) => {
   await aina.getByRole('button', { name: 'Add', exact: true }).click();
   await aina.getByRole('row', { name: /Uncle Lim/ }).getByRole('button', { name: 'Approve' }).click();
   await expect(aina.getByRole('row', { name: /Uncle Lim/ })).toContainText('Approved');
-  await expect(aina.getByText('Left in the pool RM 45.50')).toBeVisible();
+  await expect(aina.getByText('Not yet claimed RM 45.50')).toBeVisible();
   await aina.getByRole('button', { name: 'Close bill' }).click();
 
   for (const share of ['Aina RM 71.87', 'Fariq RM 59.89', 'Jun Hao RM 59.89', 'Mei RM 47.91', 'Uncle Lim RM 35.94'])
@@ -179,7 +179,7 @@ test('the payer approves everyone who is waiting in one tap, and the To do says 
   await aina.getByRole('button', { name: 'Approve all waiting (3)' }).click();
   for (const name of ['Fariq', 'Mei', 'Uncle Tan']) await expect(aina.getByRole('row', { name: new RegExp(name) })).toContainText('Approved');
   await expect(aina.getByRole('button', { name: /Approve all waiting/ })).toHaveCount(0);
-  await expect(aina.getByText('Left in the pool RM 25.00')).toBeVisible();
+  await expect(aina.getByText('Not yet claimed RM 25.00')).toBeVisible();
 });
 
 // Review F1: once a friend has paid, the payer couldn't fix a missed person or amount, and wasn't told why.

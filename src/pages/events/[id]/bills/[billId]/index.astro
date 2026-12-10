@@ -2,15 +2,16 @@
 import { actions } from 'astro:actions';
 import AppLayout from '../../../../../layouts/AppLayout.astro';
 import PaymentDetails from '../../../../../components/PaymentDetails.astro';
-import { billHeadline, billRateLine, claimantsText, closeHint, guestMessage, includesLine, itemsSummary, lockedLine, mealEstimateLine, mealHint, personStatusLabel, portionLine, remindedLine, shareDetail, sharePartsText, shareStatusLine, UNCLAIMED_NOTE, yourStatusLine } from '../../../../../lib/bills/copy';
+import { billHeadline, billRateLine, claimantsText, closeHint, guestMessage, includesLine, itemsSummary, lockedLine, mealEstimateLine, mealHint, nextStepOf, personStatusLabel, portionLine, remindedLine, shareDetail, sharePartsText, shareStatusLine, UNCLAIMED_NOTE, yourStatusLine } from '../../../../../lib/bills/copy';
 import { estimateShare, type ShareParts } from '../../../../../lib/bills/breakdown';
+import { whatsappLink } from '../../../../../lib/share';
 import { getBillForUser, type BillPersonView, type BillView } from '../../../../../lib/bills/read';
 import { getReceiptReader } from '../../../../../lib/receipts/reader';
 import { getDb } from '../../../../../lib/db/client';
 import { RuleError } from '../../../../../lib/errors';
 import { currencyOf, formatMinor, ownTotalOf, plainMinor, RINGGIT } from '../../../../../lib/currency';
 import { actionErrorMessage } from '../../../../../lib/messages';
-import { formatAmount } from '../../../../../lib/money';
+import { formatAmount, plainAmount } from '../../../../../lib/money';
 
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
 const user = Astro.locals.user;
@@ -83,6 +84,8 @@ const participantOf = (person: BillPersonView) => person.key.replace(/^member:/,
 const partsOf = (parts: ShareParts) => sharePartsText(parts, bill.leftover).split(' + ');
 // Two or more meals waiting for you to approve: one button for all of them, each as shown (review F3, suggestion 9).
 const waitingMeals = manage && byMeal ? bill.people.filter(person => person.status === 'waiting' && person.mealSen !== null) : [];
+// What the payer or organiser should do next, kept at the top as they scroll: approve what is waiting, then close it (review #7).
+const nextStep = manage ? nextStepOf(bill, waitingMeals.length, itemised) : null;
 // Closed: what the viewer owes, if anything. The payer's own share was paid when they paid the bill.
 const myShare = !open && you?.share && !you.isPayer ? you.share : null;
 const myShareLine = myShare ? shareStatusLine(myShare, bill.payer.name) : null;
@@ -99,6 +102,21 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
   : [];
 ---
 <AppLayout title={bill.description}>
+  {nextStep && (
+    <div class="next-step" role="region" aria-label="Next step">
+      <p class="next-step-text">{nextStep.text}</p>
+      {nextStep.kind === 'approve' && nextStep.count >= 2 && (
+        <form method="POST" action={act}>
+          <input type="hidden" name="op" value="approveAll" />
+          <input type="hidden" name="billId" value={bill.id} />
+          {waitingMeals.map(person => <input type="hidden" name="approvals" value={`${person.key}=${person.mealSen}`} />)}
+          <button class="btn small" type="submit">{`Approve all waiting (${waitingMeals.length})`}</button>
+        </form>
+      )}
+      {nextStep.kind === 'approve' && nextStep.count === 1 && <a class="btn small" href="#people">Review it</a>}
+      {nextStep.kind === 'close' && <a class="btn small" href="#close-bill">Go to Close bill</a>}
+    </div>
+  )}
   <div class="bill-page">
     <a class="back-link" href={`/events/${bill.eventId}`}>‹ {bill.eventTitle}</a>
     {actError && <p class="notice notice-error" role="alert">{actError}</p>}
@@ -117,17 +135,23 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
       {(bill.hasPhoto || manage) && (
         <div class="bill-tools">
           {bill.hasPhoto && <a class="btn secondary small" href={`${here}/photo`} data-astro-reload>Receipt photo</a>}
-          {manage && <a class="btn secondary small" href={`${here}/edit`}>Edit</a>}
+          {/* Editing and deleting are rare: tucked into one button, so the page is mostly what people came to do (review #7). */}
           {manage && (
-            <details class="confirm">
-              <summary class="btn secondary small">Delete</summary>
-              <div class="confirm-body">
-                <p>Delete this bill?</p>
-                <form method="POST" action={act}>
-                  <input type="hidden" name="op" value="delete" />
-                  <input type="hidden" name="billId" value={bill.id} />
-                  <button class="btn danger small" type="submit">Delete bill</button>
-                </form>
+            <details class="more-menu">
+              <summary class="btn secondary small" aria-label="More actions">⋯</summary>
+              <div class="more-menu-body">
+                <a class="btn secondary small" href={`${here}/edit`}>Edit</a>
+                <details class="confirm">
+                  <summary class="btn secondary small">Delete</summary>
+                  <div class="confirm-body">
+                    <p>Delete this bill?</p>
+                    <form method="POST" action={act}>
+                      <input type="hidden" name="op" value="delete" />
+                      <input type="hidden" name="billId" value={bill.id} />
+                      <button class="btn danger small" type="submit">Delete bill</button>
+                    </form>
+                  </div>
+                </details>
               </div>
             </details>
           )}
@@ -137,7 +161,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
 
     {open && byMeal && (
       <div class="pool">
-        <p class="pool-line">Left in the pool <span class="amount">{pool}</span></p>
+        <p class="pool-line">Not yet claimed <span class="amount">{pool}</span></p>
         <p class="pool-line">Waiting for approval <span class="amount">{own(bill.waitingSen)}</span></p>
       </div>
     )}
@@ -171,7 +195,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
           </form>
         )}
         {/* Whether to type the service charge and tax in: no, Kaboom adds each person's share (review #7). */}
-        {showMealForm && <p class="field-hint entry-note" id="meal-hint">{mealHint(bill)}</p>}
+        {showMealForm && <p class="field-hint entry-note" id="meal-hint">{mealHint(bill)} <a href="/help#splitting">How splitting works</a></p>}
         {estimate !== null && <p class="your-estimate entry-note">{mealEstimateLine(estimate)}</p>}
       </section>
     )}
@@ -296,15 +320,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
 
     {open ? (
       <>
-      {waitingMeals.length >= 2 && (
-        <form method="POST" action={act}>
-          <input type="hidden" name="op" value="approveAll" />
-          <input type="hidden" name="billId" value={bill.id} />
-          {waitingMeals.map(person => <input type="hidden" name="approvals" value={`${person.key}=${person.mealSen}`} />)}
-          <button class="btn secondary small" type="submit">{`Approve all waiting (${waitingMeals.length})`}</button>
-        </form>
-      )}
-      {others.length > 0 && <table class="people">
+      {others.length > 0 && <table class="people" id="people">
         <caption class="visually-hidden">Who's on this bill</caption>
         <thead>
           <tr>
@@ -410,6 +426,10 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
             {you.parts
               ? <p class="share-detail">({partsOf(you.parts).map((part, i) => <>{i > 0 && ' + '}<span class="nowrap">{part}</span></>)})</p>
               : byMeal && you.mealSen !== null && <p class="share-detail">{shareDetail(you.mealSen, myShare.amountSen, bill.currency)}</p>}
+            {/* The amount exactly as a banking app takes it, "157.43": to paste, not retype. */}
+            {myShare.paymentStatus === 'owed' && myShare.amountSen > 0 && (
+              <div class="copy-row"><button class="btn secondary small" type="button" data-copy-text={plainAmount(myShare.amountSen)} aria-label={`Copy amount ${plainAmount(myShare.amountSen)}`} hidden>Copy amount</button></div>
+            )}
             {myShare.paymentStatus === 'owed' && (
               <form class="slip-form" method="POST" action={act} enctype="multipart/form-data">
                 <input type="hidden" name="op" value="iPaid" />
@@ -518,23 +538,27 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                     )}
                   </span>
                 )}
-                {/* Someone not on Kaboom has no address here: a message to copy into their chat (review suggestion 4). */}
-                {bill.canManage && person.isGuest && person.share.paymentStatus === 'owed' && (
-                  <details class="confirm guest-message">
-                    <summary class="btn secondary small">{`Message ${person.name}`}</summary>
-                    <div class="confirm-body">
-                      <p>{`Send this to ${person.name}:`}</p>
-                      <div class="link-box" data-share-link data-share-text data-share-title={`Message for ${person.name}`}>
-                        <textarea class="message-input" rows="6" readonly data-link-input aria-label={`Message for ${person.name}`}>{guestMessage({ name: person.name, billDescription: bill.description, eventTitle: bill.eventTitle, amountSen: person.share.amountSen, payerName: bill.payer.name, payDetails: bill.payer.payDetails, made: person.parts ? sharePartsText(person.parts, bill.leftover) : undefined })}</textarea>
-                        <div class="link-actions">
-                          <button class="btn small" type="button" data-copy-link hidden>Copy message</button>
-                          <button class="btn secondary small" type="button" data-share-button hidden>Share…</button>
+                {/* Someone not on Kaboom has no address here: a message to copy into their chat (review suggestion 4). Someone on Kaboom can be sent the same by WhatsApp, as well as being reminded by email. */}
+                {bill.canManage && !person.isYou && !person.isPayer && person.share.paymentStatus === 'owed' && person.share.amountSen > 0 && (() => {
+                  const text = guestMessage({ name: person.name, billDescription: bill.description, eventTitle: bill.eventTitle, amountSen: person.share.amountSen, payerName: bill.payer.name, payDetails: bill.payer.payDetails, made: person.parts ? sharePartsText(person.parts, bill.leftover) : undefined });
+                  return (
+                    <details class="confirm guest-message">
+                      <summary class="btn secondary small">{`Message ${person.name}`}</summary>
+                      <div class="confirm-body">
+                        <p>{`Send this to ${person.name}:`}</p>
+                        <div class="link-box" data-share-link data-share-text data-share-title={`Message for ${person.name}`}>
+                          <textarea class="message-input" rows="6" readonly data-link-input aria-label={`Message for ${person.name}`}>{text}</textarea>
+                          <div class="link-actions">
+                            <button class="btn small" type="button" data-copy-link hidden>Copy message</button>
+                            <a class="btn small" href={whatsappLink(text)} target="_blank" rel="noopener" aria-label={`Send ${person.name}'s message on WhatsApp`}>Send on WhatsApp</a>
+                            <button class="btn secondary small" type="button" data-share-button hidden>Share…</button>
+                          </div>
+                          <p class="link-status" aria-live="polite" data-copy-status></p>
                         </div>
-                        <p class="link-status" aria-live="polite" data-copy-status></p>
                       </div>
-                    </div>
-                  </details>
-                )}
+                    </details>
+                  );
+                })()}
               </li>
             ))}
           </ul>
@@ -582,7 +606,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
     )}
 
     {manage && (
-      <form class="close-form" method="POST" action={act}>
+      <form class="close-form" id="close-bill" method="POST" action={act}>
         <input type="hidden" name="op" value="close" />
         <input type="hidden" name="billId" value={bill.id} />
         <button class="btn" type="submit" disabled={bill.closeBlocker !== null} aria-describedby={hint ? 'close-hint' : undefined}>Close bill</button>

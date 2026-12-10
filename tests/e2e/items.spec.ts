@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { AINA, EVENT_DATE, expectAccessible, joinedFriend, newEventAsOrganiser } from './helpers';
 
 /** Splitting a bill by item (split-by-item design): list what was ordered, tick what you had, and each meal follows. */
@@ -182,7 +182,7 @@ test('the payer has the items read off the receipt photo, checks them, and the t
   await expect(aina.getByRole('heading', { level: 1, name: 'Haidilao SS15' })).toBeVisible();
   const billUrl = aina.url();
 
-  await expect(aina.getByText('The photo is read by Google Gemini. You check what it read before anyone ticks anything.')).toBeVisible();
+  await expect(aina.getByText('The photo is read by Google Gemini (privacy). You check what it read before anyone ticks anything.')).toBeVisible();
   await aina.getByRole('button', { name: 'Read the items from the receipt photo' }).click();
   await expect(aina.getByRole('status').filter({ hasText: 'Read 7 items from the receipt. Check them against the photo' })).toBeVisible();
   await expect(aina.getByText('7 items, RM 238.50.')).toBeVisible();
@@ -206,6 +206,13 @@ test('the payer has the items read off the receipt photo, checks them, and the t
   await expect(fariq.getByText('Your meal RM 112.00')).toBeVisible();
 });
 
+/**
+ * Scrolls an element to the middle of the screen. On a phone the nav floats over the bottom edge, and the way a test scrolls to a
+ * button before clicking it can leave it under the nav, or under the bar that sticks to the top. Without script there is nothing
+ * to slide out of the way, so the tests below put what they click where nothing floats.
+ */
+const centre = (target: Locator) => target.evaluate(element => element.scrollIntoView({ block: 'center' }));
+
 // Plain forms all the way: no script is needed to split a bill.
 test.describe('without JavaScript', () => {
   test.use({ storageState: AINA, javaScriptEnabled: false });
@@ -220,16 +227,21 @@ test.describe('without JavaScript', () => {
     await page.getByLabel('What it was').fill('Mamak');
     await page.getByLabel('Total').fill('40.00');
     await page.getByRole('button', { name: 'Save bill' }).click();
-    // Without script the folds are still folds; open them with a click, which needs none. (Centred first: on a phone the floating nav
-    // would otherwise sit over the fold when the click scrolls it to the bottom edge of the screen.)
+    // Without script the folds are still folds; open them with a click, which needs none.
     const fold = page.getByText('Split by item', { exact: true });
-    await fold.evaluate(element => element.scrollIntoView({ block: 'center' }));
+    await centre(fold);
     await fold.click();
     await page.getByLabel('Items, one to a line').fill('Roti canai 8.00\nTeh tarik 4.50');
-    await page.getByRole('button', { name: 'Add items' }).click();
+    const add = page.getByRole('button', { name: 'Add items' });
+    await centre(add);
+    await add.click();
     await expect(page.getByText('2 items, RM 12.50.')).toBeVisible();
-    await page.getByRole('checkbox', { name: /^Roti canai/ }).check();
-    await page.locator('.claim-form').getByRole('button', { name: 'Save' }).click();
+    const roti = page.getByRole('checkbox', { name: /^Roti canai/ });
+    await centre(roti);
+    await roti.check();
+    const save = page.locator('.claim-form').getByRole('button', { name: 'Save' });
+    await centre(save);
+    await save.click();
     await expect(page.getByText('Your meal RM 8.00')).toBeVisible();
   });
 });

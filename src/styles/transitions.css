@@ -32,3 +32,22 @@
   ::view-transition-old(*),
   ::view-transition-new(*) { animation: none !important; }
 }
+
+/* The bar across the top while a page change is on its way (scripts/progress.ts): it creeps along while the page loads, then fills and fades. */
+.nav-progress {
+  position: fixed;
+  z-index: 200;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 3px;
+  background: var(--brand);
+  opacity: 0;
+  pointer-events: none;
+}
+.nav-progress.active { opacity: 1; width: 75%; transition: width 6s cubic-bezier(.1, .8, .2, 1); }
+.nav-progress.active.done { width: 100%; opacity: 0; transition: width .2s ease-out, opacity .3s .15s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .nav-progress.active { width: 100%; transition: none; }
+  .nav-progress.active.done { transition: none; }
+}

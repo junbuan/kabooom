@@ -10,6 +10,15 @@ test('a new account is invited to create an event', async ({ page }) => {
   await expect(page).toHaveURL('/events/new');
 });
 
+// Starting an outing is what Home is for: it was Events, then New event, unless the account had nothing at all.
+test('Home has a New event button once there are events, not only before', async ({ page }) => {
+  await newEventAsOrganiser(page);
+  await page.goto('/');
+  await expect(page.getByRole('region', { name: 'Coming up' })).toBeVisible();
+  await page.getByRole('link', { name: 'New event' }).click();
+  await expect(page).toHaveURL('/events/new');
+});
+
 test('Home shows what is coming up and the bills to sort out', async ({ page }) => {
   const eventUrl = await newEventAsOrganiser(page);
   await page.goto('/');

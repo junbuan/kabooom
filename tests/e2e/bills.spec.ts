@@ -97,7 +97,7 @@ test('meals wait for approval, and changes or a send-back are clear to both side
   await aina.reload();
   await aina.getByRole('row', { name: /Fariq/ }).getByRole('button', { name: 'Approve' }).click();
   await expect(aina.getByRole('row', { name: /Fariq/ })).toContainText('Approved');
-  await expect(aina.getByText('Left in the pool RM 225.50')).toBeVisible();
+  await expect(aina.getByText('Not yet claimed RM 225.50')).toBeVisible();
 
   await fariq.reload();
   await fariq.getByLabel('Your meal').fill('55.00');
@@ -148,6 +148,7 @@ test("the payer edits a bill, and the total can't drop below a meal", async ({ b
   await page.getByLabel('Your meal').fill('60.00');
   await page.getByRole('button', { name: 'Save' }).first().click();
   await expect(page.locator('.your-status')).toHaveText('Approved');
+  await page.getByLabel('More actions').click();
   await page.getByRole('link', { name: 'Edit' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Edit bill' })).toBeVisible();
   await expect(page.getByLabel('Total')).toHaveValue('275.50');

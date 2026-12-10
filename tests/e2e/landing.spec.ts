@@ -7,7 +7,24 @@ test.describe('landing page', () => {
   test('shows the tagline, the pitch and a way in', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Plan it · Split it · Settle it');
     await expect(page.getByText('Kaboom is a free app that helps friends plan outings, split the bill to the sen and settle up.')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/signin');
+    // One way in, said as what it gets you, with what signing in takes under it: no password.
+    const start = page.getByRole('link', { name: "Get started, it's free" });
+    await expect(start.first()).toHaveAttribute('href', '/signin');
+    await expect(page.getByText('No password: sign in with a 6-digit code emailed to you.').first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Already have an account? Sign in' })).toHaveAttribute('href', '/signin');
+  });
+
+  // The page used to end after the last blurb with nowhere to go.
+  test('ends with the way in again, after everything it says', async ({ page }) => {
+    const closing = page.getByRole('region', { name: 'Plan the next one in Kaboom' });
+    await expect(closing.getByRole('link', { name: "Get started, it's free" })).toHaveAttribute('href', '/signin');
+    await expect(closing).toContainText('Free, and it takes a minute to start.');
+    const [last, button] = await Promise.all([
+      page.getByRole('heading', { level: 2, name: 'Notifications' }).boundingBox(),
+      closing.getByRole('link', { name: "Get started, it's free" }).boundingBox(),
+    ]);
+    expect(button!.y).toBeGreaterThan(last!.y);
+    expect(await page.getByRole('link', { name: "Get started, it's free" }).count()).toBe(2);
   });
 
   test('describes only what works today', async ({ page }) => {
