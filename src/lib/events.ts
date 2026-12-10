@@ -148,6 +148,8 @@ export interface EventView extends EventWhen {
   cancelled: boolean;
   /** True once its last day is over and its date isn't being voted on (review F7). It still takes answers: bills are split afterwards. */
   ended: boolean;
+  /** Where the photos are, once the organiser has said; shown to members only. */
+  albumUrl: string | null;
 }
 export interface MemberContext { eventId: string; participantId: string; isOrganiser: boolean }
 
@@ -422,8 +424,10 @@ export async function getEventForUser(db: Db, actor: SessionUser, eventId: strin
     dateVoteOpen: Boolean(found.dateVoteOpen),
     cancelled: event.cancelledAt !== null,
     ended: !found.dateVoteOpen && isPastEvent(event, now),
+    albumUrl: null,
   };
   if (!joined) return view;
+  view.albumUrl = event.albumUrl;
 
   view.plan = event.description;
   const rank: Record<Answer, number> = { going: 0, maybe: 1, declined: 2 };

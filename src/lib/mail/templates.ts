@@ -37,7 +37,8 @@ export function signInCodeEmail(input: { code: string }): EmailContent {
 
 /**
  * The invitation an organiser sends (Phase 1 §9). The category isn't shown yet, so it isn't mentioned. While
- * the date is being voted on, it reads "Date to be decided" (spec §6.3).
+ * the date is being voted on, it reads "Date to be decided" (spec §6.3). Under the English is the same invitation in Bahasa
+ * Malaysia, for a friend or a parent who reads it more easily; the rest of Kaboom is in English, so that is all there is of it.
  */
 export function inviteEmail(input: { hostName: string; title: string; when: EventWhen; place: string; link: string; dateVoteOpen?: boolean }): EmailContent {
   const when = `${eventWhenText({ ...input.when, dateVoteOpen: input.dateVoteOpen })} · ${input.place}`;
@@ -45,12 +46,19 @@ export function inviteEmail(input: { hostName: string; title: string; when: Even
     subject: `${input.hostName} invited you to ${input.title}`,
     text:
       `${input.hostName} invited you to ${input.title} on Kaboom.\n\n${when}\n\n` +
-      `View invitation: ${input.link}\n\nIf you weren't expecting this, you can ignore this email.\n`,
+      `View invitation: ${input.link}\n\nIf you weren't expecting this, you can ignore this email.\n\n` +
+      `---\n\n${input.hostName} menjemput anda ke ${input.title} di Kaboom.\n\n${when}\n\n` +
+      `Lihat jemputan: ${input.link}\n\nJika anda tidak menjangkakan e-mel ini, anda boleh mengabaikannya.\n`,
     html: wrap(
       `<p style="margin:0 0 10px;font-size:18px;"><strong>${escapeHtml(input.hostName)}</strong> invited you to <strong>${escapeHtml(input.title)}</strong>.</p>` +
       `<p style="margin:0 0 20px;font-size:15px;color:#4A4936;">${escapeHtml(when)}</p>` +
       `<p style="margin:0 0 20px;"><a href="${escapeHtml(input.link)}" style="display:inline-block;padding:12px 20px;border-radius:12px;background:#364224;color:#FDF7EA;font-size:15px;font-weight:600;text-decoration:none;">View invitation</a></p>` +
-      `<p style="margin:0;font-size:14px;color:#68665A;">If you weren't expecting this, you can ignore this email.</p>`,
+      `<p style="margin:0 0 20px;font-size:14px;color:#68665A;">If you weren't expecting this, you can ignore this email.</p>` +
+      `<hr style="border:0;border-top:1px solid #E3DCC8;margin:0 0 20px;">` +
+      `<p lang="ms" style="margin:0 0 10px;font-size:16px;"><strong>${escapeHtml(input.hostName)}</strong> menjemput anda ke <strong>${escapeHtml(input.title)}</strong> di Kaboom.</p>` +
+      `<p lang="ms" style="margin:0 0 10px;font-size:15px;color:#4A4936;">${escapeHtml(when)}</p>` +
+      `<p lang="ms" style="margin:0 0 10px;font-size:15px;"><a href="${escapeHtml(input.link)}" style="color:#90623C;">Lihat jemputan</a></p>` +
+      `<p lang="ms" style="margin:0;font-size:14px;color:#68665A;">Jika anda tidak menjangkakan e-mel ini, anda boleh mengabaikannya.</p>`,
     ),
   };
 }

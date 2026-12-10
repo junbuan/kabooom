@@ -1,0 +1,2 @@
+ALTER TABLE "events" ADD COLUMN "album_url" text;--> statement-breakpoint
+ALTER TABLE "events" ADD CONSTRAINT "events_album_url_length" CHECK ("events"."album_url" is null or char_length("events"."album_url") <= 500);

@@ -19,9 +19,11 @@ import { RuleError } from '../../../lib/errors';
 import { getEventForUser, headcountLine, type EventView } from '../../../lib/events';
 import { summariseInvites, summariseNudge } from '../../../lib/invites';
 import { actionErrorMessage, SOMETHING_WRONG } from '../../../lib/messages';
+import { albumHost } from '../../../lib/album';
 import { listUpdates, UPDATE_MAX } from '../../../lib/updates';
 import { summariseVoteNudge } from '../../../lib/vote-nudge';
-import { googleMapsLink } from '../../../lib/places';
+import { googleCalendarLink } from '../../../lib/calendar';
+import { appleMapsLink, googleMapsLink, wazeLink } from '../../../lib/places';
 
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
 const user = Astro.locals.user;
@@ -67,6 +69,17 @@ if (postResult?.error) {
   const sent = (await Astro.request.clone().formData()).get('body');
   if (typeof sent === 'string') updateText = sent;
   updateError = isInputError(postResult.error) ? postResult.error.fields.body?.[0] ?? SOMETHING_WRONG : actionErrorMessage(postResult.error);
+}
+// Adding, changing or removing the link to the photos lands on a fresh copy of the page, which says so; a refused link comes back in its box.
+const albumResult = Astro.getActionResult(actions.events.setAlbum);
+if (albumResult && !albumResult.error) return Astro.redirect(`${here}?album=${albumResult.data.url ? 'set' : 'removed'}`);
+const albumSaid = Astro.url.searchParams.get('album');
+let albumText = '';
+let albumError: string | undefined;
+if (albumResult?.error) {
+  const sent = (await Astro.request.clone().formData()).get('albumUrl');
+  if (typeof sent === 'string') albumText = sent;
+  albumError = isInputError(albumResult.error) ? albumResult.error.fields.albumUrl?.[0] ?? SOMETHING_WRONG : actionErrorMessage(albumResult.error);
 }
 // Muting and unmuting land on a fresh copy of the page, which says which it is now; a refusal says why.
 const muteResult = Astro.getActionResult(actions.events.mute);
@@ -207,6 +220,10 @@ const whenText = [eventWhenText(event), optionsNote].filter(Boolean).join(' · '
 // Who the organiser can hand the event to: another member who has said Going (review #19).
 const handOverChoices = event.you.isOrganiser && !event.cancelled ? event.members.filter(member => member.answer === 'going' && !member.isOrganiser) : [];
 const canAddToCalendar = event.you.joined && !event.dateVoteOpen && !event.cancelled;
+// The same event for Google Calendar, as a link that opens it with everything filled in (nothing is added until it is saved there).
+const googleCalendar = canAddToCalendar
+  ? googleCalendarLink({ id: event.id, title: event.title, place: event.place, plan: event.plan, startsAt: event.startsAt, endsAt: event.endsAt, allDay: event.allDay, baseUrl: siteUrl() })
+  : '';
 ---
 <AppLayout title={event.title}>
   <div class="event-page">
@@ -225,8 +242,20 @@ const canAddToCalendar = event.you.joined && !event.dateVoteOpen && !event.cance
       {(canAddToCalendar || event.you.joined) && (
         <div class="head-actions">
           {canAddToCalendar && <a class="btn secondary small" href={`/events/${event.id}/event.ics`} data-astro-reload>Add to calendar</a>}
+          {canAddToCalendar && <a class="btn secondary small" href={googleCalendar} target="_blank" rel="noopener noreferrer">Google Calendar</a>}
           {event.you.joined && <a class="btn secondary small" href={`/events/new?from=${event.id}`} data-lift>Plan again</a>}
         </div>
+      )}
+      {event.you.joined && (
+        <details class="confirm directions">
+          <summary class="btn secondary small">Directions</summary>
+          <div class="more-menu-body">
+            <a class="btn secondary small" href={mapLink} target="_blank" rel="noopener noreferrer">Google Maps</a>
+            <a class="btn secondary small" href={wazeLink(event.place)} target="_blank" rel="noopener noreferrer">Waze</a>
+            <a class="btn secondary small" href={appleMapsLink(event.place)} target="_blank" rel="noopener noreferrer">Apple Maps</a>
+            <button class="btn secondary small" type="button" data-copy-text={event.place} hidden>Copy address</button>
+          </div>
+        </details>
       )}
     </header>
     {invitedAgain > 0 && <p class="notice" role="status">{`Invited ${invitedAgain} ${invitedAgain === 1 ? 'person' : 'people'} from the last one by email.`}</p>}
@@ -408,6 +437,37 @@ const canAddToCalendar = event.you.joined && !event.dateVoteOpen && !event.cance
                   </li>
                 ))}
               </ul>
+            )}
+          </section>
+        )}
+
+        {(event.albumUrl || (event.you.isOrganiser && !event.cancelled && event.ended)) && (
+          <section class="event-section" aria-labelledby="photos-heading">
+            <h2 id="photos-heading">Photos</h2>
+            {albumSaid === 'set' && <p class="notice" role="status">Link saved. Everyone in the event has been told.</p>}
+            {albumSaid === 'removed' && <p class="notice" role="status">Link removed.</p>}
+            {event.albumUrl && (
+              <div class="link-actions">
+                <a class="btn secondary small" href={event.albumUrl} target="_blank" rel="noopener noreferrer nofollow">Open the photos</a>
+                <span class="field-hint">{`on ${albumHost(event.albumUrl)}`}</span>
+              </div>
+            )}
+            {event.you.isOrganiser && !event.cancelled && (
+              <details class="confirm photos-edit" open={albumError ? true : undefined}>
+                <summary class="btn secondary small">{event.albumUrl ? 'Change the link' : 'Add a link to the photos'}</summary>
+                <div class="confirm-body">
+                  <form class="auth-form" method="POST" action={actions.events.setAlbum}>
+                    <input type="hidden" name="eventId" value={event.id} />
+                    <div class="field">
+                      <label for="album-url">Link to the photos</label>
+                      <input id="album-url" type="text" inputmode="url" name="albumUrl" autocomplete="off" value={albumError ? albumText : event.albumUrl ?? ''} aria-invalid={albumError ? 'true' : undefined} aria-describedby={albumError ? 'album-hint album-error' : 'album-hint'} />
+                      <p class="field-hint" id="album-hint">A Google Photos, iCloud or any other album. Everyone in the event is told. Leave it empty to remove the link.</p>
+                      <p class="field-error" id="album-error">{albumError}</p>
+                    </div>
+                    <div><button class="btn" type="submit">Save link</button></div>
+                  </form>
+                </div>
+              </details>
             )}
           </section>
         )}

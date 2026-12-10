@@ -86,10 +86,13 @@ export const events = pgTable('events', {
   cancelledAt: at('cancelled_at'),
   // Whether members, not only the organiser, see the invite link to pass on.
   membersCanInvite: boolean('members_can_invite').notNull().default(false),
+  // Where the photos are (a Google Photos or iCloud album, say): a web address the organiser adds, usually once it is over. Null for none.
+  albumUrl: text('album_url'),
   createdAt: at('created_at').notNull().defaultNow(),
   updatedAt: at('updated_at').notNull().defaultNow(),
 }, t => [
   index('events_host_id_idx').on(t.hostId),
+  check('events_album_url_length', sql`${t.albumUrl} is null or char_length(${t.albumUrl}) <= 500`),
   index('events_starts_at_idx').on(t.startsAt),
   uniqueIndex('events_host_submit_token_idx').on(t.hostId, t.submitToken).where(sql`${t.submitToken} is not null`),
 ]);

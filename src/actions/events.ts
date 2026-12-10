@@ -8,6 +8,7 @@ import { inviteByEmail, nudgeUnanswered, removeInvite, retryInvite, type InviteD
 import { handOverOrganiser, leaveEvent, removeMember } from '../lib/membership';
 import { joinByLink, resetJoinLink } from '../lib/join-links';
 import { inviteSamePeople } from '../lib/plan-again';
+import { setAlbumLink } from '../lib/album';
 import { postUpdate } from '../lib/updates';
 import { nudgeVoters } from '../lib/vote-nudge';
 import { getMailer } from '../lib/mail/mailer';
@@ -86,6 +87,11 @@ export const events = {
     handler: async ({ eventId, answer }, context) => {
       await runRule(() => setAnswer(getDb(), actorOf(context), eventId, answer));
     },
+  }),
+  setAlbum: defineAction({
+    accept: 'form',
+    input: z.object({ eventId: id, albumUrl: z.string().max(2_000, 'Keep the link to 500 characters or fewer.').optional() }),
+    handler: ({ eventId, albumUrl }, context) => runRule(() => setAlbumLink(getDb(), actorOf(context), eventId, albumUrl ?? '')),
   }),
   nudgeVoters: defineAction({
     accept: 'form',

@@ -52,6 +52,23 @@ function fold(line: string): string[] {
   return physical;
 }
 
+/**
+ * A link that opens Google Calendar with the event filled in, for someone who uses it rather than a calendar file: the title, when
+ * (a day, or a time to a time, in Malaysian time), the place, and the plan with a link back. Nothing is sent until it is opened,
+ * and nothing is added until the person saves it there.
+ */
+export function googleCalendarLink(event: CalendarEvent): string {
+  const link = `${event.baseUrl}/events/${event.id}`;
+  const plan = event.plan.trim();
+  const dates = event.allDay
+    ? `${day(event.startsAt)}/${day(new Date((event.endsAt ?? event.startsAt).getTime() + DAY_MS))}`
+    : `${utc(event.startsAt)}/${utc(event.endsAt ?? new Date(event.startsAt.getTime() + HOUR_MS))}`;
+  const query = new URLSearchParams({
+    action: 'TEMPLATE', text: event.title, dates, details: plan ? `${plan}\n\n${link}` : link, location: event.place, ctz: 'Asia/Kuala_Lumpur',
+  });
+  return `https://calendar.google.com/calendar/render?${query.toString()}`;
+}
+
 /** The calendar file for one event: its title, place and plan, a link back to it, and when it is. */
 export function eventCalendar(event: CalendarEvent, now: Date): string {
   const link = `${event.baseUrl}/events/${event.id}`;

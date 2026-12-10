@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { calendarFileName, eventCalendar } from '../../src/lib/calendar';
+import { calendarFileName, eventCalendar, googleCalendarLink } from '../../src/lib/calendar';
+import { appleMapsLink, googleMapsLink, wazeLink } from '../../src/lib/places';
 
 /** The calendar file an event offers its members (review suggestion 6). */
 
@@ -83,4 +84,47 @@ describe('calendarFileName', () => {
     ['🍲🍲🍲', 'event.ics'],
     ['a'.repeat(100), `${'a'.repeat(40)}.ics`],
   ])('%j is %j', (title, name) => expect(calendarFileName(title)).toBe(name));
+});
+
+describe('googleCalendarLink', () => {
+  const base = { id: 'abc123def456', title: 'Steamboat Night', place: 'Haidilao SS15', plan: 'Meet at the lobby.', baseUrl: 'https://kaboom.example' };
+  const parse = (link: string): Record<string, string> => { const url = new URL(link); return { origin: url.origin + url.pathname, ...Object.fromEntries(url.searchParams) }; };
+
+  it('opens Google Calendar with the title, the times in UTC, the place and the plan with a link back', () => {
+    const link = googleCalendarLink({ ...base, startsAt: new Date('2027-01-30T11:00:00Z'), endsAt: new Date('2027-01-30T14:00:00Z'), allDay: false });
+    expect(parse(link)).toEqual({
+      origin: 'https://calendar.google.com/calendar/render', action: 'TEMPLATE', text: 'Steamboat Night', dates: '20270130T110000Z/20270130T140000Z',
+      details: 'Meet at the lobby.\n\nhttps://kaboom.example/events/abc123def456', location: 'Haidilao SS15', ctz: 'Asia/Kuala_Lumpur',
+    });
+  });
+
+  it('gives an event with no end an hour, as the calendar file does', () => {
+    const link = googleCalendarLink({ ...base, startsAt: new Date('2027-01-30T11:00:00Z'), endsAt: null, allDay: false });
+    expect(parse(link).dates).toBe('20270130T110000Z/20270130T120000Z');
+  });
+
+  it('writes an all-day event as days, ending the day after its last, by the Malaysian calendar', () => {
+    // 30 Jan 2027 in Malaysia is 29 Jan 16:00 UTC.
+    const oneDay = googleCalendarLink({ ...base, startsAt: new Date('2027-01-29T16:00:00Z'), endsAt: null, allDay: true });
+    expect(parse(oneDay).dates).toBe('20270130/20270131');
+    const trip = googleCalendarLink({ ...base, startsAt: new Date('2027-01-29T16:00:00Z'), endsAt: new Date('2027-01-31T16:00:00Z'), allDay: true });
+    expect(parse(trip).dates).toBe('20270130/20270202'); // 30 Jan to 1 Feb, so it ends before the 2nd
+  });
+
+  it('is the link alone when there is no plan, and keeps odd characters in the words as they are', () => {
+    const link = googleCalendarLink({ ...base, title: 'Ah Kow & Co: "Dinner" #1', place: 'Jalan Ampang, KL', plan: '  ', startsAt: new Date('2027-01-30T11:00:00Z'), endsAt: null, allDay: false });
+    const parsed = parse(link);
+    expect(parsed.details).toBe('https://kaboom.example/events/abc123def456');
+    expect(parsed.text).toBe('Ah Kow & Co: "Dinner" #1');
+    expect(parsed.location).toBe('Jalan Ampang, KL');
+  });
+});
+
+describe('map links', () => {
+  it('search the words as typed, encoded', () => {
+    expect(googleMapsLink('Haidilao SS15')).toBe('https://www.google.com/maps/search/?api=1&query=Haidilao%20SS15');
+    expect(wazeLink('Haidilao SS15')).toBe('https://waze.com/ul?q=Haidilao%20SS15&navigate=yes');
+    expect(appleMapsLink('Haidilao SS15')).toBe('https://maps.apple.com/?q=Haidilao%20SS15');
+    expect(wazeLink('Jalan A&B #1, KL')).toBe('https://waze.com/ul?q=Jalan%20A%26B%20%231%2C%20KL&navigate=yes');
+  });
 });

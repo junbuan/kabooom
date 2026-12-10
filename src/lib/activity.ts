@@ -19,7 +19,7 @@ export type ActivityKind =
   | 'meal_entered' | 'meal_entered_for' | 'meal_approved' | 'meal_sent_back' | 'guest_added'
   | 'removed_from_bill' | 'put_back' | 'bill_closed' | 'bill_reopened'
   | 'said_paid' | 'payment_confirmed' | 'marked_paid' | 'not_yet' | 'payment_undone'
-  | 'reminded' | 'auto_reminder' | 'event_reminder' | 'update_posted';
+  | 'reminded' | 'auto_reminder' | 'event_reminder' | 'update_posted' | 'photos_linked';
 
 /** What a line shows. Every field is optional; each kind uses the ones it needs. */
 export interface ActivityDetails {
@@ -90,7 +90,7 @@ export const QUIET_WHEN_MUTED: ReadonlySet<ActivityKind> = new Set<ActivityKind>
   'date_option_added', 'date_option_removed', 'date_picked',
   'bill_added', 'bill_edited', 'bill_deleted', 'bill_reopened',
   'meal_entered', 'meal_entered_for', 'meal_approved', 'guest_added', 'removed_from_bill', 'put_back',
-  'event_reminder', 'update_posted',
+  'event_reminder', 'update_posted', 'photos_linked',
 ]);
 
 /**

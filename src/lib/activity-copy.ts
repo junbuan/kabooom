@@ -51,6 +51,8 @@ export function activityIcon(kind: ActivityKind): IconName {
       return 'clock';
     case 'update_posted':
       return 'message';
+    case 'photos_linked':
+      return 'calendar';
   }
 }
 
@@ -166,6 +168,8 @@ export function activityText(row: ActivityRow, viewerId: string): string {
       return `Kaboom emailed you a reminder: you owe ${money(d.amountSen)}.`;
     case 'event_reminder':
       return `${event} is tomorrow: ${d.when}.`;
+    case 'photos_linked':
+      return `${actor} added a link to the photos of ${event}.`;
     case 'update_posted':
       // The quote closes the line when it already ends a sentence (or was cut short), so there is no full stop after the quote mark.
       return d.note ? `${actor} posted an update on ${event}: “${d.note}”${/[.!?…]$/.test(d.note) ? '' : '.'}` : `${actor} posted an update on ${event}.`;

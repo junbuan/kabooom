@@ -41,6 +41,8 @@ if (!eventId) whenHints.push('Not sure of the date yet? Make your best guess, th
       aria-describedby={errors.plan ? 'field-plan-hint field-plan-error' : 'field-plan-hint'}
     >{values.plan}</textarea>
     <p class="field-hint" id="field-plan-hint">Itinerary, meeting point, what to bring… Paste links straight in. Everyone in the event can see it.</p>
+    {/* For a trip over several days: a heading for each day, typed into the box above (a script adds this; see scripts/plan-days.ts). */}
+    <div><button class="btn secondary small" type="button" data-plan-days hidden>Add a heading for each day</button></div>
     <p class="field-error" id="field-plan-error">{errors.plan}</p>
   </div>
   {membersCanInvite !== undefined && (

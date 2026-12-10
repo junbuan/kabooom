@@ -170,6 +170,17 @@ export async function moveEventToTomorrow(eventId: string): Promise<void> {
   );
 }
 
+/** Moves an event to three days ago at 7 PM Malaysian time, so it has ended. */
+export async function moveEventToPast(eventId: string): Promise<void> {
+  await sql(
+    `update events
+     set starts_at = (date_trunc('day', now() at time zone 'Asia/Kuala_Lumpur') - interval '3 days' + interval '19 hours') at time zone 'Asia/Kuala_Lumpur',
+         ends_at = null, all_day = false
+     where id = $1`,
+    [eventId],
+  );
+}
+
 /**
  * Gives the account at `email` `count` past events it organised, "Old outing 1" to "… N", a day apart and from 40 days ago back,
  * so the newest is the highest number. No bills, no one else: enough for History to have a long list.

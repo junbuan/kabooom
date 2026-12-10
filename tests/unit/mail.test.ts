@@ -93,6 +93,13 @@ describe('inviteEmail', () => {
     expect(email.text).toMatch(/Sat, 31 Oct( 2026)? · 7:00 PM · Haidilao SS15/);
     expect(email.text).toContain('View invitation: http://localhost:4329/invite/abc');
     expect(email.text).toContain("If you weren't expecting this, you can ignore this email.");
+    // The same invitation again in Bahasa Malaysia, below the English: the link works from either.
+    expect(email.text).toContain('menjemput anda ke');
+    expect(email.text).toContain('Lihat jemputan: http://localhost:4329/invite/abc');
+    expect(email.text).toContain('Jika anda tidak menjangkakan e-mel ini, anda boleh mengabaikannya.');
+    expect(email.text.indexOf('View invitation')).toBeLessThan(email.text.indexOf('Lihat jemputan'));
+    expect(email.html).toContain('lang="ms"');
+    expect(email.html).toContain('Lihat jemputan</a>');
     expect(email.html).toMatch(/href="http:\/\/localhost:4329\/invite\/abc"/);
   });
   it('never treats a title as markup', () => {

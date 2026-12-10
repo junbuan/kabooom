@@ -211,6 +211,15 @@ describe('an event reminder', () => {
   });
 });
 
+describe('a link to the photos', () => {
+  it('says who added it and for which event, and leads to the event', () => {
+    const photos = row('photos_linked', AINA, {}, { billId: null });
+    expect(activityText(photos, FARIQ)).toBe('Aina added a link to the photos of Steamboat Night.');
+    expect(activityText(photos, AINA)).toBe('You added a link to the photos of Steamboat Night.');
+    expect(activityHref(photos)).toBe('/events/e1');
+  });
+});
+
 describe('an update the organiser posted', () => {
   it('names who posted it and quotes the start of it, and leads to the event', () => {
     const update = row('update_posted', AINA, { note: 'We meet at the lobby at 6:45.' }, { billId: null });
@@ -318,7 +327,7 @@ describe('activityIcon', () => {
     'event_created', 'event_edited', 'event_cancelled', 'organiser_changed', 'answered', 'invited', 'link_reset', 'left_event', 'removed_from_event',
     'auto_removed', 'date_option_added', 'date_option_removed', 'date_picked', 'bill_added', 'bill_edited', 'bill_deleted', 'meal_entered',
     'meal_entered_for', 'meal_approved', 'meal_sent_back', 'guest_added', 'removed_from_bill', 'put_back', 'bill_closed', 'bill_reopened',
-    'said_paid', 'payment_confirmed', 'marked_paid', 'not_yet', 'payment_undone', 'reminded', 'auto_reminder', 'event_reminder', 'update_posted',
+    'said_paid', 'payment_confirmed', 'marked_paid', 'not_yet', 'payment_undone', 'reminded', 'auto_reminder', 'event_reminder', 'update_posted', 'photos_linked',
   ];
 
   it.each(KINDS)('gives %s a picture that exists', kind => expect(Object.keys(ICON_BODIES)).toContain(activityIcon(kind)));

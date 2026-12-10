@@ -5,6 +5,7 @@ import { initLift } from './lift';
 import { initMorph } from './morph';
 import { initNotifications } from './notifications';
 import { initPendingAnswers } from './pending-answer';
+import { initPlanDays } from './plan-days';
 import { initPrint } from './print';
 import { listenForInstall, renderInstall } from './install';
 import { initProgress } from './progress';
@@ -53,5 +54,6 @@ document.addEventListener('astro:page-load', () => {
   initPendingAnswers();
   initCopyText();
   initPrint();
+  initPlanDays();
   renderInstall();
 });
