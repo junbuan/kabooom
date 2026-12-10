@@ -2,6 +2,7 @@
 import type { Currency } from '../lib/currency';
 import { RINGGIT } from '../lib/currency';
 import Field from './Field.astro';
+import Notice from './Notice.astro';
 
 // The Add a bill and Edit bill form. With a receipt reader set up, choosing a photo fills in Total and
 // What it was (scripts/receipt.ts); without scripts it still works as a plain form. A bill can be in another
@@ -54,9 +55,9 @@ const photoHelp = [scanUrl ? 'photo-hint' : null, errors.photo ? 'field-photo-er
   <Field label="What it was" name="description" value={values.description} maxlength="80" required error={errors.description} />
   {/* A currency that came from an earlier bill is said out loud, not just preselected (review F2). The script hides this once another is chosen. */}
   {carried && carried.currency === values.currency && (
-    <p class="notice" role="status" data-carried-currency={carried.currency}>
+    <Notice kind="info" role="status" data-carried-currency={carried.currency}>
       {`Currency is ${carried.currency}, the same as ${carried.reason}.`} <a href="#field-currency">Change</a>
-    </p>
+    </Notice>
   )}
   <div class="amount-row">
     <Field label="Total" name="total" value={values.total} inputmode="decimal" autocomplete="off" placeholder="0.00" required error={errors.total} />

@@ -7,6 +7,7 @@ import BillRow from '../components/BillRow.astro';
 import EventTile from '../components/EventTile.astro';
 import InvitationList from '../components/InvitationList.astro';
 import NetList from '../components/NetList.astro';
+import Notice from '../components/Notice.astro';
 import { billLine, billStatusLine, totalsLine } from '../lib/bills/copy';
 import { listNetBalances, userKey } from '../lib/bills/net';
 import { listPendingBills } from '../lib/bills/read';
@@ -89,7 +90,7 @@ const features = [
   <PlainLayout wide>
     <div class="landing">
       <Logo />
-      {accountDeleted && <p class="notice" role="status">Your account has been deleted. You're signed out everywhere.</p>}
+      {accountDeleted && <Notice role="status">Your account has been deleted. You're signed out everywhere.</Notice>}
       <header class="landing-hero">
         <div class="hero-copy">
           {/* The spaces live inside the separators: Astro drops whitespace-only gaps between elements. */}

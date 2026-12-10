@@ -62,12 +62,26 @@
 .field-error:empty { display: none; }
 
 .notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
   padding: 10px 14px;
   border-radius: var(--radius-field);
   background: var(--panel);
   color: var(--ink);
   font-size: 0.9375rem;
 }
+/* What a notice says, by its wash and its icon: done is green (the usual one), info blue, warn amber, error red. The writing is plain ink throughout. */
+.notice-icon { width: 20px; height: 20px; flex: none; margin-top: 1px; }
+.notice-text { min-width: 0; overflow-wrap: anywhere; }
+.notice-done { background: var(--success-tint); }
+.notice-done .notice-icon { color: var(--success); }
+.notice-info { background: var(--info-tint); }
+.notice-info .notice-icon { color: var(--info); }
+.notice-warn { background: var(--warn-tint); }
+.notice-warn .notice-icon { color: var(--warn); }
+.notice-error { background: var(--danger-tint); }
+.notice-error .notice-icon { color: var(--danger); }
 .empty { padding: 32px 0; font-size: 1.0625rem; color: var(--muted); }
 /* The heading at the top of a signed-in page. */
 .page-title { font-size: var(--title-lg); line-height: var(--leading-display); letter-spacing: var(--track-display); }
@@ -248,7 +262,6 @@
 .btn svg { width: 18px; height: 18px; }
 /* An event's title is in it, and a title can be one long unbroken word: it wraps rather than widening the page (review U3). */
 .back-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); font-size: 0.9375rem; overflow-wrap: anywhere; }
-.notice-error { background: color-mix(in srgb, var(--danger) 12%, var(--bg)); color: var(--ink); }
 .field select {
   min-height: 48px;
   padding: 0 12px;

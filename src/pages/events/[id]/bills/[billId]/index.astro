@@ -2,6 +2,7 @@
 import { actions } from 'astro:actions';
 import AppLayout from '../../../../../layouts/AppLayout.astro';
 import PaymentDetails from '../../../../../components/PaymentDetails.astro';
+import Notice from '../../../../../components/Notice.astro';
 import { billHeadline, billRateLine, claimantsText, closeHint, guestMessage, itemsSummary, lockedLine, personStatusLabel, portionLine, remindedLine, shareDetail, shareStatusLine, UNCLAIMED_NOTE, yourStatusLine } from '../../../../../lib/bills/copy';
 import { getBillForUser, type BillPersonView, type BillView } from '../../../../../lib/bills/read';
 import { getReceiptReader } from '../../../../../lib/receipts/reader';
@@ -92,10 +93,10 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
 <AppLayout title={bill.description}>
   <div class="bill-page">
     <a class="back-link" href={`/events/${bill.eventId}`}>‹ {bill.eventTitle}</a>
-    {actError && <p class="notice notice-error" role="alert">{actError}</p>}
-    {reminded && <p class="notice" role="status">{reminded}</p>}
-    {nudged && <p class="notice" role="status">Nudge sent.</p>}
-    {itemsRead > 0 && <p class="notice" role="status">{`Read ${itemsRead === 1 ? '1 item' : `${itemsRead} items`} from the receipt. Check them against the photo, and change anything that's wrong under Edit items.`}</p>}
+    {actError && <Notice kind="error" role="alert">{actError}</Notice>}
+    {reminded && <Notice role="status">{reminded}</Notice>}
+    {nudged && <Notice role="status">Nudge sent.</Notice>}
+    {itemsRead > 0 && <Notice kind="warn" role="status">{`Read ${itemsRead === 1 ? '1 item' : `${itemsRead} items`} from the receipt. Check them against the photo, and change anything that's wrong under Edit items.`}</Notice>}
 
     <header class="bill-head">
       <div class="bill-title">

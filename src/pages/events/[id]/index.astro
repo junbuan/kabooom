@@ -8,6 +8,7 @@ import BillRow from '../../../components/BillRow.astro';
 import InviteSections from '../../../components/InviteSections.astro';
 import MemberRow from '../../../components/MemberRow.astro';
 import WhenFields from '../../../components/WhenFields.astro';
+import Notice from '../../../components/Notice.astro';
 import { billLine, billStatusLine, totalsLine } from '../../../lib/bills/copy';
 import { listBillsForEvent } from '../../../lib/bills/read';
 import { collapseList } from '../../../lib/collapse';
@@ -191,22 +192,22 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
       )}
     </header>
     {event.cancelled && (
-      <p class="notice" role={justCancelled ? 'status' : undefined}>
+      <Notice kind={justCancelled ? 'done' : 'error'} role={justCancelled ? 'status' : undefined}>
         {justCancelled ? 'Event cancelled. Everyone in it has been told.' : 'This event was cancelled. It takes no more answers or invitations, but its bills can still be settled.'}
-      </p>
+      </Notice>
     )}
-    {cancelError && <p class="notice notice-error" role="alert">{cancelError}</p>}
-    {picked && <p class="notice" role="status">{`Date set to ${eventWhenText(event)}`}</p>}
-    {voteError && <p class="notice notice-error" role="alert">{voteError}</p>}
+    {cancelError && <Notice kind="error" role="alert">{cancelError}</Notice>}
+    {picked && <Notice role="status">{`Date set to ${eventWhenText(event)}`}</Notice>}
+    {voteError && <Notice kind="error" role="alert">{voteError}</Notice>}
     {/* Up here with the other notices, where a page lands after an action: Remove and Leave are far down it. */}
-    {removed && <p class="notice" role="status">Member removed.</p>}
-    {handedOver && !event.you.isOrganiser && <p class="notice" role="status">{`You handed ${event.title} to ${event.organiserName}. You're still in it, as a member.`}</p>}
-    {removeError && <p class="notice notice-error" role="alert">{removeError}</p>}
-    {leaveError && <p class="notice notice-error" role="alert">{leaveError}</p>}
+    {removed && <Notice role="status">Member removed.</Notice>}
+    {handedOver && !event.you.isOrganiser && <Notice role="status">{`You handed ${event.title} to ${event.organiserName}. You're still in it, as a member.`}</Notice>}
+    {removeError && <Notice kind="error" role="alert">{removeError}</Notice>}
+    {leaveError && <Notice kind="error" role="alert">{leaveError}</Notice>}
 
     <section class="event-section" aria-labelledby="answer-heading">
       <h2 id="answer-heading">Your answer</h2>
-      {answerError && <p class="notice notice-error" role="alert">{answerError}</p>}
+      {answerError && <Notice kind="error" role="alert">{answerError}</Notice>}
       {event.you.isOrganiser
         ? <p class="event-note">You're organising</p>
         : event.cancelled
@@ -396,7 +397,7 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
 
         {event.you.isOrganiser && (
           <div class="event-delete">
-            {deleteError && <p class="notice notice-error" role="alert">{deleteError}</p>}
+            {deleteError && <Notice kind="error" role="alert">{deleteError}</Notice>}
             {!event.cancelled && (
               <details class="confirm" open={cancelError ? true : undefined}>
                 <summary class="btn secondary small">Cancel event</summary>

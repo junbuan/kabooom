@@ -5,6 +5,7 @@ import { deletionBlockers } from '../lib/account-deletion';
 import { getDb } from '../lib/db/client';
 import { actionErrorMessage } from '../lib/messages';
 import { getProfile } from '../lib/profiles';
+import Notice from '../components/Notice.astro';
 
 // Account (spec §6.3): what's set, read-only. Edit profile opens the one form that changes it.
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
@@ -24,7 +25,7 @@ const saved = Astro.url.searchParams.get('saved') === '1';
   <div class="narrow account">
     <h1 class="page-title">Account</h1>
     <p class="auth-lead">Signed in as {user.name} · {user.email}</p>
-    {saved && <p class="notice" role="status">Saved.</p>}
+    {saved && <Notice role="status">Saved.</Notice>}
     <dl class="profile">
       <div class="profile-row">
         <dt>Display name</dt>
@@ -57,7 +58,7 @@ const saved = Astro.url.searchParams.get('saved') === '1';
     <section class="delete-account" aria-labelledby="delete-account-heading">
       <h2 id="delete-account-heading">Delete account</h2>
       <p class="field-hint">Your name, email, pay details and sign-ins are removed. What you took part in stays for the others, with "Former member" where your name was. Events you organise on your own are deleted with it. This can't be undone.</p>
-      {deleteError && <p class="notice notice-error" role="alert">{deleteError}</p>}
+      {deleteError && <Notice kind="error" role="alert">{deleteError}</Notice>}
       {blocked ? (
         <div class="delete-blockers">
           <p>Not yet, though:</p>

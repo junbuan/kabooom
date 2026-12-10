@@ -3,6 +3,7 @@ import { actions } from 'astro:actions';
 import AppLayout from '../layouts/AppLayout.astro';
 import AnswerButtons from '../components/AnswerButtons.astro';
 import EventTile from '../components/EventTile.astro';
+import Notice from '../components/Notice.astro';
 import { listActivity, type ActivityRow } from '../lib/activity';
 import { activityHref, activityText, dayLabel, foldAnswerChanges, timeLabel, todoText } from '../lib/activity-copy';
 import { eventsLeftBy } from '../lib/membership';
@@ -52,7 +53,7 @@ const billHref = (item: { eventId: string; billId: string }) => `/events/${item.
 <AppLayout title="Activity">
   {olderPage && <a class="back-link" href="/activity">‹ Newest</a>}
   <h1 class="page-title">Activity</h1>
-  {error && <p class="notice notice-error activity-alert" role="alert">{error}</p>}
+  {error && <Notice kind="error" class="activity-alert" role="alert">{error}</Notice>}
 
   <div class="event-groups activity">
     {todo.length > 0 && (
