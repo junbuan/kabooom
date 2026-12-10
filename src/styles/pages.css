@@ -508,7 +508,7 @@
 /* Save and Cancel side by side. */
 .form-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
-/* Activity (spec §6.5): what's waiting on you, then the log, in one column. */
+/* Notifications (spec §6.5, once Activity): what's waiting on you, then what your friends did, in one column. */
 .activity { max-width: 760px; }
 .activity-alert { margin-top: 20px; max-width: 760px; }
 .todo-list { display: grid; gap: 10px; padding: 0; list-style: none; }
@@ -524,19 +524,27 @@
 /* An invitation: its event's box, with Going, Maybe and Can't go in a row underneath. */
 .todo-invitation { padding-bottom: 6px; }
 
-.log-days { display: grid; gap: 24px; }
-.log-day { display: grid; gap: 2px; }
-.log-day-label { font-family: var(--font); font-size: 0.875rem; font-weight: 600; color: var(--body-text); }
-/* A line that leads somewhere is a whole row to tap, with an arrow at its end: not a wall of underlined words (review U6). */
-.log-list { padding: 0; list-style: none; }
-.log-list li { border-bottom: 1px solid var(--line); }
-.log-list li:last-child { border-bottom: 0; }
-.log-line { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 8px; margin: 0 -8px; border-radius: 12px; }
-.log-link { align-items: center; color: inherit; }
-.log-link::after { content: '›'; flex: none; font-size: 1.25rem; line-height: 1; color: var(--muted); }
-@media (hover: hover) { .log-link:hover { background: var(--tile); } }
-.log-link:focus-visible { outline-offset: -2px; }
-.log-body { display: grid; flex: 1; gap: 2px; min-width: 0; }
-.log-text { color: var(--ink); overflow-wrap: anywhere; }
-.log-fold { font-size: 0.8125rem; color: var(--muted); }
-.log-time { flex: none; font-size: 0.875rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The notifications: each a card with its own picture, the new ones tinted and dotted, the whole card a tap when it leads somewhere. */
+.notif-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.notif-days { display: grid; gap: 24px; }
+.notif-day { display: grid; gap: 8px; }
+.notif-day-label { font-family: var(--font); font-size: 0.875rem; font-weight: 600; color: var(--body-text); }
+.notif-list { display: grid; gap: 8px; padding: 0; list-style: none; }
+.notif-card { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 14px; border-radius: 16px; background: var(--tile); color: inherit; }
+.notif[data-unread] .notif-card { background: var(--panel); }
+/* What you did yourself, when asked for: there to look back on, so quieter than the news. */
+.notif[data-own] .notif-card { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.notif-link::after { content: '›'; flex: none; font-size: 1.25rem; line-height: 1; color: var(--muted); }
+@media (hover: hover) { .notif-link:hover { background: var(--tile-hover); } }
+.notif-link:focus-visible { outline-offset: 2px; }
+.notif-icon { position: relative; display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--bg); color: var(--brand); }
+.notif-icon svg { width: 22px; height: 22px; }
+/* The dot on a new one's picture: the bell's own red. */
+.notif[data-unread] .notif-icon::after { content: ''; position: absolute; top: -1px; right: -1px; width: 10px; height: 10px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--panel); }
+.notif-body { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.notif-text { color: var(--ink); overflow-wrap: anywhere; }
+.notif[data-unread] .notif-text { font-weight: 600; }
+.notif[data-own] .notif-text { color: var(--body-text); }
+.notif-fold { font-size: 0.8125rem; color: var(--muted); }
+.notif-time { font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.notif-scope { margin-top: 8px; }

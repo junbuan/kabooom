@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import type { ActivityDetails, ActivityKind, ActivityRow } from '../../src/lib/activity';
-import { activityHref, activityText, dayLabel, foldAnswerChanges, timeLabel, todoText } from '../../src/lib/activity-copy';
+import { activityHref, activityIcon, activityText, dayLabel, foldAnswerChanges, timeLabel, todoText } from '../../src/lib/activity-copy';
+import { ICON_BODIES } from '../../src/lib/icons';
 
-/** How Activity words each line, from the viewer's side (spec §6.5, §6.6). */
+/** How Notifications (once Activity) words each line, from the viewer's side (spec §6.5, §6.6). */
 
 const AINA = 'u-aina';
 const FARIQ = 'u-fariq';
@@ -10,7 +11,7 @@ const MEI = 'u-mei';
 const base = { eventTitle: 'Steamboat Night', billDescription: 'Haidilao SS15', payerName: 'Aina' };
 let id = 0;
 const row = (kind: ActivityKind, actor: string | null, details: ActivityDetails, more: Partial<ActivityRow> = {}): ActivityRow => ({
-  id: ++id, kind, eventId: 'e1', billId: 'b1', actorUserId: actor, createdAt: new Date('2026-11-15T07:05:00Z'),
+  id: ++id, kind, eventId: 'e1', billId: 'b1', actorUserId: actor, createdAt: new Date('2026-11-15T07:05:00Z'), readAt: null,
   details: { ...base, actorName: actor === AINA ? 'Aina' : actor === FARIQ ? 'Fariq' : 'Mei', ...details }, ...more,
 });
 const fariqAsSubject = { subjectUserId: FARIQ, subjectName: 'Fariq' };
@@ -288,3 +289,23 @@ describe('split by item', () => {
     expect(activityText(row('guest_added', AINA, { subjectName: 'Uncle Lim', subjectUserId: null, amountSen: 2500 }), AINA)).toBe('You added Uncle Lim to Haidilao SS15 with RM 25.00.');
   });
 });
+
+describe('activityIcon', () => {
+  const KINDS: ActivityKind[] = [
+    'event_created', 'event_edited', 'event_cancelled', 'organiser_changed', 'answered', 'invited', 'link_reset', 'left_event', 'removed_from_event',
+    'auto_removed', 'date_option_added', 'date_option_removed', 'date_picked', 'bill_added', 'bill_edited', 'bill_deleted', 'meal_entered',
+    'meal_entered_for', 'meal_approved', 'meal_sent_back', 'guest_added', 'removed_from_bill', 'put_back', 'bill_closed', 'bill_reopened',
+    'said_paid', 'payment_confirmed', 'marked_paid', 'not_yet', 'payment_undone', 'reminded', 'auto_reminder',
+  ];
+
+  it.each(KINDS)('gives %s a picture that exists', kind => expect(Object.keys(ICON_BODIES)).toContain(activityIcon(kind)));
+
+  it('draws what it is about: the event, its people, a bill, money, a reminder', () => {
+    expect(activityIcon('date_picked')).toBe('calendar');
+    expect(activityIcon('answered')).toBe('users');
+    expect(activityIcon('bill_closed')).toBe('receipt');
+    expect(activityIcon('payment_confirmed')).toBe('banknote');
+    expect(activityIcon('auto_reminder')).toBe('clock');
+  });
+});
+

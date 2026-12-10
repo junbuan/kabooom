@@ -25,8 +25,8 @@ test('the landing page and sign-in turn dark, with the browser bar to match', as
 test.describe('signed in', () => {
   test.use({ storageState: AINA });
 
-  test('Home, Events, Activity and Account are dark and readable', async ({ page }) => {
-    for (const path of ['/', '/events', '/events/new', '/activity', '/account', '/account/edit']) {
+  test('Home, Events, Notifications and Account are dark and readable', async ({ page }) => {
+    for (const path of ['/', '/events', '/events/new', '/notifications', '/account', '/account/edit']) {
       await page.goto(path);
       expect(await look(page), path).toMatchObject({ background: DARK_BG });
       await expectAccessible(page);

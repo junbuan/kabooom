@@ -1,13 +1,14 @@
-import { and, desc, eq, lt } from 'drizzle-orm';
+import { and, desc, eq, gte, isNull, lt, lte, sql } from 'drizzle-orm';
 import type { Db } from './db/client';
 import { activity, participants } from './db/schema';
 import type { Answer, AnswerState } from './events';
 import type { SessionUser } from './session';
 
 /**
- * Activity (spec §6.6): each action writes one line per person who should see it ("fan-out"), in the same
- * transaction as the action, so an action refused or rolled back leaves no line. Lines carry the names, titles
- * and amounts as they were at the time; `activity-copy.ts` words them from the viewer's side.
+ * Notifications (spec §6.6, once called Activity): each action writes one line per person who should see it ("fan-out"), in the
+ * same transaction as the action, so an action refused or rolled back leaves no line. Lines carry the names, titles
+ * and amounts as they were at the time; `activity-copy.ts` words them from the viewer's side. A line is new until its person
+ * has seen it (`readAt`); what they did themselves is never new.
  */
 
 export type ActivityKind =
@@ -75,9 +76,14 @@ export interface ActivityRow {
   actorUserId: string | null;
   details: ActivityDetails;
   createdAt: Date;
+  /** When the person saw it; null while it is new. */
+  readAt: Date | null;
 }
 
-/** Writes one line for each distinct recipient. With nobody to tell, it writes nothing. */
+/**
+ * Writes one line for each distinct recipient. With nobody to tell, it writes nothing. A line about what the recipient did
+ * themselves is written already read: it is there to look back on, not to notify.
+ */
 export async function recordActivity(db: Db, entry: ActivityEntry, now = new Date()): Promise<void> {
   const recipients = [...new Set(entry.to.filter((id): id is string => typeof id === 'string' && id !== ''))];
   if (recipients.length === 0) return;
@@ -89,18 +95,26 @@ export async function recordActivity(db: Db, entry: ActivityEntry, now = new Dat
     kind: entry.kind,
     details: { ...entry.details, ...entry.perRecipient?.[userId] } as Record<string, unknown>,
     createdAt: now,
+    readAt: userId === entry.actorUserId ? now : null,
   })));
 }
 
-/** The actor's log, newest first, 50 lines at a time; `before` continues below a line's id. */
+/**
+ * The actor's lines, newest first, 50 at a time; `before` continues below a line's id. With `othersOnly`, what the actor did
+ * themselves is left out: that is what Notifications shows, and "Show what I did too" adds it back.
+ */
 export async function listActivity(
   db: Db,
   actor: SessionUser,
-  opts: { before?: number; limit?: number } = {},
+  opts: { before?: number; limit?: number; othersOnly?: boolean } = {},
 ): Promise<{ rows: ActivityRow[]; hasOlder: boolean }> {
   const limit = opts.limit ?? 50;
   const found = await db.select().from(activity)
-    .where(and(eq(activity.userId, actor.id), opts.before === undefined ? undefined : lt(activity.id, opts.before)))
+    .where(and(
+      eq(activity.userId, actor.id),
+      opts.before === undefined ? undefined : lt(activity.id, opts.before),
+      opts.othersOnly ? sql`${activity.actorUserId} is distinct from ${activity.userId}` : undefined,
+    ))
     .orderBy(desc(activity.id))
     .limit(limit + 1);
   const rows = found.slice(0, limit).map(row => ({
@@ -111,8 +125,34 @@ export async function listActivity(
     actorUserId: row.actorUserId,
     details: row.details as ActivityDetails,
     createdAt: row.createdAt,
+    readAt: row.readAt,
   }));
   return { rows, hasOlder: found.length > limit };
+}
+
+/** The most the nav ever counts: past this it says "9+" anyway, and the count stops reading rows. */
+export const UNREAD_COUNT_CAP = 100;
+
+/** How many notifications the person hasn't seen, up to `UNREAD_COUNT_CAP`. Every page asks, so it reads only the unread index. */
+export async function countUnread(db: Db, userId: string): Promise<number> {
+  const unread = db.select({ id: activity.id }).from(activity)
+    .where(and(eq(activity.userId, userId), isNull(activity.readAt)))
+    .limit(UNREAD_COUNT_CAP)
+    .as('unread');
+  const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(unread);
+  return row?.n ?? 0;
+}
+
+/**
+ * Marks the person's new notifications as seen, from line `from` to line `to` (the oldest and the newest the page showed): one
+ * that arrived while they were looking stays new, and so does one on an older page they haven't opened. Returns how many it
+ * marked. Only ever touches their own lines.
+ */
+export async function markRead(db: Db, userId: string, range: { from: number; to: number }, now = new Date()): Promise<number> {
+  const marked = await db.update(activity).set({ readAt: now })
+    .where(and(eq(activity.userId, userId), isNull(activity.readAt), gte(activity.id, range.from), lte(activity.id, range.to)))
+    .returning({ id: activity.id });
+  return marked.length;
 }
 
 /** The account behind someone in an event, or null for an invitation nobody has taken yet. */

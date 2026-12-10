@@ -1,7 +1,8 @@
-import type { ActivityDetails, ActivityRow } from './activity';
+import type { ActivityDetails, ActivityKind, ActivityRow } from './activity';
 import { formatMinor, isSupportedCurrency } from './currency';
 import { formatEventWhen, formatTime, startOfMalaysiaDay } from './datetime';
 import type { Answer, AnswerState } from './events';
+import type { IconName } from './icons';
 import { formatAmount } from './money';
 import type { TodoItem } from './todo';
 
@@ -33,7 +34,25 @@ function changesText(changes: ActivityDetails['changes']): string {
   }).join('; ');
 }
 
-/** One line of the viewer's log. */
+/** The picture a notification wears, by what it is about: the event, its people, a bill or meal, money, or a reminder. */
+export function activityIcon(kind: ActivityKind): IconName {
+  switch (kind) {
+    case 'event_created': case 'event_edited': case 'event_cancelled': case 'organiser_changed': case 'link_reset':
+    case 'date_option_added': case 'date_option_removed': case 'date_picked':
+      return 'calendar';
+    case 'answered': case 'invited': case 'left_event': case 'removed_from_event': case 'auto_removed':
+      return 'users';
+    case 'bill_added': case 'bill_edited': case 'bill_deleted': case 'meal_entered': case 'meal_entered_for': case 'meal_approved':
+    case 'meal_sent_back': case 'guest_added': case 'removed_from_bill': case 'put_back': case 'bill_closed': case 'bill_reopened':
+      return 'receipt';
+    case 'said_paid': case 'payment_confirmed': case 'marked_paid': case 'not_yet': case 'payment_undone':
+      return 'banknote';
+    case 'reminded': case 'auto_reminder':
+      return 'clock';
+  }
+}
+
+/** One notification's words. */
 export function activityText(row: ActivityRow, viewerId: string): string {
   const d = row.details;
   const byYou = row.actorUserId !== null && row.actorUserId === viewerId;

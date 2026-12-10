@@ -124,7 +124,7 @@ test.describe('adding a bill in another currency', () => {
 });
 
 const todo = (page: Page) => page.getByRole('region', { name: 'To do' });
-const log = (page: Page) => page.getByRole('region', { name: 'Log' });
+const log = (page: Page) => page.getByRole('region', { name: 'Recent' });
 
 /** Aina organises Steamboat Night and Fariq has joined. Leaves Aina on the event. */
 async function steamboat(browser: Browser): Promise<{ aina: Page; fariq: Page; eventUrl: string }> {
@@ -163,10 +163,12 @@ test.describe('a bill in francs', () => {
     await expect(fariq.locator('.your-status')).toHaveText('Waiting for approval');
     await expect(fariq.locator('.pool-line', { hasText: 'Waiting for approval' })).toContainText('CHF 20.00');
 
-    // Aina approves it from Activity, then enters her own and closes.
-    await aina.goto('/activity');
+    // Aina approves it from Notifications, then enters her own and closes.
+    await aina.goto('/notifications');
     await expect(todo(aina)).toContainText('Fariq entered CHF 20.00 on Berghotel');
     await todo(aina).getByRole('button', { name: 'Approve' }).click();
+    await expect(todo(aina)).not.toContainText('Fariq entered CHF 20.00');
+    await aina.goto('/notifications?mine=1');
     await expect(log(aina)).toContainText("You approved Fariq's meal on Berghotel: CHF 20.00.");
     await aina.goto(billUrl);
     await expect(aina.locator('.pool-line', { hasText: 'Left in the pool' })).toContainText('CHF 34.50');
@@ -180,8 +182,9 @@ test.describe('a bill in francs', () => {
     await expect(fariq.getByText('Your share RM 98.09')).toBeVisible();
     await expect(fariq.getByText('from your meal of CHF 20.00')).toBeVisible();
     await expectAccessible(fariq);
-    await fariq.goto('/activity');
+    await fariq.goto('/notifications');
     await expect(todo(fariq)).toContainText('You owe Aina RM 98.09 for Berghotel (Steamboat Night)');
+    await fariq.goto('/notifications?mine=1');
     await expect(log(fariq)).toContainText('You entered CHF 20.00 for your meal on Berghotel.');
     await fariq.goto('/');
     await expect(fariq.getByRole('region', { name: 'Bills to sort out' })).toContainText('You owe RM 98.09');
@@ -195,7 +198,7 @@ test.describe('a bill in francs', () => {
     await expect(aina.getByText("Fariq says they've paid")).toHaveCount(0);
     await fariq.reload();
     await expect(fariq.getByText('Paid', { exact: true })).toBeVisible();
-    await aina.goto('/activity');
+    await aina.goto('/notifications?mine=1');
     await expect(log(aina)).toContainText('You added Berghotel (CHF 54.50 · RM 267.30) to Steamboat Night.');
     await expectAccessible(aina);
   });

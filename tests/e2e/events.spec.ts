@@ -389,8 +389,8 @@ test('the organiser cancels an event after a confirmation, and everyone sees tha
   await expect(friend.getByRole('region', { name: 'Coming up' }).getByRole('link', { name: /Steamboat Night/ })).toHaveCount(0);
   await friend.getByRole('link', { name: 'History' }).click();
   await expect(friend.getByRole('link', { name: /Steamboat Night/ }).getByText('Cancelled', { exact: true })).toBeVisible();
-  await friend.goto('/activity');
-  await expect(friend.getByRole('region', { name: 'Log' })).toContainText('Aina cancelled Steamboat Night.');
+  await friend.goto('/notifications');
+  await expect(friend.getByRole('region', { name: 'Recent' })).toContainText('Aina cancelled Steamboat Night.');
   expect((await mailArrives(friendEmail, 'Steamboat Night was cancelled')).text).toContain('Aina cancelled Steamboat Night.');
 
   // The shared link and the edit page know it too.

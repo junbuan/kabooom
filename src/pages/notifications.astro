@@ -1,0 +1,196 @@
+---
+import { actions } from 'astro:actions';
+import AppLayout from '../layouts/AppLayout.astro';
+import AnswerButtons from '../components/AnswerButtons.astro';
+import EventTile from '../components/EventTile.astro';
+import Icon from '../components/Icon.astro';
+import { listActivity, type ActivityRow } from '../lib/activity';
+import { activityHref, activityIcon, activityText, dayLabel, foldAnswerChanges, timeLabel, todoText } from '../lib/activity-copy';
+import { eventsLeftBy } from '../lib/membership';
+import { actionErrorMessage } from '../lib/messages';
+import { getDb } from '../lib/db/client';
+import { listTodo } from '../lib/todo';
+
+// Notifications (spec §6.5, once Activity): a To do worked out from how things stand, then what your friends did, new ones first.
+// The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
+const user = Astro.locals.user;
+if (!user) return Astro.redirect(`/signin?next=${encodeURIComponent(Astro.url.pathname)}`);
+
+// The buttons here post back here. Success lands on a fresh copy of the page, so a reload never posts again: the
+// item is gone and its notification is at the top. A refusal says why, in the words the event and bill pages use.
+const answered = Astro.getActionResult(actions.events.answer);
+const acted = Astro.getActionResult(actions.bills.act);
+if ((answered && !answered.error) || (acted && !acted.error)) return Astro.redirect('/notifications');
+const failed = answered?.error ?? acted?.error;
+const error = failed ? actionErrorMessage(failed) : undefined;
+
+// `?before=<id>` shows the ones older than that one. Anything else in it shows the newest.
+const beforeParam = Astro.url.searchParams.get('before') ?? '';
+const before = /^[1-9]\d{0,14}$/.test(beforeParam) ? Number(beforeParam) : undefined;
+// `?mine=1` adds what you did yourself, which is otherwise left out: it isn't news.
+const mine = Astro.url.searchParams.get('mine') === '1';
+const keep = mine ? 'mine=1' : '';
+const withKeep = (query: string) => `/notifications${[query, keep].filter(Boolean).length ? `?${[query, keep].filter(Boolean).join('&')}` : ''}`;
+
+const db = getDb();
+const now = new Date();
+// Older ones come on their own: the To do is about now, so it shows only with the newest.
+const olderPage = before !== undefined;
+const [todo, log, eventsLeft] = await Promise.all([
+  olderPage ? [] : listTodo(db, user, now),
+  listActivity(db, user, { before, othersOnly: !mine }),
+  eventsLeftBy(db, user),
+]);
+
+// The notifications under their day ("Today", "Yesterday", "Sat, 14 Nov"), newest first. A person's changes of answer to one
+// event, one after another, show as the newest (review U6).
+const dayRows: { label: string; rows: ActivityRow[] }[] = [];
+for (const row of log.rows) {
+  const label = dayLabel(row.createdAt, now);
+  const day = dayRows.at(-1);
+  if (day && day.label === label) day.rows.push(row);
+  else dayRows.push({ label, rows: [row] });
+}
+const days = dayRows.map(day => ({ label: day.label, lines: foldAnswerChanges(day.rows) }));
+const older = log.hasOlder ? withKeep(`before=${log.rows.at(-1)!.id}`) : null;
+const newest = withKeep('');
+
+// What this page shows as new: the page's own script marks them seen once it has really been looked at (a prefetch runs no script),
+// and "Mark all as read" does the same without one. Both name the lines shown, oldest to newest.
+const fresh = log.rows.filter(row => row.readAt === null).length;
+const shown = log.rows.length > 0 ? { from: log.rows.at(-1)!.id, to: log.rows[0].id } : null;
+
+const answerAction = `/notifications${actions.events.answer.queryString}`;
+const act = `/notifications${actions.bills.act.queryString}`;
+const billHref = (item: { eventId: string; billId: string }) => `/events/${item.eventId}/bills/${item.billId}`;
+---
+<AppLayout title="Notifications">
+  {olderPage && <a class="back-link" href={newest}>‹ Newest</a>}
+  <h1 class="page-title">Notifications</h1>
+  {error && <p class="notice notice-error activity-alert" role="alert">{error}</p>}
+
+  <div class="event-groups activity">
+    {todo.length > 0 && (
+      <section class="event-group" aria-labelledby="activity-todo">
+        <h2 id="activity-todo">To do</h2>
+        <ul class="todo-list">
+          {todo.map((item, i) => (
+            item.kind === 'invitation' ? (
+              <li class="event-item todo-invitation">
+                <EventTile event={item.event} />
+                <AnswerButtons action={answerAction} hidden={{ eventId: item.event.id }} label={`Your answer to ${item.event.title}`} />
+              </li>
+            ) : item.kind === 'enter_meal' || item.kind === 'close' || item.kind === 'vote' ? (
+              <li>
+                <a class="todo-item todo-link" href={item.kind === 'vote' ? `/events/${item.eventId}` : billHref(item)}>{todoText(item)}</a>
+              </li>
+            ) : (
+              <li class="todo-item">
+                {/* Each button is described by its line, so "Got it" says whose payment it is. */}
+                <p class="todo-text" id={`todo-${i}`}>{todoText(item)}</p>
+                <div class="todo-actions">
+                  {item.kind === 'owe' && (
+                    <>
+                      <form method="POST" action={act}>
+                        <input type="hidden" name="op" value="iPaid" />
+                        <input type="hidden" name="billId" value={item.billId} />
+                        <button class="btn small" type="submit" aria-describedby={`todo-${i}`}>I've paid</button>
+                      </form>
+                      <a class="todo-more" href={billHref(item)}>Payment details</a>
+                    </>
+                  )}
+                  {item.kind === 'confirm' && (
+                    <>
+                      <form method="POST" action={act}>
+                        <input type="hidden" name="op" value="gotIt" />
+                        <input type="hidden" name="billId" value={item.billId} />
+                        <input type="hidden" name="personKey" value={item.personKey} />
+                        <button class="btn small" type="submit" aria-describedby={`todo-${i}`}>Got it</button>
+                      </form>
+                      <form method="POST" action={act}>
+                        <input type="hidden" name="op" value="notYet" />
+                        <input type="hidden" name="billId" value={item.billId} />
+                        <input type="hidden" name="personKey" value={item.personKey} />
+                        <button class="btn secondary small" type="submit" aria-describedby={`todo-${i}`}>Not yet</button>
+                      </form>
+                    </>
+                  )}
+                  {item.kind === 'approve' && (
+                    <>
+                      {/* Approves the meal as shown here; if it has changed since, the bill refuses and this page says so. */}
+                      <form method="POST" action={act}>
+                        <input type="hidden" name="op" value="approve" />
+                        <input type="hidden" name="billId" value={item.billId} />
+                        <input type="hidden" name="personKey" value={item.personKey} />
+                        <input type="hidden" name="expected" value={item.mealSen} />
+                        <button class="btn small" type="submit" aria-describedby={`todo-${i}`}>Approve</button>
+                      </form>
+                      {/* Send back takes a note, so it stays on the bill's page. */}
+                      <a class="todo-more" href={billHref(item)}>Review</a>
+                    </>
+                  )}
+                </div>
+              </li>
+            )
+          ))}
+        </ul>
+      </section>
+    )}
+
+    <section class="event-group" aria-labelledby="notifications-list" data-mark-read-from={fresh > 0 && shown ? shown.from : undefined} data-mark-read-to={fresh > 0 && shown ? shown.to : undefined}>
+      <div class="notif-head">
+        <h2 id="notifications-list">Recent</h2>
+        {fresh > 0 && shown && (
+          <form method="POST" action="/api/notifications/read">
+            <input type="hidden" name="from" value={shown.from} />
+            <input type="hidden" name="to" value={shown.to} />
+            <button class="link-btn" type="submit">Mark all as read</button>
+          </form>
+        )}
+      </div>
+      {days.length === 0 ? (
+        <p class="empty">{olderPage ? 'Nothing older.' : "Nothing yet. When friends invite you, change plans or settle up, you'll see it here."}</p>
+      ) : (
+        <div class="notif-days">
+          {days.map(day => (
+            <div class="notif-day">
+              <h3 class="notif-day-label">{day.label}</h3>
+              <ul class="notif-list">
+                {day.lines.map(({ row, earlier }) => {
+                  const href = activityHref(row, eventsLeft);
+                  const isNew = row.readAt === null;
+                  const own = row.actorUserId === user.id;
+                  const inside = (
+                    <>
+                      <span class="notif-icon" aria-hidden="true"><Icon name={activityIcon(row.kind)} /></span>
+                      <span class="notif-body">
+                        {isNew && <span class="visually-hidden">New: </span>}
+                        <span class="notif-text">{activityText(row, user.id)}</span>
+                        {earlier > 0 && <span class="notif-fold">{`and ${earlier} earlier ${earlier === 1 ? 'change' : 'changes'}`}</span>}
+                        <time class="notif-time" datetime={row.createdAt.toISOString()}>{timeLabel(row.createdAt)}</time>
+                      </span>
+                    </>
+                  );
+                  // One that leads somewhere is a whole card to tap, with an arrow, not a run of underlined words.
+                  return (
+                    <li class="notif" data-unread={isNew ? '' : undefined} data-own={own ? '' : undefined}>
+                      {href ? <a class="notif-card notif-link" href={href}>{inside}</a> : <div class="notif-card">{inside}</div>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+      {older && <div><a class="btn secondary" href={older}>Show older</a></div>}
+      {!olderPage && (
+        <p class="notif-scope">
+          {mine
+            ? <a class="link-btn" href="/notifications">Hide what I did</a>
+            : <a class="link-btn" href="/notifications?mine=1">Show what I did too</a>}
+        </p>
+      )}
+    </section>
+  </div>
+</AppLayout>

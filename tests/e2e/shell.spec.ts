@@ -79,7 +79,7 @@ test.describe('signed in', () => {
   test('on a phone each nav icon has its name under it', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'phones only');
     const nav = (await page.locator('.rail nav').boundingBox())!;
-    for (const name of ['Home', 'Events', 'Activity', 'Account']) {
+    for (const name of ['Home', 'Events', 'Notifications', 'Account']) {
       const link = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name });
       const label = link.locator('.label');
       await expect(label).toBeVisible();
@@ -113,7 +113,7 @@ test('the footer sits at the bottom of the screen on a short page, and after the
   await page.goto('/signin');
   expect(Math.abs(await footerGap(page))).toBeLessThanOrEqual(1);
   await signIn(page, uniqueEmail('short'), 'Sam');
-  await page.goto('/activity');
+  await page.goto('/notifications');
   expect(Math.abs(await footerGap(page))).toBeLessThanOrEqual(1);
   // A page taller than the screen: the footer comes after everything, below the fold.
   await page.evaluate(() => { document.querySelector('main')!.firstElementChild!.insertAdjacentHTML('beforeend', '<div style="height: 3000px"></div>'); });

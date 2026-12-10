@@ -3,6 +3,7 @@ import { initAuthForms } from './auth';
 import { initCurrencyForm } from './currency-form';
 import { initLift } from './lift';
 import { initMorph } from './morph';
+import { initNotifications } from './notifications';
 import { registerOfflinePage } from './offline';
 import { initRail } from './rail';
 import { initPhotoShrink, initReceiptForm } from './receipt';
@@ -41,4 +42,5 @@ document.addEventListener('astro:page-load', () => {
   initCurrencyForm();
   initPhotoShrink();
   initShareLinks();
+  initNotifications();
 });

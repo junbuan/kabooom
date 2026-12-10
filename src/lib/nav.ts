@@ -1,12 +1,12 @@
 import type { IconName } from './icons';
 
-export type Section = 'home' | 'events' | 'activity' | 'account';
+export type Section = 'home' | 'events' | 'notifications' | 'account';
 
-/** The nav's items, in order (spec §6.1). New event lives on the Events page; Activity sits before Account. */
+/** The nav's items, in order (spec §6.1). New event lives on the Events page; Notifications (once Activity) sits before Account. */
 export const NAV_ITEMS: readonly { key: Section; href: string; label: string; icon: IconName }[] = [
   { key: 'home', href: '/', label: 'Home', icon: 'home' },
   { key: 'events', href: '/events', label: 'Events', icon: 'calendar' },
-  { key: 'activity', href: '/activity', label: 'Activity', icon: 'bell' },
+  { key: 'notifications', href: '/notifications', label: 'Notifications', icon: 'bell' },
   { key: 'account', href: '/account', label: 'Account', icon: 'person' },
 ];
 
@@ -14,7 +14,19 @@ export const NAV_ITEMS: readonly { key: Section; href: string; label: string; ic
 export function sectionForPath(pathname: string): Section | null {
   if (pathname === '/') return 'home';
   if (pathname === '/events' || pathname.startsWith('/events/')) return 'events';
-  if (pathname === '/activity' || pathname === '/activity/') return 'activity';
+  // /activity is the old address of Notifications: it only passes people on to the new one.
+  if (pathname === '/notifications' || pathname === '/notifications/' || pathname === '/activity' || pathname === '/activity/') return 'notifications';
   if (pathname === '/account' || pathname.startsWith('/account/')) return 'account';
   return null;
 }
+
+/** What the nav's bell says it is for: how many notifications are new, and whether something is waiting on you. */
+export function bellLabel(unread: number, todo: boolean): string {
+  const parts = ['Notifications'];
+  if (unread > 0) parts.push(`${unread >= 100 ? '99+' : unread} new`);
+  if (todo) parts.push('something is waiting for you');
+  return parts.join(', ');
+}
+
+/** The count drawn on the bell: a digit, then "9+" once it takes two. */
+export const bellBadge = (unread: number): string => (unread > 9 ? '9+' : String(unread));

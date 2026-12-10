@@ -286,8 +286,8 @@ export const profiles = pgTable('profiles', {
 });
 
 /**
- * One line in one person's Activity log (spec §6.6). Each action writes a row for every person who should see
- * it, in the same transaction as the action. An event's lines go with it; a deleted bill's stay, without the bill.
+ * One line in one person's Notifications (spec §6.6; it was called the Activity log). Each action writes a row for every person who
+ * should see it, in the same transaction as the action. An event's lines go with it; a deleted bill's stay, without the bill.
  */
 export const activity = pgTable('activity', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),
@@ -300,8 +300,15 @@ export const activity = pgTable('activity', {
   /** The names, titles and amounts the line shows, as they were at the time. */
   details: jsonb('details').$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
   createdAt: at('created_at').notNull().defaultNow(),
+  /**
+   * When the person saw it as a notification; null while it is new. What someone did themselves is written already read:
+   * it is history, not news. Lines from before notifications existed were marked read when the column was added.
+   */
+  readAt: at('read_at'),
 }, t => [
   index('activity_user_id_idx').on(t.userId, t.id),
+  // The nav's count of new notifications asks for these on every page, so they have an index of their own.
+  index('activity_unread_idx').on(t.userId).where(sql`${t.readAt} is null`),
   // Deleting an event or a bill finds its lines through these, rather than reading the whole log.
   index('activity_event_id_idx').on(t.eventId).where(sql`${t.eventId} is not null`),
   index('activity_bill_id_idx').on(t.billId).where(sql`${t.billId} is not null`),

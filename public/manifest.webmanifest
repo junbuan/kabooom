@@ -17,6 +17,6 @@
   ],
   "shortcuts": [
     { "name": "New event", "url": "/events/new" },
-    { "name": "Activity", "url": "/activity" }
+    { "name": "Notifications", "url": "/notifications" }
   ]
 }

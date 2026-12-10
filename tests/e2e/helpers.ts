@@ -124,14 +124,31 @@ export async function inviteLinkFor(email: string): Promise<string> {
 }
 
 /**
- * Gives the account at `email` `count` lines in its Activity log, "You created Old outing 1." to "… N.", a minute
- * apart and two days old, so the newest is the highest number. They lead nowhere: they have no event.
+ * Gives the account at `email` `count` notifications, "Mei created Old outing 1." to "… N.", a minute apart and two days old, so the
+ * newest is the highest number. They are Mei's doing, not the account's, so they show as notifications; they are already read, so
+ * they don't count on the bell; and they lead nowhere: they have no event.
  */
 export async function seedActivityLines(email: string, count: number): Promise<void> {
   await sql(
+    `insert into activity (user_id, actor_user_id, kind, details, created_at, read_at)
+     select u.id, null, 'event_created', jsonb_build_object('actorName', 'Mei', 'eventTitle', 'Old outing ' || n),
+            now() - interval '2 days' - ($2::int - n) * interval '1 minute', now() - interval '1 day'
+     from "user" u, generate_series(1, $2::int) as n
+     where u.email = $1
+     order by n`,
+    [email.toLowerCase(), count],
+  );
+}
+
+/**
+ * Gives the account at `email` `count` notifications that are still new, "Mei created Fresh outing 1." to "… N.", a minute apart and
+ * ending a minute ago, so the newest is the highest number. They count on the bell until the page showing them has been looked at.
+ */
+export async function seedFreshNotifications(email: string, count: number): Promise<void> {
+  await sql(
     `insert into activity (user_id, actor_user_id, kind, details, created_at)
-     select u.id, u.id, 'event_created', jsonb_build_object('actorName', u.name, 'eventTitle', 'Old outing ' || n),
-            now() - interval '2 days' - ($2::int - n) * interval '1 minute'
+     select u.id, null, 'event_created', jsonb_build_object('actorName', 'Mei', 'eventTitle', 'Fresh outing ' || n),
+            now() - interval '1 minute' - ($2::int - n) * interval '1 minute'
      from "user" u, generate_series(1, $2::int) as n
      where u.email = $1
      order by n`,

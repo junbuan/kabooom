@@ -142,19 +142,20 @@ describe('rail icon hover animation', () => {
   });
 });
 
-// Review #1: the dot on Activity's icon. The nav is kept across page changes, so each page says on its <main> whether something waits.
+// Review #1: the dot on the bell, and the count of new notifications. The nav is kept across page changes, so each page says on its
+// <main> whether something waits and how many are new.
 describe('syncTodo', () => {
-  const page = (todo: string | null) => {
-    document.body.innerHTML = `<aside class="rail"><nav aria-label="Main"><a href="/activity" data-nav="activity" aria-label="Activity"></a><a href="/events" data-nav="events" aria-label="Events"></a></nav></aside>`
-      + `<main${todo === null ? '' : ` data-todo="${todo}"`}></main>`;
+  const page = (todo: string | null, unread?: string) => {
+    document.body.innerHTML = `<aside class="rail"><nav aria-label="Main"><a href="/notifications" data-nav="notifications" aria-label="Notifications"><span class="dot"></span><span class="badge"></span></a><a href="/events" data-nav="events" aria-label="Events"></a></nav></aside>`
+      + `<main${todo === null ? '' : ` data-todo="${todo}"`}${unread === undefined ? '' : ` data-unread="${unread}"`}></main>`;
     return document.querySelector('nav')!;
   };
-  const activity = () => document.querySelector<HTMLElement>('[data-nav="activity"]')!;
+  const bell = () => document.querySelector<HTMLElement>('[data-nav="notifications"]')!;
 
   it('puts the dot on while the page says something is waiting, and says so to screen readers', () => {
     syncTodo(page('1'));
-    expect(activity().hasAttribute('data-todo')).toBe(true);
-    expect(activity().getAttribute('aria-label')).toBe('Activity, something is waiting for you');
+    expect(bell().hasAttribute('data-todo')).toBe(true);
+    expect(bell().getAttribute('aria-label')).toBe('Notifications, something is waiting for you');
     expect(document.querySelector('[data-nav="events"]')!.hasAttribute('data-todo')).toBe(false);
   });
 
@@ -163,15 +164,31 @@ describe('syncTodo', () => {
     syncTodo(nav);
     document.querySelector('main')!.dataset.todo = '0';
     syncTodo(nav);
-    expect(activity().hasAttribute('data-todo')).toBe(false);
-    expect(activity().getAttribute('aria-label')).toBe('Activity');
+    expect(bell().hasAttribute('data-todo')).toBe(false);
+    expect(bell().getAttribute('aria-label')).toBe('Notifications');
   });
 
-  it('leaves the dot alone on a page that says nothing about it', () => {
+  it('leaves the bell alone on a page that says nothing about it', () => {
     const nav = page('1');
     syncTodo(nav);
     document.querySelector('main')!.removeAttribute('data-todo');
     syncTodo(nav);
-    expect(activity().hasAttribute('data-todo')).toBe(true);
+    expect(bell().hasAttribute('data-todo')).toBe(true);
+  });
+
+  it('counts the new notifications on the bell, and follows the next page', () => {
+    const nav = page('0', '3');
+    syncTodo(nav);
+    expect(bell().dataset.unread).toBe('3');
+    expect(bell().querySelector('.badge')!.textContent).toBe('3');
+    expect(bell().getAttribute('aria-label')).toBe('Notifications, 3 new');
+    const main = document.querySelector('main')!;
+    main.dataset.unread = '14';
+    syncTodo(nav);
+    expect(bell().querySelector('.badge')!.textContent).toBe('9+');
+    main.dataset.unread = '0';
+    syncTodo(nav);
+    expect(bell().hasAttribute('data-unread')).toBe(false);
+    expect(bell().querySelector('.badge')!.textContent).toBe('');
   });
 });

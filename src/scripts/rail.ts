@@ -1,19 +1,28 @@
 import { createSpring } from './spring';
 import { playIcon, stopIcon } from './icon-motion';
-import { sectionForPath, type Section } from '../lib/nav';
+import { bellBadge, bellLabel, sectionForPath, type Section } from '../lib/nav';
 
 /**
- * The dot on Activity's icon. The nav stays in place across pages, so what the server drew into it on the first page would
- * go stale; each page carries the answer on its <main> (`data-todo`), and the nav follows the page that has just arrived.
+ * The dot and the count on the bell. The nav stays in place across pages, so what the server drew into it on the first page would
+ * go stale; each page carries the answer on its <main> (`data-todo`, and `data-unread` for the count of new notifications), and the
+ * nav follows the page that has just arrived.
  */
 export function syncTodo(nav: ParentNode, doc: Document = document): void {
-  const link = nav.querySelector<HTMLElement>('a[data-nav="activity"]');
+  const link = nav.querySelector<HTMLElement>('a[data-nav="notifications"]');
   const main = doc.querySelector('main');
-  // A page that says nothing about it (no <main data-todo>) leaves the dot as it is.
+  // A page that says nothing about it (no <main data-todo>) leaves the bell as it is.
   if (!link || !main || main.dataset.todo === undefined) return;
-  const waiting = main.dataset.todo === '1';
+  setBell(link, Math.max(0, Math.floor(Number(main.dataset.unread)) || 0), main.dataset.todo === '1');
+}
+
+/** Draws the bell for `unread` new notifications and whether something is `waiting`. */
+export function setBell(link: HTMLElement, unread: number, waiting: boolean): void {
   link.toggleAttribute('data-todo', waiting);
-  link.setAttribute('aria-label', waiting ? 'Activity, something is waiting for you' : 'Activity');
+  if (unread > 0) link.dataset.unread = String(unread);
+  else delete link.dataset.unread;
+  const badge = link.querySelector('.badge');
+  if (badge) badge.textContent = unread > 0 ? bellBadge(unread) : '';
+  link.setAttribute('aria-label', bellLabel(unread, waiting));
 }
 
 /**

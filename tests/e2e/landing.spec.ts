@@ -11,7 +11,7 @@ test.describe('landing page', () => {
   });
 
   test('describes only what works today', async ({ page }) => {
-    for (const title of ['Invite by email or link', "Who's coming", 'Pick a date together', 'Split the bill', 'Settle up', 'Activity'])
+    for (const title of ['Invite by email or link', "Who's coming", 'Pick a date together', 'Split the bill', 'Settle up', 'Notifications'])
       await expect(page.getByRole('heading', { level: 2, name: title })).toBeVisible();
     await expect(page.getByText("Friends answer Going, Maybe or Can't go in a tap", { exact: false })).toBeVisible();
     await expect(page.getByText('Kaboom emails reminders to anyone who still owes.', { exact: false })).toBeVisible();

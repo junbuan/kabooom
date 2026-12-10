@@ -155,7 +155,7 @@ async function scene(browser: Browser): Promise<Scene> {
       { who: 'host', label: 'a date vote', path: path(voting) },
       { who: 'host', label: 'History', path: '/events/history' },
       { who: 'host', label: 'History, older', path: '/events/history?shown=60' },
-      { who: 'host', label: 'Activity', path: '/activity' },
+      { who: 'host', label: 'Notifications', path: '/notifications' },
       { who: 'host', label: 'Account, with deleting blocked', path: '/account' },
       { who: 'host', label: 'Edit profile', path: '/account/edit' },
       { who: 'fariq', label: 'a bill still owed, with the slip form open', path: path(owed), prepare: page => page.getByText('Add a transfer slip', { exact: true }).click() },

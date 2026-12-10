@@ -170,8 +170,8 @@ test('the organiser hands the event to a member who is going, and stays in it as
   await expect(friend.getByText('Delete event', { exact: true })).toBeVisible();
   await expect(friend.locator('.member-list li', { hasText: 'Fariq' }).locator('.tag')).toHaveText('Organiser');
   await expect(friend.locator('.member-list li', { hasText: 'Aina' }).locator('.tag')).toHaveCount(0);
-  await friend.goto('/activity');
+  await friend.goto('/notifications');
   await expect(friend.getByText('Aina made you the organiser of Steamboat Night.')).toBeVisible();
-  await host.goto('/activity');
+  await host.goto('/notifications?mine=1');
   await expect(host.getByText('You made Fariq the organiser of Steamboat Night.')).toBeVisible();
 });

@@ -1,9 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
 import { expectAccessible, joinedFriend, mailArrives, mailsTo, newEventAsOrganiser } from './helpers';
 
-/** Telling people when something changes (review #1): in their Activity, and by email unless they have turned it off. */
+/** Telling people when something changes (review #1): in their Notifications, and by email unless they have turned it off. */
 
-const log = (page: Page) => page.getByRole('region', { name: 'Log' });
+const log = (page: Page) => page.getByRole('region', { name: 'Recent' });
 
 /** The organiser's event, and a friend who has joined it with an address the test knows. */
 async function eventWithFriend(browser: import('@playwright/test').Browser) {
@@ -16,16 +16,17 @@ async function eventWithFriend(browser: import('@playwright/test').Browser) {
   return { host, friend, eventUrl, email };
 }
 
-test('a change to the place reaches a friend in Activity and by email, and not the organiser who made it', async ({ browser }) => {
+test('a change to the place reaches a friend in Notifications and by email, and not the organiser who made it', async ({ browser }) => {
   const { host, friend, eventUrl, email } = await eventWithFriend(browser);
   await host.goto(`${eventUrl}/edit`);
   await host.getByLabel('Place').fill('Sunway Pyramid');
   await host.getByRole('button', { name: 'Save changes' }).click();
   await expect(host).toHaveURL(eventUrl);
 
-  await friend.goto('/activity');
+  await friend.goto('/notifications');
   await expect(log(friend)).toContainText('Aina changed Steamboat Night: place Haidilao SS15 → Sunway Pyramid.');
-  await expect(friend.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Activity/ })).toHaveAttribute('aria-label', 'Activity');
+  // Looked at, so no longer new.
+  await expect(friend.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Notifications/ })).not.toHaveAttribute('data-unread');
 
   const mail = await mailArrives(email, 'Steamboat Night changed');
   expect(mail.text).toContain('Aina changed Steamboat Night.');
@@ -37,13 +38,13 @@ test('a change to the place reaches a friend in Activity and by email, and not t
   expect(await mailsTo(ainaEmail, 'changed')).toEqual([]);
 });
 
-test('a change to the plan alone is in Activity but is not emailed', async ({ browser }) => {
+test('a change to the plan alone is in Notifications but is not emailed', async ({ browser }) => {
   const { host, friend, eventUrl, email } = await eventWithFriend(browser);
   await host.goto(`${eventUrl}/edit`);
   await host.getByLabel('Plan').fill('Bring snacks');
   await host.getByRole('button', { name: 'Save changes' }).click();
   await expect(host).toHaveURL(eventUrl);
-  await friend.goto('/activity');
+  await friend.goto('/notifications');
   await expect(log(friend)).toContainText('plan updated');
   expect(await mailsTo(email, 'changed')).toEqual([]);
 });
@@ -65,8 +66,8 @@ test('turning the emails off on the Account page stops them, and the page says s
   await host.getByLabel('Place').fill('Sunway Pyramid');
   await host.getByRole('button', { name: 'Save changes' }).click();
   await expect(host).toHaveURL(eventUrl);
-  // Still in Activity: only the email is off.
-  await friend.goto('/activity');
+  // Still in Notifications: only the email is off.
+  await friend.goto('/notifications');
   await expect(log(friend)).toContainText('place Haidilao SS15 → Sunway Pyramid');
   expect(await mailsTo(email, 'changed')).toEqual([]);
   // And it can be turned back on.

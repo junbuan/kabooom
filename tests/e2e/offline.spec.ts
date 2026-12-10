@@ -58,7 +58,7 @@ test('the worker keeps no page for later, so a signed-in page is never shown fro
   const email = uniqueEmail('offline');
   await signIn(page, email, 'Aina');
   await workerInCharge(page);
-  for (const path of ['/events', '/activity', '/account']) {
+  for (const path of ['/events', '/notifications', '/account']) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   }

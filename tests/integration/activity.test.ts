@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { createTestDb, type TestDb } from './helpers/db';
 import { addUser, billFor, eventWithMembers } from './helpers/people';
-import { listActivity, recordActivity } from '../../src/lib/activity';
+import { countUnread, listActivity, markRead, recordActivity, UNREAD_COUNT_CAP } from '../../src/lib/activity';
 import { deleteBill } from '../../src/lib/bills/write';
 import { deleteEvent } from '../../src/lib/events';
 
@@ -69,3 +69,60 @@ describe('the activity record', () => {
     expect(defs.some(def => /\(bill_id\)/.test(def))).toBe(true);
   });
 });
+
+// Notifications: a line is new until its person has seen it, and what they did themselves is never new.
+describe('new and seen', () => {
+  const line = (to: (string | null)[], actorUserId: string | null, amountSen = 0) =>
+    ({ kind: 'auto_reminder' as const, eventId: null, actorUserId, details: { amountSen }, to });
+
+  it("writes what someone did themselves as already read, and what others did as new", async () => {
+    const [aina, fariq] = [await addUser(t.db, 'Aina Seen'), await addUser(t.db, 'Fariq Seen')];
+    await recordActivity(t.db, line([aina.id, fariq.id], aina.id));
+    const ainas = (await listActivity(t.db, aina)).rows;
+    const fariqs = (await listActivity(t.db, fariq)).rows;
+    expect(ainas[0].readAt).toBeInstanceOf(Date);
+    expect(fariqs[0].readAt).toBeNull();
+    expect(await countUnread(t.db, aina.id)).toBe(0);
+    expect(await countUnread(t.db, fariq.id)).toBe(1);
+  });
+
+  it("counts only the person's own new lines, and stops at the cap", async () => {
+    const [mei, sam] = [await addUser(t.db, 'Mei Count'), await addUser(t.db, 'Sam Count')];
+    await recordActivity(t.db, line([sam.id], null));
+    for (let i = 0; i < UNREAD_COUNT_CAP + 5; i++) await recordActivity(t.db, line([mei.id], null, i));
+    expect(await countUnread(t.db, sam.id)).toBe(1);
+    expect(await countUnread(t.db, mei.id)).toBe(UNREAD_COUNT_CAP);
+  });
+
+  it('marks the lines in a range as seen, and nobody else\'s', async () => {
+    const [jun, ben] = [await addUser(t.db, 'Jun Range'), await addUser(t.db, 'Ben Range')];
+    for (let i = 0; i < 5; i++) await recordActivity(t.db, line([jun.id, ben.id], null, i));
+    const rows = (await listActivity(t.db, jun)).rows;
+    // Lines 1 to 3 of the five, oldest first: the ones in the middle.
+    const [newest, , middle, , oldest] = rows.map(row => row.id);
+    expect(await markRead(t.db, jun.id, { from: oldest + 1, to: newest - 1 })).toBe(3);
+    expect(await countUnread(t.db, jun.id)).toBe(2);
+    expect((await listActivity(t.db, jun)).rows.map(row => row.readAt !== null)).toEqual([false, true, true, true, false]);
+    // Seeing them again marks nothing more; Ben's are untouched.
+    expect(await markRead(t.db, jun.id, { from: oldest + 1, to: newest - 1 })).toBe(0);
+    expect(await countUnread(t.db, ben.id)).toBe(5);
+    expect(middle).toBeGreaterThan(oldest);
+  });
+
+  it('can leave out what the person did themselves', async () => {
+    const [kay, lee] = [await addUser(t.db, 'Kay Own'), await addUser(t.db, 'Lee Own')];
+    await recordActivity(t.db, line([kay.id], kay.id, 1));
+    await recordActivity(t.db, line([kay.id], lee.id, 2));
+    await recordActivity(t.db, line([kay.id], null, 3));
+    const all = await listActivity(t.db, kay);
+    const others = await listActivity(t.db, kay, { othersOnly: true });
+    expect(all.rows.map(row => row.details.amountSen)).toEqual([3, 2, 1]);
+    expect(others.rows.map(row => row.details.amountSen)).toEqual([3, 2]);
+  });
+
+  it('keeps the unread lines in an index of their own', async () => {
+    const { rows } = await t.db.execute<{ indexdef: string }>(sql`select indexdef from pg_indexes where tablename = 'activity'`);
+    expect(rows.some(row => /\(user_id\) WHERE \(read_at IS NULL\)/i.test(row.indexdef))).toBe(true);
+  });
+});
+

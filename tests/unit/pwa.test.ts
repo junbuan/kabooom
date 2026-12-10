@@ -44,7 +44,7 @@ describe('the web manifest', () => {
     for (const { name, url } of manifest.shortcuts as { name: string; url: string }[]) {
       expect(name.length).toBeGreaterThan(0);
       expect(classifyPath(url), url).toBe('private');
-      const page = url === '/activity' ? 'src/pages/activity.astro' : `src/pages${url}.astro`;
+      const page = `src/pages${url}.astro`;
       expect(existsSync(page), page).toBe(true);
     }
   });

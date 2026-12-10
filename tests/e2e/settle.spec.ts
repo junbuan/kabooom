@@ -169,7 +169,7 @@ test('the payer approves everyone who is waiting in one tap, and the To do says 
   await expect(aina.getByRole('row', { name: /Uncle Tan/ })).toContainText('Waiting');
 
   // The To do says the guest was added, not that they entered anything.
-  await aina.goto('/activity');
+  await aina.goto('/notifications');
   await expect(aina.getByText('Uncle Tan (not on Kaboom) was added to Haidilao SS15 with RM 25.00, ready for you to approve')).toBeVisible();
   await expect(aina.getByText('Fariq entered RM 30.00 on Haidilao SS15')).toBeVisible();
 
