@@ -6,5 +6,5 @@ describe('the event form', () => {
     expect(eventFormValues({
       title: 'Penang trip', place: 'George Town', plan: 'Ferry at 9', allDay: true,
       startsAt: new Date('2027-02-04T16:00:00Z'), endsAt: new Date('2027-02-06T16:00:00Z'),
-    })).toEqual({ title: 'Penang trip', startDate: '2027-02-05', startTime: '', endDate: '2027-02-07', endTime: '', place: 'George Town', plan: 'Ferry at 9' }));
+    })).toEqual({ title: 'Penang trip', startDate: '2027-02-05', startTime: '', endDate: '2027-02-07', endTime: '', place: 'George Town', plan: 'Ferry at 9', answerBy: '' }));
 });

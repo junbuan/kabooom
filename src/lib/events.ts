@@ -4,7 +4,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { recordActivity } from './activity';
 import type { Db } from './db/client';
 import { bills, billShares, eventDateOptions, events, participants, user } from './db/schema';
-import { formatEventWhen, isPastEvent, parseEventWhen, sameWhen, startOfMalaysiaDay, type EventWhen, type WhenFields } from './datetime';
+import { formatEventWhen, formatYmd, isPastEvent, isYmd, parseEventWhen, sameWhen, startOfMalaysiaDay, whenFields, type EventWhen, type WhenFields } from './datetime';
 import { conflict, forbidden, notFound, validation } from './errors';
 import { newId } from './ids';
 import type { Notice } from './notify';
@@ -43,6 +43,8 @@ export const eventFields = z.object({
   place: z.string().trim().min(1, 'Say where it is.').max(120, 'Keep it to 120 characters or fewer.'),
   // Generous here: the limit is checked on the plan as stored, where each line break counts once.
   plan: z.string().max(10_000).optional(),
+  /** The day by which the organiser would like answers (`YYYY-MM-DD`); empty for none. Checked against the start date by `checkEvent`. */
+  answerBy: optionalText,
 });
 
 /** The New event form's fields: the event's own, and the token that tells a form sent twice from two forms. */
@@ -61,7 +63,7 @@ export function normalisePlan(plan: string): string {
   return plan.replace(/\r\n?/g, '\n').trim();
 }
 
-type WhenInput = Partial<Record<keyof WhenFields, string | undefined>> & { plan?: string };
+type WhenInput = Partial<Record<keyof WhenFields, string | undefined>> & { plan?: string; answerBy?: string };
 const whenOf = (input: WhenInput): WhenFields =>
   ({ startDate: input.startDate ?? '', startTime: input.startTime ?? '', endDate: input.endDate ?? '', endTime: input.endTime ?? '' });
 
@@ -74,6 +76,12 @@ export function checkEvent(now?: Date) {
     const read = parseEventWhen(whenOf(input), now ?? new Date());
     if (!read.ok) for (const [field, message] of Object.entries(read.errors)) ctx.addIssue({ code: 'custom', path: [field], message });
     if (normalisePlan(input.plan ?? '').length > PLAN_MAX) ctx.addIssue({ code: 'custom', path: ['plan'], message: PLAN_TOO_LONG });
+    const answerBy = (input.answerBy ?? '').trim();
+    if (answerBy !== '') {
+      if (!isYmd(answerBy)) ctx.addIssue({ code: 'custom', path: ['answerBy'], message: 'Pick a date.' });
+      // The day is for answering before the event: on its start date at the latest. An old date is harmless, so it is not refused (an old event can still be edited).
+      else if (read.ok && answerBy > whenFields(read.when).startDate) ctx.addIssue({ code: 'custom', path: ['answerBy'], message: "Pick a day on or before the event's start date." });
+    }
   };
 }
 
@@ -94,6 +102,8 @@ export interface EventInput {
   endTime?: string;
   /** The plan or itinerary; absent reads as none. */
   plan?: string;
+  /** The day by which answers are wanted, `YYYY-MM-DD`; absent or empty reads as no deadline. */
+  answerBy?: string;
   /** The New event form's token (review U1): sending the same form twice makes one event. Not part of editing. */
   submitToken?: string;
   /** Editing only (review #14): whether members see the invite link too. Absent leaves it as it is. */
@@ -150,6 +160,8 @@ export interface EventView extends EventWhen {
   ended: boolean;
   /** Where the photos are, once the organiser has said; shown to members only. */
   albumUrl: string | null;
+  /** The day by which the organiser would like answers (`YYYY-MM-DD`), or null. Everyone invited sees it. */
+  answerBy: string | null;
 }
 export interface MemberContext { eventId: string; participantId: string; isOrganiser: boolean }
 
@@ -177,13 +189,13 @@ function invalid(error: z.ZodError): never {
 }
 
 /** Checks the event form's input the way the action does, and reads its When fields. */
-function readEventInput(input: EventInput, now: Date): { title: string; place: string; when: EventWhen; plan: string } {
+function readEventInput(input: EventInput, now: Date): { title: string; place: string; when: EventWhen; plan: string; answerBy: string | null } {
   const parsed = eventInputSchemaAt(now).safeParse(input);
   if (!parsed.success) invalid(parsed.error);
   const read = parseEventWhen(whenOf(parsed.data), now);
   // The schema has already run this check, so it can't fail here.
   if (!read.ok) throw validation(read.errors);
-  return { title: parsed.data.title, place: parsed.data.place, when: read.when, plan: normalisePlan(parsed.data.plan ?? '') };
+  return { title: parsed.data.title, place: parsed.data.place, when: read.when, plan: normalisePlan(parsed.data.plan ?? ''), answerBy: (parsed.data.answerBy ?? '').trim() || null };
 }
 
 /**
@@ -193,7 +205,7 @@ function readEventInput(input: EventInput, now: Date): { title: string; place: s
  * sees the first. Without a token every send makes an event.
  */
 export async function createEvent(db: Db, actor: SessionUser, input: EventInput, now = new Date()): Promise<{ id: string }> {
-  const { title, place, when, plan } = readEventInput(input, now);
+  const { title, place, when, plan, answerBy } = readEventInput(input, now);
   const submitToken = input.submitToken?.trim() || null;
   const id = await db.transaction(async tx => {
     if (submitToken) {
@@ -202,7 +214,7 @@ export async function createEvent(db: Db, actor: SessionUser, input: EventInput,
       if (again) return again.id;
     }
     const created = newId();
-    await tx.insert(events).values({ id: created, hostId: actor.id, title, location: place, description: plan, submitToken, ...when });
+    await tx.insert(events).values({ id: created, hostId: actor.id, title, location: place, description: plan, answerBy, submitToken, ...when });
     await tx.insert(participants).values({
       id: newId(), eventId: created, email: actor.email.toLowerCase(), userId: actor.id, role: 'host', answer: 'going',
       sendStatus: 'sent', invitedAt: now, answeredAt: now,
@@ -215,8 +227,8 @@ export async function createEvent(db: Db, actor: SessionUser, input: EventInput,
 
 /** What an edit changed, for the organiser's Activity (spec §6.6). The plan says only that it changed. */
 function eventChanges(
-  before: { title: string; location: string; description: string } & EventWhen,
-  after: { title: string; place: string; plan: string; when: EventWhen },
+  before: { title: string; location: string; description: string; answerBy: string | null } & EventWhen,
+  after: { title: string; place: string; plan: string; when: EventWhen; answerBy: string | null },
   now: Date,
 ): { field: string; from?: string; to?: string }[] {
   const changes: { field: string; from?: string; to?: string }[] = [];
@@ -224,6 +236,9 @@ function eventChanges(
   if (!sameWhen(before, after.when)) changes.push({ field: 'when', from: formatEventWhen(before, now), to: formatEventWhen(after.when, now) });
   if (before.location !== after.place) changes.push({ field: 'place', from: before.location, to: after.place });
   if (before.description !== after.plan) changes.push({ field: 'plan' });
+  if (before.answerBy !== after.answerBy) {
+    changes.push({ field: 'answerBy', from: before.answerBy ? formatYmd(before.answerBy, now) : 'none', to: after.answerBy ? formatYmd(after.answerBy, now) : 'none' });
+  }
   return changes;
 }
 
@@ -233,22 +248,23 @@ function eventChanges(
  */
 export async function updateEvent(db: Db, actor: SessionUser, eventId: string, input: EventInput, now = new Date(), outbox?: Notice[]): Promise<void> {
   await requireOrganiser(db, actor, eventId);
-  const { title, place, when, plan } = readEventInput(input, now);
+  const { title, place, when, plan, answerBy } = readEventInput(input, now);
   await db.transaction(async tx => {
     const [before] = await tx.select().from(events).where(eq(events.id, eventId)).for('update');
     if (!before) throw notFound();
     if (before.cancelledAt) throw conflict(CANCELLED);
     // Who may share the link is a setting, not a change to the event: nobody is told about it, and a form that doesn't send it keeps it.
     const sharing = input.membersCanInvite === undefined ? {} : { membersCanInvite: input.membersCanInvite };
-    await tx.update(events).set({ title, location: place, description: plan, ...when, ...sharing, updatedAt: now }).where(eq(events.id, eventId));
-    const changes = eventChanges(before, { title, place, plan, when }, now);
+    await tx.update(events).set({ title, location: place, description: plan, answerBy, ...when, ...sharing, updatedAt: now }).where(eq(events.id, eventId));
+    const changes = eventChanges(before, { title, place, plan, when, answerBy }, now);
     if (changes.length > 0) {
       const audience = await eventAudience(tx, eventId);
       await recordActivity(tx, {
         kind: 'event_edited', eventId, actorUserId: actor.id, details: { actorName: actor.name, eventTitle: title, changes },
         to: [actor.id, ...audience],
       }, now);
-      if (changes.some(change => change.field !== 'plan')) {
+      // Only a change to the name, date or place is emailed: the plan and the answer-by date are read on the page.
+      if (changes.some(change => change.field !== 'plan' && change.field !== 'answerBy')) {
         outbox?.push({ kind: 'event_changed', eventId, actorUserId: actor.id, actorName: actor.name, eventTitle: title, to: audience, changes });
       }
     }
@@ -425,6 +441,7 @@ export async function getEventForUser(db: Db, actor: SessionUser, eventId: strin
     cancelled: event.cancelledAt !== null,
     ended: !found.dateVoteOpen && isPastEvent(event, now),
     albumUrl: null,
+    answerBy: event.answerBy,
   };
   if (!joined) return view;
   view.albumUrl = event.albumUrl;

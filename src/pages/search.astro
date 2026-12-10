@@ -1,0 +1,58 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+import BillRow from '../components/BillRow.astro';
+import { getDb } from '../lib/db/client';
+import { MAX_QUERY, MIN_QUERY, search } from '../lib/search';
+
+// Search (review suggestion 16): events and bills whose words match, among those the person can open. A plain GET form, so a search
+// is an address that can be reloaded and shared with nobody but its owner (it only shows what they can see anyway).
+const user = Astro.locals.user;
+if (!user) return Astro.redirect(`/signin?next=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`);
+const typed = Astro.url.searchParams.get('q') ?? '';
+const results = await search(getDb(), user, typed);
+const none = results.query.length >= MIN_QUERY && results.events.length === 0 && results.bills.length === 0;
+const STATE: Record<string, string> = { going: 'Going', maybe: 'Maybe', declined: "Can't go", invited: 'Invited' };
+---
+<AppLayout title="Search">
+  <div class="narrow">
+    <h1 class="page-title">Search</h1>
+    <form class="search-form" method="GET" action="/search" role="search">
+      <div class="field">
+        <label for="search-q">Search your events and bills</label>
+        <input id="search-q" type="search" name="q" value={results.query} maxlength={MAX_QUERY} autocomplete="off" enterkeyhint="search" aria-describedby="search-hint" />
+        <p class="field-hint" id="search-hint">By name, place or plan for an event; by what it was for, for a bill.</p>
+      </div>
+      <div><button class="btn" type="submit">Search</button></div>
+    </form>
+
+    {results.tooShort && <p class="event-note" role="status">{`Type at least ${MIN_QUERY} letters.`}</p>}
+    {none && <p class="empty" role="status">{`Nothing matches “${results.query}”.`}</p>}
+
+    {results.events.length > 0 && (
+      <section class="event-section" aria-labelledby="search-events">
+        <h2 id="search-events">Events</h2>
+        <ul class="bill-list">
+          {results.events.map(event => (
+            <li>
+              <a class="bill-row" href={`/events/${event.id}`}>
+                <span class="bill-row-title">{event.title}</span>
+                <span class="bill-row-status">{[event.when, event.place, event.cancelled ? 'Cancelled' : STATE[event.answer]].filter(Boolean).join(' · ')}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    {results.bills.length > 0 && (
+      <section class="event-section" aria-labelledby="search-bills">
+        <h2 id="search-bills">Bills</h2>
+        <ul class="bill-list">
+          {results.bills.map(bill => (
+            <li><BillRow href={`/events/${bill.eventId}/bills/${bill.id}`} title={bill.line} status={`${bill.status === 'open' ? 'Open' : 'Closed'} · ${bill.eventTitle}`} statusKind={bill.status} /></li>
+          ))}
+        </ul>
+      </section>
+    )}
+  </div>
+</AppLayout>

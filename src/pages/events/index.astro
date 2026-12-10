@@ -23,6 +23,11 @@ const lists = await listEventsForUser(getDb(), user, new Date(), 'current');
       <a class="btn" href="/events/new" data-lift><Icon name="plus" /> New event</a>
     </div>
   </div>
+  <form class="search-bar" method="GET" action="/search" role="search">
+    <label class="visually-hidden" for="events-search">Search your events and bills</label>
+    <input id="events-search" type="search" name="q" placeholder="Search events and bills" maxlength="60" autocomplete="off" enterkeyhint="search" />
+    <button class="btn secondary small" type="submit">Search</button>
+  </form>
   {deleted && <p class="notice event-deleted" role="status">Event deleted.</p>}
   {left && <p class="notice event-deleted" role="status">You left the event.</p>}
 

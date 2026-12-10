@@ -36,7 +36,8 @@ describe('planAgain', () => {
     const again = await planAgain(t.db, aina, id, null, now);
     expect(again).not.toBeNull();
     expect(again!.from).toEqual({ id, title: 'Steamboat Night' });
-    expect(again!.values).toEqual({ title: 'Steamboat Night', startDate: '', startTime: '19:00', endDate: '', endTime: '22:00', place: 'Haidilao SS15', plan: 'Meet at the lobby.' });
+    // The answer-by date is not carried over: it was for the old event.
+    expect(again!.values).toEqual({ title: 'Steamboat Night', startDate: '', startTime: '19:00', endDate: '', endTime: '22:00', place: 'Haidilao SS15', plan: 'Meet at the lobby.', answerBy: '' });
     // 30 Jan 2027 was a Saturday: from 1 Feb, next week is Saturday 6 Feb, and next month is the 30th, which February lacks, so the 28th.
     expect(again!.suggestions.map(s => [s.kind, s.date])).toEqual([['weekly', '2027-02-06'], ['monthly', '2027-02-28']]);
     expect(again!.suggestions[0].label).toBe('Same day next week: Sat, 6 Feb');

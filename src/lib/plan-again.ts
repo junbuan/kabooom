@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, isNotNull, isNull, ne } from 'drizzle-orm';
 import type { Db } from './db/client';
 import { participants, user } from './db/schema';
-import { formatEventWhen, parseMalaysiaDateTime, whenFields } from './datetime';
+import { formatEventWhen, isYmd, parseMalaysiaDateTime, whenFields } from './datetime';
 import { RuleError } from './errors';
 import { emptyEventForm, eventFormValues, type EventFormValues } from './event-form';
 import { getEventForUser, requireOrganiser } from './events';
@@ -15,16 +15,8 @@ import type { SessionUser } from './session';
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const YMD = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-/** Whether `text` is a real calendar date written `YYYY-MM-DD`. */
-export function isYmd(text: string): boolean {
-  const found = YMD.exec(text);
-  if (!found) return false;
-  const [y, m, d] = [Number(found[1]), Number(found[2]), Number(found[3])];
-  const at = new Date(Date.UTC(y, m - 1, d));
-  return at.getUTCFullYear() === y && at.getUTCMonth() === m - 1 && at.getUTCDate() === d;
-}
+export { isYmd };
 
 const toDate = (ymd: string): Date => { const [y, m, d] = ymd.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
 const toYmd = (at: Date): string => at.toISOString().slice(0, 10);

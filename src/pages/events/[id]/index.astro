@@ -13,7 +13,7 @@ import { listBillsForEvent } from '../../../lib/bills/read';
 import { collapseList } from '../../../lib/collapse';
 import { getDateVote, MAX_DATE_OPTIONS } from '../../../lib/date-vote';
 import { getDb } from '../../../lib/db/client';
-import { eventWhenText, formatEventWhen, type WhenErrors, type WhenFields as WhenValues } from '../../../lib/datetime';
+import { eventWhenText, formatEventWhen, formatYmd, whenFields, type WhenErrors, type WhenFields as WhenValues } from '../../../lib/datetime';
 import { siteUrl } from '../../../lib/env';
 import { RuleError } from '../../../lib/errors';
 import { getEventForUser, headcountLine, type EventView } from '../../../lib/events';
@@ -153,6 +153,10 @@ const headcount = event.you.joined
     waiting: event.waitingCount,
   })
   : '';
+// By when the organiser would like answers, while that day has yet to pass (it is a Malaysian date).
+const answerByLine = event.answerBy && !event.cancelled && event.answerBy >= whenFields({ startsAt: new Date(), endsAt: null, allDay: true }).startDate
+  ? `${event.you.joined ? 'Answers wanted by' : 'Please answer by'} ${formatYmd(event.answerBy)}`
+  : '';
 // Times are Malaysian time: said once, where a time is shown (review F12).
 const showsATime = !event.allDay || (vote?.options.some(option => !option.when.allDay) ?? false);
 const canMakeLine = (names: string[]) => `${names.length} can make it${names.length > 0 ? `: ${names.join(', ')}` : ''}`;
@@ -239,6 +243,7 @@ const googleCalendar = canAddToCalendar
       <p class="event-when">{whenText} · <a class="place-link" href={mapLink} target="_blank" rel="noopener noreferrer">{event.place}</a></p>
       {showsATime && <p class="event-note">Times are Malaysian time (MYT).</p>}
       {headcount && <p class="event-note headcount" aria-label="Who is coming">{headcount}</p>}
+      {answerByLine && <p class="event-note answer-by">{answerByLine}</p>}
       {(canAddToCalendar || event.you.joined) && (
         <div class="head-actions">
           {canAddToCalendar && <a class="btn secondary small" href={`/events/${event.id}/event.ics`} data-astro-reload>Add to calendar</a>}

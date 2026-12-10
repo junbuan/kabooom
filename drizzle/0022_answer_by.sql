@@ -1,0 +1,2 @@
+ALTER TABLE "events" ADD COLUMN "answer_by" date;--> statement-breakpoint
+CREATE UNIQUE INDEX "email_log_answer_by_once_idx" ON "email_log" USING btree ("participant_id") WHERE "email_log"."kind" = 'answer_by_nudge' and "email_log"."status" <> 'failed';

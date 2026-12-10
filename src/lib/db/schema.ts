@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, bigserial, boolean, check, customType, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { bigint, bigserial, boolean, check, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 
 /**
  * Every table in one place, so one migration system owns them all.
@@ -88,6 +88,9 @@ export const events = pgTable('events', {
   membersCanInvite: boolean('members_can_invite').notNull().default(false),
   // Where the photos are (a Google Photos or iCloud album, say): a web address the organiser adds, usually once it is over. Null for none.
   albumUrl: text('album_url'),
+  // The day (a Malaysian calendar date, `YYYY-MM-DD`) by which the organiser would like everyone to have answered. The daily job emails
+  // each invited person with an account who still hasn't, once, the day before. Null for no deadline.
+  answerBy: date('answer_by', { mode: 'string' }),
   createdAt: at('created_at').notNull().defaultNow(),
   updatedAt: at('updated_at').notNull().defaultNow(),
 }, t => [
@@ -170,7 +173,8 @@ export const eventDateVotes = pgTable('event_date_votes', {
 /**
  * One row per email Kaboom tried to send. It enforces the sending limits and helps diagnose delivery.
  * `kind` is 'signin_code', 'invite', 'reminder', 'notice' (a change someone should know about), 'nudge' (a friend asking
- * for a meal), 'event_reminder' (the day before an event) or 'vote_nudge' (asking someone to tick the dates that work); `status` is 'pending' (a sign-in code or a nudge being sent), 'sent' or 'failed'.
+ * for a meal), 'event_reminder' (the day before an event), 'vote_nudge' (asking someone to tick the dates that work) or 'answer_by_nudge' (the day
+ * before an event's answer-by date, to someone who hasn't answered); `status` is 'pending' (a sign-in code or a nudge being sent), 'sent' or 'failed'.
  */
 export const emailLog = pgTable('email_log', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),
@@ -188,6 +192,8 @@ export const emailLog = pgTable('email_log', {
   index('email_log_by_created_idx').on(t.sentBy, t.createdAt),
   // Someone is reminded of an event once: a second run of the daily job, or two at once, finds this row and leaves them. A failed one doesn't count.
   uniqueIndex('email_log_event_reminder_once_idx').on(t.participantId).where(sql`${t.kind} = 'event_reminder' and ${t.status} <> 'failed'`),
+  // Likewise for the one nudge before an answer-by date.
+  uniqueIndex('email_log_answer_by_once_idx').on(t.participantId).where(sql`${t.kind} = 'answer_by_nudge' and ${t.status} <> 'failed'`),
 ]);
 
 /** Raw bytes; node-postgres hands them over as a Buffer. */

@@ -13,7 +13,7 @@ export const NAV_ITEMS: readonly { key: Section; href: string; label: string; ic
 /** Which nav item a page belongs to, or null for a page outside the nav. New event and an event's own pages count as Events. */
 export function sectionForPath(pathname: string): Section | null {
   if (pathname === '/') return 'home';
-  if (pathname === '/events' || pathname.startsWith('/events/')) return 'events';
+  if (pathname === '/events' || pathname.startsWith('/events/') || pathname === '/search') return 'events';
   // /activity is the old address of Notifications: it only passes people on to the new one.
   if (pathname === '/notifications' || pathname === '/notifications/' || pathname === '/activity' || pathname === '/activity/') return 'notifications';
   if (pathname === '/account' || pathname.startsWith('/account/')) return 'account';

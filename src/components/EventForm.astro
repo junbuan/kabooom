@@ -30,6 +30,10 @@ if (!eventId) whenHints.push('Not sure of the date yet? Make your best guess, th
   <Field label="Title" name="title" value={values.title} maxlength="80" required error={errors.title} />
   <WhenFields values={values} errors={errors} hints={whenHints} />
   <Field label="Place" name="place" value={values.place} maxlength="120" required error={errors.place} />
+  <Field
+    label="Answer by (optional)" name="answerBy" type="date" value={values.answerBy} error={errors.answerBy}
+    hint="The day you'd like everyone to have answered. The day before, anyone invited who hasn't answered gets one reminder by email."
+  />
   <div class="field">
     <label for="field-plan">Plan</label>
     <textarea

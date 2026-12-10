@@ -9,7 +9,7 @@ test('the daily job needs its secret', async ({ request }) => {
   const ok = await request.get('/api/cron/reminders', { headers: { Authorization: 'Bearer test-cron-secret' } });
   expect(ok.status()).toBe(200);
   // The same daily job also takes people who said Can't go off events whose day has come.
-  expect(await ok.json()).toEqual({ emails: expect.any(Number), shares: expect.any(Number), removed: expect.any(Number), eventEmails: expect.any(Number), eventsReminded: expect.any(Number) });
+  expect(await ok.json()).toEqual({ emails: expect.any(Number), shares: expect.any(Number), removed: expect.any(Number), eventEmails: expect.any(Number), eventsReminded: expect.any(Number), answerByEmails: expect.any(Number) });
 });
 
 /** The day before an event: the daily job emails everyone going, with when, where, a map link and who is going. */

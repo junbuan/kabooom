@@ -107,6 +107,21 @@ export function parseEventWhen(fields: WhenFields, now: Date): { ok: true; when:
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
+/** Whether `text` is a real calendar date written `YYYY-MM-DD`. */
+export function isYmd(text: string): boolean {
+  const found = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!found) return false;
+  const [y, m, d] = [Number(found[1]), Number(found[2]), Number(found[3])];
+  const at = new Date(Date.UTC(y, m - 1, d));
+  return at.getUTCFullYear() === y && at.getUTCMonth() === m - 1 && at.getUTCDate() === d;
+}
+
+/** A date written `YYYY-MM-DD` as the app writes a day: "Fri, 5 Dec", with the year once it is not this year's. */
+export function formatYmd(ymd: string, now = new Date()): string {
+  const startsAt = parseMalaysiaDateTime(ymd, '00:00');
+  return startsAt ? formatEventWhen({ startsAt, endsAt: null, allDay: true }, now) : ymd;
+}
+
 /** A moment's Malaysian date (`YYYY-MM-DD`), time (`HH:MM`) and year. */
 function malaysian(at: Date): { date: string; time: string; year: number } {
   const local = new Date(at.getTime() + OFFSET_MS);
