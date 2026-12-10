@@ -22,7 +22,11 @@ describe('classifyPath', () => {
     ['/manifest.webmanifest', 'asset'], ['/sw.js', 'asset'], ['/offline.html', 'asset'], ['/apple-touch-icon.png', 'asset'],
     ['/icons/icon-192.png', 'asset'], ['/icons/icon-512.png', 'asset'], ['/icons/icon-maskable-512.png', 'asset'],
     ['/api/auth/get-session', 'auth-api'], ['/', 'public'], ['/404', 'public'], ['/500', 'public'],
-    ['/invite/abc', 'public'], ['/join/abc', 'public'], ['/signin', 'signin'], ['/welcome', 'welcome'], ['/account', 'private'], ['/events/abc', 'private'], ['/nope', 'private'],
+    ['/invite/abc', 'public'], ['/join/abc', 'public'],
+    // The words anyone may read: help, privacy (in both languages), terms and contact, with or without a trailing slash.
+    ['/privacy', 'public'], ['/privacy/ms', 'public'], ['/privacy/', 'public'], ['/terms', 'public'], ['/help', 'public'], ['/contact', 'public'], ['/contact/', 'public'],
+    ['/privacy/en', 'private'], ['/privacyx', 'private'], ['/terms/x', 'private'], ['/help/me', 'private'],
+    ['/signin', 'signin'], ['/welcome', 'welcome'], ['/account', 'private'], ['/events/abc', 'private'], ['/nope', 'private'],
     ['/api/cron/reminders', 'cron'], ['/api/cronjob', 'private'],
   ])('%s is %s', (path, access) => expect(classifyPath(path)).toBe(access));
 

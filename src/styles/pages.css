@@ -506,7 +506,34 @@
 .add-date-form { margin-top: 6px; }
 
 /* Who made Kaboom, at the bottom of every page (spec §6.1). */
-.site-footer { margin-top: 72px; padding-top: 20px; border-top: 1px solid var(--line); text-align: center; font-size: 0.875rem; color: var(--muted); }
+.site-footer { margin-top: 72px; padding-top: 12px; border-top: 1px solid var(--line); text-align: center; font-size: 0.875rem; color: var(--muted); }
+/* Help, Privacy, Terms and Contact: links of their own, each at least 44px to tap. */
+.footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 4px; margin-bottom: 4px; }
+.footer-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: var(--body-text); text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .footer-links a:hover { color: var(--ink); } }
+
+/* Pages of words (privacy, terms, help, contact): one readable column, each part under its own heading a link can point to. */
+.doc { display: grid; gap: 32px; max-width: 760px; }
+.doc-head, .doc-intro, .doc section { display: grid; gap: 12px; align-content: start; }
+.doc section { scroll-margin-top: 24px; }
+.doc h2 { font-size: 1.5rem; line-height: 1.2; }
+.doc p, .doc li, .doc dd { color: var(--body-text); overflow-wrap: anywhere; }
+.doc strong, .doc dt { color: var(--ink); }
+.doc dt { font-weight: 600; }
+.doc dd { margin: 0; }
+.doc ul, .doc ol { display: grid; gap: 8px; padding-left: 1.25rem; }
+.doc dl { display: grid; gap: 14px; }
+.doc-term { display: grid; gap: 2px; }
+.doc a:not(.btn):not(.logo) { color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .doc a:not(.btn):not(.logo):hover { text-decoration-thickness: 2px; } }
+.doc-updated { font-size: 0.875rem; color: var(--muted); }
+.doc-note { padding: 14px 16px; border-radius: 14px; background: var(--panel); color: var(--ink); }
+.doc-lang { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.doc .link-box { margin-top: 4px; }
+.doc .btn { justify-self: start; }
+/* What signing in means, under the sign-in forms: the terms and the privacy notice, a tap away. */
+.auth-legal { font-size: 0.875rem; color: var(--muted); }
+.auth-legal a { color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
 
 /* Events: History and New event side by side in the header (spec §6.4). */
 .head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

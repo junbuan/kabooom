@@ -18,6 +18,7 @@ What works today:
 - **Notifications.** The bell in the nav opens your **To do** (invitations to answer, money to pay or confirm, meals to approve, dates to tick, each with its button) and, under it, what your friends did, newest first, each a card with a picture for what it is about and a tap through to the event or bill. The ones you haven't seen are tinted and dotted, the bell counts them (and wears a dot while something is waiting on you), and they count as seen once the page has been looked at; **Mark all as read** does the same without a script. What you did yourself isn't news and is left out, but **Show what I did too** brings it back. A friend changing their answer back and forth is one card. The old `/activity` address goes on to `/notifications`.
 - **Emails about changes.** When a date is picked, an event is changed or cancelled, you're made its organiser, a bill closes with something for you to pay, someone says they've paid you, or a meal is sent back, you get one email as well as a notification (what you do yourself is never emailed). Turn these emails off on your Account page.
 - **Netted off.** Where two people owe each other on different bills or events, Home and the event's Bills page show the difference ("Fariq owes you RM 20.00: RM 50.00 owed to you, less RM 30.00 you owe"). It only shows it: every share is still paid on its own bill.
+- **Help, privacy, terms and contact.** The footer of every page links **Help** (how invitations, voting, splitting and paying work, on one page), **Privacy** (what Kaboom keeps, why, who can see it, how receipt photos go to Google Gemini, how to see, correct and delete it: in English and in Bahasa Malaysia, as Malaysia's PDPA asks), **Terms** and **Contact** (an address to write to, and what to put in a report of a problem). They can be read without signing in, and are linked from the sign-in page and beside the receipt photo box. Their words are data in `src/lib/docs/`, and `tests/unit/docs.test.ts` checks that both languages of the privacy notice say the same things and that every link in them goes somewhere.
 - **On your phone.** Kaboom can be added to the home screen and opens like an app, with its own icon, and a friendly "You're offline" page when there's no signal (it never keeps a page for later, so nothing signed-in is stored). It follows the phone's light or dark appearance.
 
 The designs are in [`docs/superpowers/specs`](docs/superpowers/specs).
@@ -115,6 +116,7 @@ In the Vercel project: **Settings → Environment Variables**. Add each of these
 | `MAIL_FROM` | Who emails appear to come from | `Kaboom <your.address@gmail.com>` |
 | `GEMINI_API_KEY` | Reads totals off receipt photos (optional) | Step 5 |
 | `GEMINI_MODEL` | Which Gemini model reads them (optional) | Leave it unset for `gemini-3.5-flash`; see Good to know |
+| `CONTACT_EMAIL` | Where people reach you from the Contact page (optional) | Any inbox you read. Left unset, the address in `MAIL_FROM` is used |
 | `CRON_SECRET` | Lets only Vercel's daily job send payment reminders | Make one: `openssl rand -hex 32`. Mark it **Sensitive**. Vercel sends it with each daily run |
 
 Do **not** set `MAIL_CAPTURE_DIR`, `RECEIPT_FAKE_TOTAL` or `RATES_FAKE` on Vercel (or `RECEIPT_FAKE_CURRENCY`, which only works with the first). They are for your own computer and the tests only, and Kaboom refuses to run with any of them there: the first email it sends, receipt it reads or exchange rate it looks up fails with an error instead of using the fake, so real email, real receipt reading and real exchange rates can never be switched off by mistake.
@@ -129,6 +131,7 @@ Google sign-in cannot be tested automatically, so try these once on the live sit
 - [ ] Sign out.
 - [ ] Sign in with **Google**, using the same email address. You land on Home, and the Account page still shows the display name you chose: it is one account, not two.
 - [ ] Sign out, ask for a code, then ask for another straight away. You see "Please wait a minute before asking for another code."
+- [ ] Open **Contact** without signing in: it shows an address you read. Open **Privacy** and **Terms**, and the sign-in page's links to them.
 - [ ] Open the site on your phone. The nav sits at the bottom of the screen.
 - [ ] Create an event and invite another address of yours. The invitation arrives, and its link brings you into the event.
 - [ ] On your phone, open an event you organise and tap **Share…** under Invite link. Send the link to yourself in WhatsApp; opening it shows the event and the **Going**, **Maybe** and **Can't go** buttons.
@@ -193,6 +196,7 @@ npm run test:e2e:dark
 - Email through one `Mailer` in `src/lib/mail/`.
 - The rules for events, invitations, invite links and bills in `src/lib/` (`events.ts`, `invites.ts`, `join-links.ts`, `bills/`), each checked on the server; dates and times in `src/lib/datetime.ts`, always in Malaysian time; the split arithmetic in `src/lib/bills/split.ts`, in whole sen.
 - Receipt reading in `src/lib/receipts/`: Gemini (the total, and the items for a bill split by item), or a fake for tests (`RECEIPT_FAKE_TOTAL`, `RECEIPT_FAKE_ITEMS`).
+- How a share comes about from the receipt's service charge and tax, `src/lib/bills/breakdown.ts` (pure): it only explains the shares `split.ts` works out, and never changes one.
 - Splitting by item: the arithmetic in `src/lib/bills/item-split.ts` (pure), the rules in `src/lib/bills/items.ts`, and `recomputeMeals` in `src/lib/bills/item-store.ts`, the one place a meal that comes from ticks is written.
 - Telling people when things change in `src/lib/notify.ts`: a rule says who should hear as plain data, and the action sends the emails after the change has been saved.
 - The colours in `src/styles/tokens.css`, light and dark, with their contrast pinned in `tests/unit/tokens.test.ts`.

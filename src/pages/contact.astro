@@ -1,0 +1,54 @@
+---
+import InfoPage from '../components/InfoPage.astro';
+import { contactAddress, mailLink, reportLink } from '../lib/contact';
+
+// How to reach Jun: a question, something to report, something to remove, or a request about your information. The address is
+// CONTACT_EMAIL, or the one Kaboom sends its email from (lib/contact.ts); it is a mail link and an address to copy, not a form.
+const address = contactAddress();
+---
+<InfoPage title="Contact" description="How to reach Jun, who makes Kaboom: a question, a problem to report, or a request about your information.">
+  <header class="doc-head">
+    <h1 class="page-title">Contact</h1>
+    <p>Kaboom is made by Jun. Write if you have a question, you have found a problem, you want something removed, or you want to see or correct your information.</p>
+  </header>
+
+  {address ? (
+    <>
+      <section id="email" aria-labelledby="doc-email">
+        <h2 id="doc-email">Email</h2>
+        <div class="link-box" data-share-link>
+          <input class="link-input" type="text" readonly value={address} data-link-input aria-label="Email address" />
+          <div class="link-actions">
+            <a class="btn small" href={mailLink(address, 'Kaboom: a question')}>Write an email</a>
+            <button class="btn secondary small" type="button" data-copy-link hidden>Copy address</button>
+          </div>
+          <p class="link-status" aria-live="polite" data-copy-status></p>
+        </div>
+        <p>Every message is read, and answered as soon as possible.</p>
+      </section>
+
+      <section id="report" aria-labelledby="doc-report">
+        <h2 id="doc-report">Report a problem</h2>
+        <p>The more Jun knows, the faster it gets fixed. Please say:</p>
+        <ul>
+          <li>what you were trying to do,</li>
+          <li>what you expected,</li>
+          <li>what happened instead, and the words of any message you saw,</li>
+          <li>the page it happened on, and whether it was on a phone or a computer.</li>
+        </ul>
+        <p>A screenshot helps. Please never send a password or a sign-in code.</p>
+        <div><a class="btn" href={reportLink(address)}>Report a problem</a></div>
+      </section>
+
+      <section id="data" aria-labelledby="doc-data">
+        <h2 id="doc-data">About your information</h2>
+        <p>To see what Kaboom has about you, to have it corrected or removed, or to ask anything about the <a href="/privacy">Privacy notice</a>, write to the address above. Jun will answer within 21 days. Your name, how to pay you and your QR code you can change yourself under <a href="/account/edit">Edit profile</a>, and you can delete your account from the Account page.</p>
+      </section>
+    </>
+  ) : (
+    <section id="email" aria-labelledby="doc-email">
+      <h2 id="doc-email">Email</h2>
+      <p>This copy of Kaboom has no contact address set up yet.</p>
+    </section>
+  )}
+</InfoPage>

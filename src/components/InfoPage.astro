@@ -1,0 +1,21 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+import PlainLayout from '../layouts/PlainLayout.astro';
+import Logo from './Logo.astro';
+
+// A page of words that anyone may read, signed in or not (privacy, terms, help, contact): inside the app, with its nav, for someone
+// signed in; on its own, under the Kaboom mark, for someone who is not. `lang` is the language the words are in.
+interface Props {
+  title: string;
+  description?: string;
+  lang?: 'en' | 'ms';
+}
+const { title, description, lang = 'en' } = Astro.props;
+const Layout = Astro.locals.user ? AppLayout : PlainLayout;
+---
+<Layout title={title} description={description}>
+  <div class="doc" lang={lang}>
+    {!Astro.locals.user && <Logo />}
+    <slot />
+  </div>
+</Layout>

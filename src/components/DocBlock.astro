@@ -1,0 +1,22 @@
+---
+import Inline from './Inline.astro';
+import type { Block } from '../lib/docs/types';
+
+// One block of a document (src/lib/docs): a paragraph, a list, terms and what they mean, or a line set apart.
+interface Props { block: Block }
+const { block } = Astro.props;
+---
+{'p' in block && <p><Inline text={block.p} /></p>}
+{'note' in block && <p class="doc-note"><Inline text={block.note} /></p>}
+{'ul' in block && <ul>{block.ul.map(line => <li><Inline text={line} /></li>)}</ul>}
+{'ol' in block && <ol>{block.ol.map(line => <li><Inline text={line} /></li>)}</ol>}
+{'dl' in block && (
+  <dl>
+    {block.dl.map(item => (
+      <div class="doc-term">
+        <dt><Inline text={item.term} /></dt>
+        <dd><Inline text={item.text} /></dd>
+      </div>
+    ))}
+  </dl>
+)}

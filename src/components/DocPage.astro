@@ -1,0 +1,32 @@
+---
+import DocBlock from './DocBlock.astro';
+import InfoPage from './InfoPage.astro';
+import type { Doc } from '../lib/docs/types';
+
+// A document from src/lib/docs as a page: its title, when it last changed, its opening, then each part under its own heading, which a
+// link can point to (`/privacy#receipts`).
+interface Props {
+  doc: Doc;
+  description?: string;
+  /** Said once, under the heading, for a page that comes in another language: a link to it. */
+  otherLanguage?: { href: string; label: string; lang: 'en' | 'ms' };
+}
+const { doc, description, otherLanguage } = Astro.props;
+const updatedLabel = doc.lang === 'ms' ? 'Dikemas kini' : 'Updated';
+---
+<InfoPage title={doc.title} description={description} lang={doc.lang}>
+  <header class="doc-head">
+    <h1 class="page-title">{doc.title}</h1>
+    <p class="doc-updated">{updatedLabel} <time>{doc.updated}</time></p>
+    {otherLanguage && <p><a class="doc-lang" href={otherLanguage.href} hreflang={otherLanguage.lang} lang={otherLanguage.lang}>{otherLanguage.label}</a></p>}
+  </header>
+  <div class="doc-intro">
+    {doc.intro.map(block => <DocBlock block={block} />)}
+  </div>
+  {doc.sections.map(section => (
+    <section id={section.id} aria-labelledby={`doc-${section.id}`}>
+      <h2 id={`doc-${section.id}`}>{section.heading}</h2>
+      {section.blocks.map(block => <DocBlock block={block} />)}
+    </section>
+  ))}
+</InfoPage>

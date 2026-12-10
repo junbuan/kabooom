@@ -22,6 +22,9 @@ export function safeNext(next: string | null | undefined): string {
 
 export type Access = 'asset' | 'auth-api' | 'cron' | 'public' | 'signin' | 'welcome' | 'private';
 
+/** The pages of words that anyone may read, signed in or not: they are linked from the sign-in page and from every footer. */
+export const OPEN_PAGES: ReadonlySet<string> = new Set(['/privacy', '/privacy/ms', '/terms', '/help', '/contact']);
+
 /**
  * The only addresses that skip the sign-in check as files. `/og.png` is the link-preview picture, which chat apps fetch
  * without signing in. The rest make Kaboom installable and give it an offline page (review #16): a browser asks for the
@@ -44,6 +47,7 @@ export function classifyPath(pathname: string): Access {
   if (pathname === '/' || pathname === '/404' || pathname === '/500') return 'public';
   // An invitation or invite link shows a summary to someone signed out, so it can't send them to sign in first.
   if (pathname.startsWith('/invite/') || pathname.startsWith('/join/')) return 'public';
+  if (OPEN_PAGES.has(pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname)) return 'public';
   if (pathname === '/signin') return 'signin';
   if (pathname === '/welcome') return 'welcome';
   return 'private';

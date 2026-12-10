@@ -34,6 +34,8 @@ Object.assign(process.env, {
   RATES_FAKE: 'CHF=4.9046,THB=0.13',
   // The secret the daily reminders job must send (spec §6.4).
   CRON_SECRET: 'test-cron-secret',
+  // Where the Contact page says to write.
+  CONTACT_EMAIL: 'hello@kaboom.test',
 });
 
 await import('../../dist/server/entry.mjs');

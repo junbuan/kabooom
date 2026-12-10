@@ -46,7 +46,7 @@ const photoHelp = [scanUrl ? 'photo-hint' : null, errors.photo ? 'field-photo-er
   <div class="field">
     <label for="field-photo">Receipt photo</label>
     <input id="field-photo" class="file-input" name="photo" type="file" accept="image/*" aria-invalid={errors.photo ? 'true' : undefined} aria-describedby={photoHelp} />
-    {scanUrl && <p class="field-hint" id="photo-hint">Receipt photos are read by Google Gemini.</p>}
+    {scanUrl && <p class="field-hint" id="photo-hint">Receipt photos are read by Google Gemini. On Google's free tier, Google may use them to improve its products, so don't photograph anything private. <a href="/privacy#receipts">How Kaboom handles photos</a></p>}
     <p class="field-error" id="field-photo-error">{errors.photo}</p>
     {hasPhoto && <label class="check"><input type="checkbox" name="removePhoto" /> Remove photo</label>}
   </div>

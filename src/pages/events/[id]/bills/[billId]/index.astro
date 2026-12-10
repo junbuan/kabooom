@@ -187,7 +187,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                 <input type="hidden" name="op" value="readItems" />
                 <input type="hidden" name="billId" value={bill.id} />
                 <button class="btn secondary small" type="submit">Read the items from the receipt photo</button>
-                <p class="field-hint">The photo is read by Google Gemini. You check what it read before anyone ticks anything.</p>
+                <p class="field-hint">The photo is read by Google Gemini (<a href="/privacy#receipts">privacy</a>). You check what it read before anyone ticks anything.</p>
               </form>
             )}
             <details class="confirm items-add" open={linesText !== '' ? true : undefined}>

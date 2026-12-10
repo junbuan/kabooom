@@ -1,0 +1,10 @@
+---
+import { inline } from '../lib/docs/types';
+
+// One line of a document (src/lib/docs): plain words, **bold** and [links](/address). Nothing else is markup; the rest is text.
+interface Props { text: string }
+const parts = inline(Astro.props.text);
+---
+{parts.map(part => 'text' in part ? part.text : 'strong' in part ? <strong>{part.strong}</strong> : part.href.startsWith('https://')
+  ? <a href={part.href} target="_blank" rel="noopener noreferrer">{part.link}</a>
+  : <a href={part.href}>{part.link}</a>)}
