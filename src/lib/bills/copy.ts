@@ -1,6 +1,7 @@
 import { formatMinor, impliedRate, rateText, RINGGIT } from '../currency';
 import type { IconName } from '../icons';
 import { formatAmount } from '../money';
+import type { NoticeKind } from '../notice';
 import type { Netted } from './net';
 import type { BillItemView, BillPosition, BillSummary, BillView, CloseBlocker, OutstandingDebt, PaymentStatus, PersonStatus } from './read';
 
@@ -169,6 +170,12 @@ export function remindedLine({ reminded, already, failed }: { reminded: number; 
   if (already > 0) parts.push(reminded === 0 && failed === 0 ? `${already === 1 ? 'That person was' : 'Everyone who owes was'} already reminded today.` : `${already} had already been reminded today.`);
   if (failed > 0) parts.push(`${failed} couldn't be reached by email.`);
   return parts.length > 0 ? parts.join(' ') : 'Nobody is left to remind.';
+}
+
+/** The kind of notice a round of Remind everyone makes: green if anyone was reminded; otherwise amber if an email could not be delivered, blue if there was nobody left to remind. */
+export function remindedKind({ reminded, failed }: { reminded: number; already: number; failed: number }): NoticeKind {
+  if (reminded > 0) return 'done';
+  return failed > 0 ? 'warn' : 'info';
 }
 
 /**

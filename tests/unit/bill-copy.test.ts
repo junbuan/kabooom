@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { actionErrorMessage } from '../../src/lib/messages';
-import { billCountText, claimantsText, itemsSummary, portionLine, billHeadline, billStatesLine, billLine, debtLine, debtNote, billRateLine, billStatusLine, billTotalText, totalsLine, yourStatusLine, youOweNote, closeHint, guestMessage, lockedLine, personStatusIcon, personStatusLabel, remindedLine, positionLine, positionTone, totalsParts, shareDetail, shareStatusLine, type PositionTone } from '../../src/lib/bills/copy';
+import { billCountText, claimantsText, itemsSummary, portionLine, billHeadline, billStatesLine, billLine, debtLine, debtNote, billRateLine, billStatusLine, billTotalText, totalsLine, yourStatusLine, youOweNote, closeHint, guestMessage, lockedLine, personStatusIcon, personStatusLabel, remindedKind, remindedLine, positionLine, positionTone, totalsParts, shareDetail, shareStatusLine, type PositionTone } from '../../src/lib/bills/copy';
 import type { BillPosition } from '../../src/lib/bills/read';
 
 describe('positionLine', () => {
@@ -72,6 +72,20 @@ describe('personStatusLabel', () => {
     ['not_on_bill', false, 'equal', 'Not on this bill'],
   ] as const)('%s (guest: %s, %s) reads %j', (status, isGuest, splitMode, label) =>
     expect(personStatusLabel({ status, isGuest }, splitMode)).toBe(label));
+});
+
+// The reminder summary is a notice too: green only when somebody was reminded.
+describe('remindedKind', () => {
+  it.each([
+    [{ reminded: 1, already: 0, failed: 0 }, 'done'],
+    [{ reminded: 3, already: 1, failed: 1 }, 'done'],
+    // Nothing went out because there was nothing to do.
+    [{ reminded: 0, already: 2, failed: 0 }, 'info'],
+    [{ reminded: 0, already: 0, failed: 0 }, 'info'],
+    // Nothing went out and an email could not be delivered: worth another look.
+    [{ reminded: 0, already: 0, failed: 2 }, 'warn'],
+    [{ reminded: 0, already: 1, failed: 1 }, 'warn'],
+  ] as const)('%j looks %s', (outcome, kind) => expect(remindedKind(outcome)).toBe(kind));
 });
 
 describe('personStatusIcon', () => {

@@ -1,17 +1,17 @@
 ---
 import type { HTMLAttributes } from 'astro/types';
 import type { IconName } from '../lib/icons';
+import type { NoticeKind } from '../lib/notice';
 import Icon from './Icon.astro';
 
 // A short message in a wash of its own colour, with its icon: what has been done (green, the usual), something to know (blue),
 // something to check (amber) or something that went wrong (red). The words are one run of text beside the icon, so a link or a bold
 // word inside them is never split off into a flex item of its own. Everything else, such as `role`, goes on the paragraph.
-type Kind = 'done' | 'info' | 'warn' | 'error';
 interface Props extends HTMLAttributes<'p'> {
-  kind?: Kind;
+  kind?: NoticeKind;
 }
 
-const ICONS: Record<Kind, IconName> = { done: 'check-circle', info: 'info', warn: 'alert', error: 'x-circle' };
+const ICONS: Record<NoticeKind, IconName> = { done: 'check-circle', info: 'info', warn: 'alert', error: 'x-circle' };
 const { kind = 'done', class: className, ...rest } = Astro.props;
 ---
 <p class:list={['notice', `notice-${kind}`, className]} {...rest}><Icon name={ICONS[kind]} class="notice-icon" /><span class="notice-text"><slot /></span></p>

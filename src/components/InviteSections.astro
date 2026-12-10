@@ -1,6 +1,7 @@
 ---
 import { actions } from 'astro:actions';
 import type { EventView } from '../lib/events';
+import type { NoticeKind } from '../lib/notice';
 import Notice from './Notice.astro';
 
 // The ways to bring people into an event (spec §6.2 and §6.7): its invite link, and, for the organiser, inviting by email with
@@ -16,17 +17,20 @@ interface Props {
   addresses: string;
   inviteError?: string;
   inviteSummary?: string;
+  /** Green when someone was invited, amber when nothing went out and an address needs another look, blue when there was nothing to do. */
+  inviteSummaryLook?: NoticeKind;
   /** A refusal from Resend, Remove or Nudge everyone. */
   listError?: string;
   /** How a round of nudges went, and whether an invitation was just taken back. */
   nudged?: string;
+  nudgedLook?: NoticeKind;
   invitationRemoved: boolean;
   /** Put the "Invite your friends" heading above them. */
   heading?: boolean;
 }
 
 const STATUS = { sent: 'Sent', pending: 'Sending', failed: 'Not sent' } as const;
-const { event, inviteLink, newLink, resetError, addresses, inviteError, inviteSummary, listError, nudged, invitationRemoved, heading = false } = Astro.props;
+const { event, inviteLink, newLink, resetError, addresses, inviteError, inviteSummary, inviteSummaryLook = 'done', listError, nudged, nudgedLook = 'done', invitationRemoved, heading = false } = Astro.props;
 ---
 {heading && (
   <section class="event-section" aria-labelledby="invite-first-heading">
@@ -89,11 +93,11 @@ const { event, inviteLink, newLink, resetError, addresses, inviteError, inviteSu
         <p class="field-hint" id="addresses-hint">Separate them with commas or new lines. Up to 20 at a time.</p>
         <p class="field-error" id="addresses-error">{inviteError}</p>
       </div>
-      {inviteSummary && <Notice role="status">{inviteSummary}</Notice>}
+      {inviteSummary && <Notice kind={inviteSummaryLook} role="status">{inviteSummary}</Notice>}
       <div><button class="btn" type="submit">Send invitations</button></div>
     </form>
     {listError && <p class="auth-error" role="alert">{listError}</p>}
-    {nudged && <Notice role="status">{nudged}</Notice>}
+    {nudged && <Notice kind={nudgedLook} role="status">{nudged}</Notice>}
     {invitationRemoved && <Notice role="status">Invitation taken back.</Notice>}
     {event.invites.length > 0 && (
       <div class="invites-head">
