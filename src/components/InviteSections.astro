@@ -37,14 +37,14 @@ const message = inviteLink
   : '';
 ---
 {heading && (
-  <section class="event-section" aria-labelledby="invite-first-heading">
+  <section class="event-section no-print" aria-labelledby="invite-first-heading">
     <h2 id="invite-first-heading">Invite your friends</h2>
     <p class="event-note">Send the link to your group chat, or invite them by email. Everyone who joins shows up in Members.</p>
   </section>
 )}
 
 {inviteLink && (
-  <section class="event-section" aria-labelledby="link-heading" data-share-scope>
+  <section class="event-section no-print" aria-labelledby="link-heading" data-share-scope>
     <h2 id="link-heading">Invite link</h2>
     {newLink && event.you.isOrganiser && <p class="notice" role="status">New link made. The old one no longer works.</p>}
     {resetError && event.you.isOrganiser && <p class="notice notice-error" role="alert">{resetError}</p>}
@@ -88,7 +88,7 @@ const message = inviteLink
 )}
 
 {event.you.isOrganiser && (
-  <section class="event-section" aria-labelledby="invite-heading">
+  <section class="event-section no-print" aria-labelledby="invite-heading">
     <h2 id="invite-heading">Invite by email</h2>
     <form class="auth-form" method="POST" action={actions.events.invite}>
       <input type="hidden" name="eventId" value={event.id} />

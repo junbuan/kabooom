@@ -7,7 +7,9 @@ import { cancelEvent, checkEvent, createEvent, deleteEvent, eventFields, eventIn
 import { inviteByEmail, nudgeUnanswered, removeInvite, retryInvite, type InviteDeps } from '../lib/invites';
 import { handOverOrganiser, leaveEvent, removeMember } from '../lib/membership';
 import { joinByLink, resetJoinLink } from '../lib/join-links';
+import { inviteSamePeople } from '../lib/plan-again';
 import { postUpdate } from '../lib/updates';
+import { nudgeVoters } from '../lib/vote-nudge';
 import { getMailer } from '../lib/mail/mailer';
 import type { Notice } from '../lib/notify';
 import { actorOf, runRule } from './errors';
@@ -25,7 +27,21 @@ export const events = {
   create: defineAction({
     accept: 'form',
     input: eventInputSchema,
-    handler: (input, context) => runRule(() => createEvent(getDb(), actorOf(context), input)),
+    handler: async ({ fromEventId, inviteSame, ...input }, context) => {
+      const actor = actorOf(context);
+      const created = await runRule(() => createEvent(getDb(), actor, input));
+      // Plan again, with "invite the same people" ticked: the event is made either way, and a refusal here (a limit, say)
+      // leaves it to the organiser to invite from the event's own page.
+      let invited = 0;
+      if (inviteSame === 'yes' && fromEventId) {
+        try {
+          invited = await runRule(() => inviteSamePeople(inviteDeps(), actor, created.id, fromEventId));
+        } catch (error) {
+          console.error('Could not invite the people from the old event', error);
+        }
+      }
+      return { id: created.id, invited };
+    },
   }),
   update: defineAction({
     accept: 'form',
@@ -70,6 +86,11 @@ export const events = {
     handler: async ({ eventId, answer }, context) => {
       await runRule(() => setAnswer(getDb(), actorOf(context), eventId, answer));
     },
+  }),
+  nudgeVoters: defineAction({
+    accept: 'form',
+    input: z.object({ eventId: id }),
+    handler: ({ eventId }, context) => runRule(() => nudgeVoters(inviteDeps(), actorOf(context), eventId)),
   }),
   postUpdate: defineAction({
     accept: 'form',

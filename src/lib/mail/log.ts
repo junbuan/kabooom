@@ -3,9 +3,10 @@ import { emailLog } from '../db/schema';
 
 /**
  * `notice` is a change someone should know about (src/lib/notify.ts); `nudge` is a friend asking for a meal (src/lib/reminders.ts);
- * `event_reminder` is the email the day before an event (src/lib/event-reminders.ts).
+ * `event_reminder` is the email the day before an event (src/lib/event-reminders.ts); `vote_nudge` is the organiser asking someone to
+ * tick the dates that work for them (src/lib/vote-nudge.ts).
  */
-export type EmailKind = 'signin_code' | 'invite' | 'reminder' | 'notice' | 'nudge' | 'event_reminder';
+export type EmailKind = 'signin_code' | 'invite' | 'reminder' | 'notice' | 'nudge' | 'event_reminder' | 'vote_nudge';
 
 export interface EmailAttempt {
   kind: EmailKind;

@@ -42,6 +42,8 @@ export type Notice =
     breakdowns?: Record<string, string>;
   })
   | (Base & { kind: 'said_paid'; billId: string; billDescription: string; amountSen: number })
+  /** "Settle with" in one go: what someone says they paid on several bills, and the total. */
+  | (Base & { kind: 'said_paid_many'; amountSen: number; bills: { description: string; amountSen: number }[] })
   | (Base & { kind: 'meal_sent_back'; billId: string; billDescription: string; note: string | null });
 
 /** The notices a muted event stops sending. Everything else (money, a cancellation, a new organiser) is sent whatever is muted. */
@@ -100,6 +102,14 @@ export function noticeMessage(notice: Notice, recipientUserId: string, baseUrl: 
       return {
         subject: `${who} says they've paid ${amount}`, headline: `${who} says they've paid ${amount} for ${notice.billDescription}.`,
         lines: ['Confirm it once it has arrived.'], link: `${event}/bills/${notice.billId}`, linkLabel: 'Confirm payment',
+      };
+    }
+    case 'said_paid_many': {
+      const total = formatAmount(notice.amountSen);
+      return {
+        subject: `${who} says they've paid ${total}`, headline: `${who} says they've paid ${total} across ${notice.bills.length} bills in ${notice.eventTitle}.`,
+        lines: [...notice.bills.map(bill => `${bill.description}: ${formatAmount(bill.amountSen)}`), 'Confirm them once the money has arrived.'],
+        link: `${event}/bills`, linkLabel: 'Confirm payments',
       };
     }
     case 'meal_sent_back':

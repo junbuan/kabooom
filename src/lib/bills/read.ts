@@ -596,6 +596,14 @@ export interface OutstandingDebt {
   /** How many bills it's across, and how many of those the debtor says they've paid and are waiting to be confirmed. */
   billCount: number;
   sayPaidCount: number;
+  /** Who they are in the event: the debtor's place (null for someone who isn't on Kaboom) and the payer's, to say whom to settle with. */
+  debtorParticipantId: string | null;
+  payerParticipantId: string;
+  /** What is still plainly owed (not yet said paid): how many shares and how much. "Settle with" marks these as paid by the debtor. */
+  owedCount: number;
+  owedSen: number;
+  /** What the debtor has said they paid, waiting for the payer: how much. "Got it" confirms these. */
+  saysPaidSen: number;
 }
 
 /** Everything about an event's bills on one page, as the actor sees it: Home's "Bills to sort out", for one event, and more. */
@@ -654,10 +662,17 @@ export async function getBillsDashboard(db: Db, actor: SessionUser, eventId: str
       payer: nameOf.get(row.payerParticipantId) ?? '',
       payerIsYou: row.payerParticipantId === me.participantId,
       amountSen: 0, billCount: 0, sayPaidCount: 0, billIds: new Set<string>(),
+      debtorParticipantId: row.participantId, payerParticipantId: row.payerParticipantId, owedCount: 0, owedSen: 0, saysPaidSen: 0,
     };
     debt.amountSen += row.amountSen;
     debt.billIds.add(row.billId);
-    if (row.paymentStatus === 'says_paid') debt.sayPaidCount += 1;
+    if (row.paymentStatus === 'says_paid') {
+      debt.sayPaidCount += 1;
+      debt.saysPaidSen += row.amountSen;
+    } else {
+      debt.owedCount += 1;
+      debt.owedSen += row.amountSen;
+    }
     grouped.set(key, debt);
   }
   const debts = [...grouped.values()]

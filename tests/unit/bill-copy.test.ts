@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { actionErrorMessage } from '../../src/lib/messages';
-import { billCountText, claimantsText, itemsSummary, portionLine, billHeadline, billStatesLine, billLine, debtLine, debtNote, billRateLine, billStatusLine, billTotalText, totalsLine, yourStatusLine, youOweNote, closeHint, guestMessage, lockedLine, personStatusLabel, remindedLine, positionLine, shareDetail, shareStatusLine, sharePartsText, includesLine, mealHint, mealEstimateLine, nextStepOf } from '../../src/lib/bills/copy';
+import { billCountText, claimantsText, itemsSummary, portionLine, billHeadline, billStatesLine, billLine, debtLine, debtNote, billRateLine, billStatusLine, billTotalText, totalsLine, yourStatusLine, youOweNote, closeHint, guestMessage, lockedLine, personStatusLabel, remindedLine, positionLine, shareDetail, shareStatusLine, sharePartsText, includesLine, mealHint, mealEstimateLine, nextStepOf, settledNote, settleOffers } from '../../src/lib/bills/copy';
 import type { BillPosition } from '../../src/lib/bills/read';
 
 describe('positionLine', () => {
@@ -300,3 +300,47 @@ describe('nextStepOf', () => {
   });
 });
 
+
+describe('settleOffers', () => {
+  const debt = (over: Partial<Parameters<typeof settleOffers>[0]> = {}): Parameters<typeof settleOffers>[0] => ({
+    debtor: 'Fariq', debtorIsYou: false, payer: 'Aina', payerIsYou: false, debtorParticipantId: 'p-fariq', payerParticipantId: 'p-aina',
+    owedCount: 3, owedSen: 8320, sayPaidCount: 0, saysPaidSen: 0, ...over,
+  });
+
+  it('offers the one who owes a single tap for what they owe across two bills or more', () => {
+    expect(settleOffers(debt({ debtorIsYou: true }))).toEqual([{
+      side: 'debtor', withId: 'p-aina', summary: 'Settle with Aina: RM 83.20 across 3 bills',
+      question: "Tell Aina you've paid RM 83.20 across 3 bills? Aina is asked to confirm that it arrived.", confirmLabel: "Yes, I've paid",
+    }]);
+  });
+
+  it('offers nothing for one bill: the bill itself has its button', () => {
+    expect(settleOffers(debt({ debtorIsYou: true, owedCount: 1, owedSen: 3000 }))).toEqual([]);
+  });
+
+  it('offers the payer "Got it" for what was said paid, even one bill, and "Mark as paid" for two or more still owed', () => {
+    const offers = settleOffers(debt({ payerIsYou: true, sayPaidCount: 1, saysPaidSen: 3000, owedCount: 2, owedSen: 5320 }));
+    expect(offers.map(offer => [offer.side, offer.mode, offer.withId])).toEqual([['payer', 'confirm', 'p-fariq'], ['payer', 'mark', 'p-fariq']]);
+    expect(offers[0].summary).toBe("Got it: Fariq's RM 30.00 across 1 bill");
+    expect(offers[0].confirmLabel).toBe('Yes, it arrived');
+    expect(offers[1].summary).toBe("Mark Fariq's RM 53.20 across 2 bills as paid");
+    expect(offers[1].question).toContain("They haven't said they paid it in Kaboom.");
+  });
+
+  it('offers nothing to someone who is neither, and nothing for a person who is not on Kaboom', () => {
+    expect(settleOffers(debt())).toEqual([]);
+    expect(settleOffers(debt({ payerIsYou: true, debtorParticipantId: null, sayPaidCount: 2, saysPaidSen: 100 }))).toEqual([]);
+  });
+});
+
+describe('settledNote', () => {
+  it('says how many bills and how much, in the words of what was done', () => {
+    expect(settledNote({ count: 3, totalSen: 8320, as: 'paid' })).toBe('Done: RM 83.20 across 3 bills marked as paid. The payer has been told, and is asked to confirm that it arrived.');
+    expect(settledNote({ count: 1, totalSen: 3000, as: 'confirmed' })).toBe('Confirmed: RM 30.00 across 1 bill.');
+    expect(settledNote({ count: 2, totalSen: 5320, as: 'marked' })).toBe('Marked as paid: RM 53.20 across 2 bills.');
+  });
+
+  it('says when there was nothing left', () => {
+    expect(settledNote({ count: 0, totalSen: 0, as: 'paid' })).toBe('Nothing was left to settle: those bills had already changed.');
+  });
+});

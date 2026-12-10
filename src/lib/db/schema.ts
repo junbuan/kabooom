@@ -167,7 +167,7 @@ export const eventDateVotes = pgTable('event_date_votes', {
 /**
  * One row per email Kaboom tried to send. It enforces the sending limits and helps diagnose delivery.
  * `kind` is 'signin_code', 'invite', 'reminder', 'notice' (a change someone should know about), 'nudge' (a friend asking
- * for a meal) or 'event_reminder' (the day before an event); `status` is 'pending' (a sign-in code or a nudge being sent), 'sent' or 'failed'.
+ * for a meal), 'event_reminder' (the day before an event) or 'vote_nudge' (asking someone to tick the dates that work); `status` is 'pending' (a sign-in code or a nudge being sent), 'sent' or 'failed'.
  */
 export const emailLog = pgTable('email_log', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),

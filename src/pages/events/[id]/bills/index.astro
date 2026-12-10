@@ -1,19 +1,38 @@
 ---
+import { actions } from 'astro:actions';
 import AppLayout from '../../../../layouts/AppLayout.astro';
 import BillRow from '../../../../components/BillRow.astro';
 import Icon from '../../../../components/Icon.astro';
 import NetList from '../../../../components/NetList.astro';
-import { billCountText, billLine, billStatesLine, billStatusLine, debtLine, debtNote, youOweNote } from '../../../../lib/bills/copy';
+import { billCountText, billLine, billStatesLine, billStatusLine, debtLine, debtNote, settledNote, settleOffers, youOweNote } from '../../../../lib/bills/copy';
 import { getBillsDashboard, type BillsDashboard } from '../../../../lib/bills/read';
+import { billsSummaryText } from '../../../../lib/bills/summary';
 import { getDb } from '../../../../lib/db/client';
 import { RuleError } from '../../../../lib/errors';
+import { actionErrorMessage } from '../../../../lib/messages';
+import { siteUrl } from '../../../../lib/env';
 import { formatAmount } from '../../../../lib/money';
+import { whatsappLink } from '../../../../lib/share';
 
 // An event's Bills page: everything about its bills on one screen, like Home's "Bills to sort out" but for this event,
 // with the event's totals and who still owes whom. Only people who have joined the event may see it.
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
 const user = Astro.locals.user;
 if (!user) return Astro.redirect(`/signin?next=${encodeURIComponent(Astro.url.pathname)}`);
+
+// "Settle with" lands on a fresh copy of the page, which says how many bills and how much; one that was refused says why.
+const settleResult = Astro.getActionResult(actions.bills.settle);
+if (settleResult && !settleResult.error) {
+  const { count, totalSen, side, mode } = settleResult.data;
+  const as = side === 'debtor' ? 'paid' : mode === 'mark' ? 'marked' : 'confirmed';
+  return Astro.redirect(`${Astro.url.pathname}?settled=${count}&total=${totalSen}&as=${as}`);
+}
+const settleError = settleResult?.error ? actionErrorMessage(settleResult.error) : undefined;
+const settledCount = Number(Astro.url.searchParams.get('settled'));
+const settledAs = Astro.url.searchParams.get('as');
+const settledSaid = Astro.url.searchParams.has('settled') && Number.isInteger(settledCount) && settledCount >= 0 && (settledAs === 'paid' || settledAs === 'confirmed' || settledAs === 'marked')
+  ? settledNote({ count: settledCount, totalSen: Math.max(0, Math.trunc(Number(Astro.url.searchParams.get('total')) || 0)), as: settledAs })
+  : undefined;
 
 let dash: BillsDashboard;
 try {
@@ -24,6 +43,8 @@ try {
   throw error;
 }
 const eventHref = `/events/${dash.eventId}`;
+// What was spent and who still owes whom, with names, to copy or send to the group (review suggestion 13).
+const summary = billsSummaryText(dash, `${siteUrl()}${eventHref}/bills`);
 const stats = [
   { label: 'Total spent', value: formatAmount(dash.spentSen), note: billCountText(dash.bills.length) },
   { label: 'You owe', value: formatAmount(dash.youOweSen), note: youOweNote(dash.youOweSen, dash.youWaitingSen) },
@@ -39,6 +60,8 @@ const stats = [
       <a class="btn small" href={`${eventHref}/bills/new`} data-lift><Icon name="plus" /> Add a bill</a>
     </div>
 
+    {settledSaid && <p class="notice" role="status">{settledSaid}</p>}
+    {settleError && <p class="notice notice-error" role="alert">{settleError}</p>}
     {dash.bills.length === 0 ? (
       <p class="empty">No bills yet. Add one when someone pays.</p>
     ) : (
@@ -79,6 +102,21 @@ const stats = [
                   <li>
                     <span class="debt-line">{debtLine(debt)}</span>
                     <span class="debt-note">{debtNote(debt)}</span>
+                    {settleOffers(debt).map(offer => (
+                      <details class="confirm settle-offer">
+                        <summary class="btn secondary small">{offer.summary}</summary>
+                        <div class="confirm-body">
+                          <p>{offer.question}</p>
+                          <form method="POST" action={actions.bills.settle}>
+                            <input type="hidden" name="eventId" value={dash.eventId} />
+                            <input type="hidden" name="side" value={offer.side} />
+                            <input type="hidden" name="with" value={offer.withId} />
+                            {offer.mode && <input type="hidden" name="mode" value={offer.mode} />}
+                            <button class="btn small" type="submit">{offer.confirmLabel}</button>
+                          </form>
+                        </div>
+                      </details>
+                    ))}
                   </li>
                 ))}
               </ul>
@@ -97,6 +135,25 @@ const stats = [
               </li>
             ))}
           </ul>
+        </section>
+
+        <section class="event-section no-print" aria-labelledby="summary-heading">
+          <h2 id="summary-heading">Share or keep a copy</h2>
+          <p class="event-note">What was spent and who still owes whom, with names, ready for your group chat. Nothing is sent until you send it.</p>
+          <div class="link-box" data-share-link data-share-text data-share-title={`${dash.eventTitle}: the bills`}>
+            <textarea class="message-input" rows="9" readonly data-link-input aria-label="Summary of the bills">{summary}</textarea>
+            <div class="link-actions">
+              <a class="btn small" href={whatsappLink(summary)} target="_blank" rel="noopener">Send on WhatsApp</a>
+              <button class="btn secondary small" type="button" data-copy-link hidden>Copy summary</button>
+              <button class="btn secondary small" type="button" data-share-button hidden>Share…</button>
+            </div>
+            <p class="link-status" aria-live="polite" data-copy-status></p>
+          </div>
+          <div class="link-actions">
+            {/* A file that opens in a spreadsheet; it is made when asked for, and only reads. */}
+            <a class="btn secondary small" href={`${eventHref}/bills.csv`} download data-astro-reload>Download as a spreadsheet (CSV)</a>
+            <button class="btn secondary small" type="button" data-print hidden>Print or save as PDF</button>
+          </div>
         </section>
       </>
     )}

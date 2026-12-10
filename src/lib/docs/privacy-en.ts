@@ -135,7 +135,7 @@ export const PRIVACY_EN: Doc = {
       id: 'rights',
       heading: 'Seeing and correcting your information',
       blocks: [
-        { p: 'You can ask to see the personal information Kaboom has about you, and to have it corrected. Most of it you can change yourself: your name, "How to pay me" and QR code on the Account page ([Edit profile](/account/edit)). For anything else, [contact Jun](/contact). Jun will answer within 21 days, the time the PDPA allows.' },
+        { p: 'You can ask to see the personal information Kaboom has about you, and to have it corrected. You can **download it all** from the Account page, in one file, whenever you like. Most of it you can also change yourself: your name, "How to pay me" and QR code on the Account page ([Edit profile](/account/edit)). For anything else, [contact Jun](/contact). Jun will answer within 21 days, the time the PDPA allows.' },
         { p: 'If you are unhappy with how your information is handled, tell Jun first. You can also complain to Malaysia\'s Personal Data Protection Commissioner (Jabatan Perlindungan Data Peribadi, [pdp.gov.my](https://www.pdp.gov.my)).' },
       ],
     },

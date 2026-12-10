@@ -1,0 +1,23 @@
+/*
+ * On paper, and in "Save as PDF": the page's words and figures on white, without the nav, the buttons, the folds and the
+ * things that only work on a screen. Every signed-in page shares this; a bill, an event or the Bills page prints as a sheet to
+ * hand round or keep.
+ */
+@media print {
+  :root { color-scheme: light; }
+  html, body { background: #fff !important; color: #000 !important; }
+  /* Nothing floats or slides on paper. */
+  .rail, .skip-link, .nav-progress, .site-footer, .back-link, .no-print, .event-delete { display: none !important; }
+  .page { max-width: none; padding: 0 !important; margin: 0; }
+  /* What only works on a screen: buttons, forms that post, and the folds that hold them. A fold that is open prints as it is. */
+  .btn, button, .link-btn, .confirm, .more-menu, .invite-message, .mute-form, form[method="POST"], .link-box { display: none !important; }
+  * { box-shadow: none !important; text-shadow: none !important; }
+  .event-section, .bill-stat, .update, .bill-list li, .debt-list li, .item-list li { break-inside: avoid; }
+  h1, h2, h3 { break-after: avoid; }
+  a { color: inherit !important; text-decoration: none !important; }
+  /* Tiles and cards lose their fill but keep a thin line, so each still reads as one thing. */
+  .bill-stat, .update, .confirm-body, .pool, .debt-list li, .bill-list li { background: none !important; border: 1px solid #bbb; }
+  /* A bill in a list is a link with its own fill: on paper it is a line in the list. */
+  .bill-list li { border: 0; border-bottom: 1px solid #bbb; border-radius: 0; }
+  .bill-row, .event-tile, .tile { background: none !important; color: #000 !important; }
+}

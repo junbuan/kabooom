@@ -46,7 +46,12 @@ export const eventFields = z.object({
 });
 
 /** The New event form's fields: the event's own, and the token that tells a form sent twice from two forms. */
-export const newEventFields = eventFields.extend({ submitToken: z.string().max(64).optional() });
+export const newEventFields = eventFields.extend({
+  submitToken: z.string().max(64).optional(),
+  /** Plan again: the event this one was copied from, and whether to invite the people who were in it (see plan-again.ts). */
+  fromEventId: z.string().max(64).optional(),
+  inviteSame: z.enum(['yes']).optional(),
+});
 
 export const PLAN_MAX = 4000;
 const PLAN_TOO_LONG = 'Keep the plan to 4,000 characters or fewer.';
@@ -145,6 +150,19 @@ export interface EventView extends EventWhen {
   ended: boolean;
 }
 export interface MemberContext { eventId: string; participantId: string; isOrganiser: boolean }
+
+/**
+ * Who is coming, in a line: "6 going · 2 maybe · 5 waiting". Going always shows; the rest only when someone is in them. `waiting` is
+ * the people invited who haven't answered. Nobody's name is in it, so it can sit where the whole event can see it.
+ */
+export function headcountLine(counts: { going: number; maybe: number; declined: number; waiting: number }): string {
+  return [
+    `${counts.going} going`,
+    counts.maybe > 0 && `${counts.maybe} maybe`,
+    counts.declined > 0 && `${counts.declined} can't go`,
+    counts.waiting > 0 && `${counts.waiting} waiting`,
+  ].filter(Boolean).join(' · ');
+}
 
 /** Turns a failed zod check into a rule error with one message per field. */
 function invalid(error: z.ZodError): never {

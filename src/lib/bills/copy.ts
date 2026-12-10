@@ -285,6 +285,65 @@ export function debtLine(debt: Pick<OutstandingDebt, 'debtor' | 'debtorIsYou' | 
   return `${who} ${to} ${formatAmount(debt.amountSen)}`;
 }
 
+/** One tap that settles several bills with one person at once: what it is called, what it asks, and what it sends. */
+export interface SettleOffer {
+  /** Who is tapping: the one who owes, or the payer. */
+  side: 'debtor' | 'payer';
+  /** For the payer: "Got it" for what was said paid, or "Mark as paid" for what was not. */
+  mode?: 'confirm' | 'mark';
+  /** The participant the tap settles with: the payer, for the one who owes; the one who owes, for the payer. */
+  withId: string;
+  summary: string;
+  question: string;
+  confirmLabel: string;
+}
+
+const billsText = (count: number) => `${count} ${count === 1 ? 'bill' : 'bills'}`;
+
+/**
+ * The "Settle with" taps a line of "Who still owes" offers the viewer. Only where it saves tapping: the one who owes gets one when
+ * they owe on two bills or more; the payer gets "Got it" for anything the other person said they paid, and "Mark as paid" for two
+ * bills or more still plainly owed. Someone who isn't on Kaboom has no tap: their rows are bill by bill.
+ */
+export function settleOffers(debt: Pick<OutstandingDebt, 'debtor' | 'debtorIsYou' | 'payer' | 'payerIsYou' | 'debtorParticipantId' | 'payerParticipantId' | 'owedCount' | 'owedSen' | 'sayPaidCount' | 'saysPaidSen'>): SettleOffer[] {
+  const offers: SettleOffer[] = [];
+  if (debt.debtorIsYou && debt.owedCount >= 2) {
+    const what = `${formatAmount(debt.owedSen)} across ${billsText(debt.owedCount)}`;
+    offers.push({
+      side: 'debtor', withId: debt.payerParticipantId, summary: `Settle with ${debt.payer}: ${what}`,
+      question: `Tell ${debt.payer} you've paid ${what}? ${debt.payer} is asked to confirm that it arrived.`, confirmLabel: "Yes, I've paid",
+    });
+  }
+  if (debt.payerIsYou && debt.debtorParticipantId !== null) {
+    if (debt.sayPaidCount >= 1) {
+      const what = `${formatAmount(debt.saysPaidSen)} across ${billsText(debt.sayPaidCount)}`;
+      offers.push({
+        side: 'payer', mode: 'confirm', withId: debt.debtorParticipantId, summary: `Got it: ${debt.debtor}'s ${what}`,
+        question: `Confirm that ${debt.debtor}'s ${what} has arrived?`, confirmLabel: 'Yes, it arrived',
+      });
+    }
+    if (debt.owedCount >= 2) {
+      const what = `${formatAmount(debt.owedSen)} across ${billsText(debt.owedCount)}`;
+      offers.push({
+        side: 'payer', mode: 'mark', withId: debt.debtorParticipantId, summary: `Mark ${debt.debtor}'s ${what} as paid`,
+        question: `Mark ${debt.debtor}'s ${what} as paid, for instance because they paid in cash? They haven't said they paid it in Kaboom.`, confirmLabel: 'Yes, mark them paid',
+      });
+    }
+  }
+  return offers;
+}
+
+/** What the Bills page says once a "Settle with" tap has run: how many bills and how much, or that there was nothing left to do. */
+export function settledNote(outcome: { count: number; totalSen: number; as: 'paid' | 'confirmed' | 'marked' }): string {
+  if (outcome.count === 0) return 'Nothing was left to settle: those bills had already changed.';
+  const what = `${formatAmount(outcome.totalSen)} across ${billsText(outcome.count)}`;
+  switch (outcome.as) {
+    case 'paid': return `Done: ${what} marked as paid. The payer has been told, and is asked to confirm that it arrived.`;
+    case 'confirmed': return `Confirmed: ${what}.`;
+    case 'marked': return `Marked as paid: ${what}.`;
+  }
+}
+
 /**
  * One line of a netted pair (review #21): "You owe Fariq RM 20.00", "Fariq owes you RM 20.00", "Fariq owes Mei RM 20.00", or, when
  * what each owes the other cancels out, "You and Fariq are square". `youKey` is the viewer's own key, if they are one of the two.

@@ -23,6 +23,13 @@ h1, h2, h3 { overflow-wrap: anywhere; }
   }
 }
 
+/* Whatever the page scrolls to (a link to #people, a field the keyboard reaches, a tap target brought into view) stops short of what
+   floats over the screen: the bar that sticks to the top of a bill, and the nav pill at the bottom of a phone. */
+html { scroll-padding-top: 72px; }
+@media (max-width: 1149px) {
+  html { scroll-padding-bottom: calc(66px + 28px + 14px + env(safe-area-inset-bottom) + 12px); }
+}
+
 /* Signed-in pages: room for the rail on the left, or for the nav pill at the bottom on narrower screens. */
 .page { max-width: 1376px; margin: 0 auto; padding: 120px 48px 40px calc(3vw + 120px); }
 @media (max-width: 1149px) {

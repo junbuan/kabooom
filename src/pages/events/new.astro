@@ -2,26 +2,68 @@
 import { actions } from 'astro:actions';
 import AppLayout from '../../layouts/AppLayout.astro';
 import EventForm from '../../components/EventForm.astro';
+import { getDb } from '../../lib/db/client';
 import { emptyEventForm, eventFormErrors, sentEventForm, type EventFormErrors } from '../../lib/event-form';
 import { newId } from '../../lib/ids';
+import { peopleLine, planAgain, type PlanAgain } from '../../lib/plan-again';
 
+const user = Astro.locals.user;
+if (!user) return Astro.redirect(`/signin?next=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`);
 const result = Astro.getActionResult(actions.events.create);
-if (result && !result.error) return Astro.redirect(`/events/${result.data.id}`);
+// Plan again lands on the new event, which says how many of the old event's people were invited.
+if (result && !result.error) return Astro.redirect(`/events/${result.data.id}${result.data.invited > 0 ? `?invited=${result.data.invited}` : ''}`);
 
 // Nothing typed is lost: after a refusal the form comes back holding what was sent.
 let values = emptyEventForm();
 let errors: EventFormErrors = {};
 let formError: string | undefined;
+let inviteSame = false;
+let fromId = Astro.url.searchParams.get('from') ?? '';
 if (result?.error) {
   values = await sentEventForm(Astro.request);
   ({ errors, formError } = eventFormErrors(result.error));
+  const sent = await Astro.request.clone().formData();
+  fromId = typeof sent.get('fromEventId') === 'string' ? String(sent.get('fromEventId')) : '';
+  inviteSame = sent.get('inviteSame') === 'yes';
 }
+// Plan again (?from=an event you were in): its name, place, plan and times to start from, and a date to pick.
+const again: PlanAgain | null = fromId ? await planAgain(getDb(), user, fromId, result?.error ? null : Astro.url.searchParams.get('on')) : null;
+if (again && !result?.error) values = again.values;
+const pickedDate = Astro.url.searchParams.get('on');
 // Each form is given its own token, so sending it twice (a double tap) makes one event (review U1).
 const submitToken = newId();
 ---
 <AppLayout title="New event">
   <div class="narrow">
     <h1 class="page-title">New event</h1>
-    <EventForm action={actions.events.create.queryString} values={values} errors={errors} formError={formError} submitLabel="Create event" submitToken={submitToken} />
+    {again && (
+      <section class="plan-again" aria-labelledby="again-heading">
+        <h2 id="again-heading" class="sub-heading">{`Planning ${again.from.title} again`}</h2>
+        <p class="event-note">Its place, plan and times are filled in below. Pick a date, or choose your own.</p>
+        <div class="link-actions">
+          {again.suggestions.map(suggestion => (
+            <a
+              class={`btn small${pickedDate === suggestion.date ? '' : ' secondary'}`}
+              href={`/events/new?from=${again.from.id}&on=${suggestion.date}`}
+              aria-current={pickedDate === suggestion.date ? 'true' : undefined}
+            >{suggestion.label}</a>
+          ))}
+        </div>
+      </section>
+    )}
+    <EventForm action={actions.events.create.queryString} values={values} errors={errors} formError={formError} submitLabel="Create event" submitToken={submitToken}>
+      {again && <input type="hidden" name="fromEventId" value={again.from.id} />}
+      {again && again.people.length > 0 && (
+        <div class="field">
+          <label class="check">
+            <input type="checkbox" name="inviteSame" value="yes" checked={inviteSame} aria-describedby="invite-same-hint" />
+            {`Email an invitation to the ${again.peopleTotal === 1 ? 'person' : again.peopleTotal > again.people.length ? `first ${again.people.length} people` : `${again.peopleTotal} people`} from ${again.from.title}`}
+          </label>
+          <p class="field-hint" id="invite-same-hint">
+            {`${peopleLine(again.people, again.peopleTotal)}. They are asked to answer, like any invitation, once the event is made. Leave it unticked to send the invite link yourself.`}
+          </p>
+        </div>
+      )}
+    </EventForm>
   </div>
 </AppLayout>

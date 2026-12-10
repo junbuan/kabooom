@@ -1,6 +1,7 @@
 ---
 import { actions } from 'astro:actions';
 import AppLayout from '../layouts/AppLayout.astro';
+import InstallCard from '../components/InstallCard.astro';
 import { deletionBlockers } from '../lib/account-deletion';
 import { getDb } from '../lib/db/client';
 import { actionErrorMessage } from '../lib/messages';
@@ -56,7 +57,14 @@ const saved = Astro.url.searchParams.get('saved') === '1';
       </div>
     </dl>
     <div><a class="btn" href="/account/edit" data-lift>Edit profile</a></div>
+    <InstallCard />
     <button type="button" class="btn secondary" data-auth="signout">Sign out</button>
+
+    <section class="your-data" aria-labelledby="your-data-heading">
+      <h2 id="your-data-heading">Your data</h2>
+      <p class="field-hint">Everything Kaboom keeps about you in one file: your account and settings, your events, your share of each bill, your notifications and the emails sent to you. It is only ever yours.</p>
+      <div><a class="btn secondary" href="/account/export.json" download data-astro-reload>Download my data</a></div>
+    </section>
 
     <section class="delete-account" aria-labelledby="delete-account-heading">
       <h2 id="delete-account-heading">Delete account</h2>

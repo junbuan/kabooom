@@ -5,6 +5,7 @@ import Icon from '../components/Icon.astro';
 import Logo from '../components/Logo.astro';
 import BillRow from '../components/BillRow.astro';
 import EventTile from '../components/EventTile.astro';
+import InstallCard from '../components/InstallCard.astro';
 import InvitationList from '../components/InvitationList.astro';
 import NetList from '../components/NetList.astro';
 import { billLine, billStatusLine, totalsLine } from '../lib/bills/copy';
@@ -45,6 +46,7 @@ const features = [
       {/* Starting an outing is the one thing Home is for: a button here, not Events then New event. With nothing planned the empty state below has its own. */}
       {!nothing && <div class="head-actions"><a class="btn" href="/events/new" data-lift><Icon name="plus" /> New event</a></div>}
     </div>
+    <InstallCard dismissible />
     {nothing ? (
       <div class="events-empty">
         <p class="empty">Nothing planned yet.</p>

@@ -32,6 +32,8 @@ export interface DateVoteView {
   /** How many members have ticked at least one date, of how many members there are (review suggestion 8). */
   voted: number;
   members: number;
+  /** Members going or maybe going who have ticked nothing yet, in the order they joined: who the organiser may nudge. Not the people who said Can't go. */
+  notVoted: { name: string; isYou: boolean }[];
 }
 
 /** Offers a date, read like the event's own When fields. Counted while the event is locked. */
@@ -139,6 +141,7 @@ export async function getDateVote(db: Db, actor: SessionUser, eventId: string): 
   ]);
   if (options.length === 0) return null;
   const memberIds = new Set(members.map(member => member.participantId));
+  const votedIds = new Set(votes.map(vote => vote.participantId));
   const shown = options.map(option => {
     const ticked = new Set(votes.filter(vote => vote.optionId === option.id).map(vote => vote.participantId));
     const names = members.filter(member => ticked.has(member.participantId)).map(member => member.name);
@@ -155,5 +158,7 @@ export async function getDateVote(db: Db, actor: SessionUser, eventId: string): 
     options: shown.map(option => ({ ...option, leading: option.count > 0 && option.count === most })),
     voted: new Set(votes.map(vote => vote.participantId).filter(id => memberIds.has(id))).size,
     members: members.length,
+    notVoted: members.filter(member => member.answer !== 'declined' && !votedIds.has(member.participantId))
+      .map(member => ({ name: member.name, isYou: member.participantId === me.participantId })),
   };
 }

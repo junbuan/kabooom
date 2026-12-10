@@ -134,7 +134,7 @@ export const PRIVACY_MS: Doc = {
       id: 'rights',
       heading: 'Melihat dan membetulkan maklumat anda',
       blocks: [
-        { p: 'Anda boleh meminta untuk melihat maklumat peribadi yang ada pada Kaboom tentang anda, dan untuk membetulkannya. Kebanyakannya boleh anda ubah sendiri: nama anda, "How to pay me" dan kod QR di halaman Account ([Edit profile](/account/edit)). Untuk yang lain, [hubungi Jun](/contact). Jun akan menjawab dalam masa 21 hari, tempoh yang dibenarkan oleh PDPA.' },
+        { p: 'Anda boleh meminta untuk melihat maklumat peribadi yang ada pada Kaboom tentang anda, dan untuk membetulkannya. Anda boleh **memuat turun semuanya** dari halaman Account, dalam satu fail, pada bila-bila masa. Kebanyakannya juga boleh anda ubah sendiri: nama anda, "How to pay me" dan kod QR di halaman Account ([Edit profile](/account/edit)). Untuk yang lain, [hubungi Jun](/contact). Jun akan menjawab dalam masa 21 hari, tempoh yang dibenarkan oleh PDPA.' },
         { p: 'Jika anda tidak berpuas hati dengan cara maklumat anda dikendalikan, beritahu Jun dahulu. Anda juga boleh membuat aduan kepada Pesuruhjaya Perlindungan Data Peribadi Malaysia (Jabatan Perlindungan Data Peribadi, [pdp.gov.my](https://www.pdp.gov.my)).' },
       ],
     },

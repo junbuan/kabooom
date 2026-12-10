@@ -73,8 +73,14 @@ describe('the bills dashboard', () => {
 
     const view = await dashboard(fariq, eventId);
     expect(view.debts).toEqual([
-      { debtor: 'Fariq', debtorIsYou: true, payer: 'Aina', payerIsYou: false, amountSen: 6000, billCount: 2, sayPaidCount: 0 },
-      { debtor: 'Mei', debtorIsYou: false, payer: 'Aina', payerIsYou: false, amountSen: 6000, billCount: 2, sayPaidCount: 1 },
+      {
+        debtor: 'Fariq', debtorIsYou: true, payer: 'Aina', payerIsYou: false, amountSen: 6000, billCount: 2, sayPaidCount: 0,
+        debtorParticipantId: expect.any(String), payerParticipantId: expect.any(String), owedCount: 2, owedSen: 6000, saysPaidSen: 0,
+      },
+      {
+        debtor: 'Mei', debtorIsYou: false, payer: 'Aina', payerIsYou: false, amountSen: 6000, billCount: 2, sayPaidCount: 1,
+        debtorParticipantId: expect.any(String), payerParticipantId: expect.any(String), owedCount: 1, owedSen: 3000, saysPaidSen: 3000,
+      },
     ]);
     // What Mei says she paid isn't in "you owe" (only what is still to pay is), but it is in her debts: so it is named apart.
     expect(await dashboard(mei, eventId)).toMatchObject({ youOweSen: 3000, youWaitingSen: 3000 });
@@ -107,7 +113,10 @@ describe('the bills dashboard', () => {
     await approveMeal(t.db, aina, billId, guest.key, 4000);
     await closeBill(t.db, aina, billId);
     expect((await dashboard(aina, eventId)).debts).toEqual([
-      { debtor: 'Uncle Lim', debtorIsYou: false, payer: 'Aina', payerIsYou: true, amountSen: 4000, billCount: 1, sayPaidCount: 0 },
+      {
+        debtor: 'Uncle Lim', debtorIsYou: false, payer: 'Aina', payerIsYou: true, amountSen: 4000, billCount: 1, sayPaidCount: 0,
+        debtorParticipantId: null, payerParticipantId: expect.any(String), owedCount: 1, owedSen: 4000, saysPaidSen: 0,
+      },
     ]);
   });
 

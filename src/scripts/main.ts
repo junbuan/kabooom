@@ -5,6 +5,8 @@ import { initLift } from './lift';
 import { initMorph } from './morph';
 import { initNotifications } from './notifications';
 import { initPendingAnswers } from './pending-answer';
+import { initPrint } from './print';
+import { listenForInstall, renderInstall } from './install';
 import { initProgress } from './progress';
 import { registerOfflinePage } from './offline';
 import { initRail } from './rail';
@@ -30,6 +32,7 @@ function setUpRail(): void {
 }
 
 initProgress();
+listenForInstall();
 setUpRail();
 // Order matters: the content swap is installed first, then the morph wraps it.
 initContentSwap(swapFunctions);
@@ -49,4 +52,6 @@ document.addEventListener('astro:page-load', () => {
   initNotifications();
   initPendingAnswers();
   initCopyText();
+  initPrint();
+  renderInstall();
 });

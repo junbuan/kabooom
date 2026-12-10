@@ -12,6 +12,7 @@ import { nudgeMeal, remindEveryone, remindNow } from '../lib/reminders';
 import { isSupportedCurrency, RINGGIT } from '../lib/currency';
 import { addItems, readItemsFromReceipt, removeItem, setClaims, stopSplittingByItem, updateItem } from '../lib/bills/items';
 import { closeBill, confirmPaid, markIPaid, markPaid, notYet, reopenBill, undoPaid } from '../lib/bills/settle';
+import { settleAsDebtor, settleAsPayer, type Settled } from '../lib/bills/settle-with';
 import {
   addBill, addGuest, approveAll, approveMeal, checkBillFields, clearMeal, deleteBill, enterMeal, enterMealFor, markNotOnBill, putBack, sendBack, updateBill,
 } from '../lib/bills/write';
@@ -222,6 +223,24 @@ export const billActions = {
       });
       await sendNotices(outbox);
       return done;
+    },
+  }),
+  /**
+   * "Settle with" on the Bills page: one person, every bill between them in this event. `side` is who is tapping: the one who owes
+   * ("I've paid") or the payer ("Got it" for what was said paid, or "Mark as paid" for what was not). It answers how many bills and
+   * how much, so the page can say so.
+   */
+  settle: defineAction({
+    accept: 'form',
+    input: z.object({ eventId: id, side: z.enum(['debtor', 'payer']), with: id, mode: z.enum(['confirm', 'mark']).optional() }),
+    handler: async ({ eventId, side, with: other, mode }, context): Promise<Settled & { side: 'debtor' | 'payer'; mode: 'confirm' | 'mark' | null }> => {
+      const actor = actorOf(context);
+      const outbox: Notice[] = [];
+      const result = await runRule(() => side === 'debtor'
+        ? settleAsDebtor(getDb(), actor, eventId, other, outbox)
+        : settleAsPayer(getDb(), actor, eventId, other, mode ?? 'confirm'));
+      await sendNotices(outbox);
+      return { ...result, side, mode: side === 'payer' ? mode ?? 'confirm' : null };
     },
   }),
 };

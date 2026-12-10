@@ -54,6 +54,8 @@ if (!eventId) whenHints.push('Not sure of the date yet? Make your best guess, th
       <p class="field-hint" id="members-invite-hint">Everyone who has answered sees the link and can pass it on, handy for a big group. Turning this off hides the link from them; to stop a link they already have, use Reset link on the event page.</p>
     </div>
   )}
+  {/* Anything a page adds between the fields and the button: Plan again's box to invite the same people. */}
+  <slot />
   <p class="auth-error" role="alert">{formError}</p>
   <div><button class="btn" type="submit">{submitLabel}</button></div>
 </form>

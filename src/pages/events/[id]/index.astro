@@ -16,10 +16,11 @@ import { getDb } from '../../../lib/db/client';
 import { eventWhenText, formatEventWhen, type WhenErrors, type WhenFields as WhenValues } from '../../../lib/datetime';
 import { siteUrl } from '../../../lib/env';
 import { RuleError } from '../../../lib/errors';
-import { getEventForUser, type EventView } from '../../../lib/events';
+import { getEventForUser, headcountLine, type EventView } from '../../../lib/events';
 import { summariseInvites, summariseNudge } from '../../../lib/invites';
 import { actionErrorMessage, SOMETHING_WRONG } from '../../../lib/messages';
 import { listUpdates, UPDATE_MAX } from '../../../lib/updates';
+import { summariseVoteNudge } from '../../../lib/vote-nudge';
 import { googleMapsLink } from '../../../lib/places';
 
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
@@ -72,11 +73,20 @@ const muteResult = Astro.getActionResult(actions.events.mute);
 if (muteResult && !muteResult.error) return Astro.redirect(`${here}?muted=${muteResult.data.muted ? 1 : 0}`);
 const muteError = muteResult?.error ? actionErrorMessage(muteResult.error) : undefined;
 const muteSaid = Astro.url.searchParams.get('muted');
+// A new event made with Plan again says how many of the old one's people were invited.
+const invitedAgain = Number(Astro.url.searchParams.get('invited')) || 0;
 const retryResult = Astro.getActionResult(actions.events.retryInvite);
 if (retryResult && !retryResult.error) return Astro.redirect(here);
 // Nudging everyone, and taking an invitation back, land on a fresh copy of the page, which says what happened (review F6).
 const nudgeResult = Astro.getActionResult(actions.events.nudge);
 if (nudgeResult && !nudgeResult.error) return Astro.redirect(`${here}?nudged=${nudgeResult.data.sent}&waiting=${nudgeResult.data.waiting}`);
+// Nudging the people who haven't voted does the same: a fresh page that says how it went, or why it didn't.
+const voteNudgeResult = Astro.getActionResult(actions.events.nudgeVoters);
+if (voteNudgeResult && !voteNudgeResult.error) return Astro.redirect(`${here}?voteNudged=${voteNudgeResult.data.sent}&voteRecent=${voteNudgeResult.data.recent}`);
+const voteNudgeError = voteNudgeResult?.error ? actionErrorMessage(voteNudgeResult.error) : undefined;
+const voteNudged = Astro.url.searchParams.has('voteNudged')
+  ? summariseVoteNudge({ sent: Number(Astro.url.searchParams.get('voteNudged')) || 0, recent: Number(Astro.url.searchParams.get('voteRecent')) || 0 })
+  : undefined;
 const removeInviteResult = Astro.getActionResult(actions.events.removeInvite);
 if (removeInviteResult && !removeInviteResult.error) return Astro.redirect(`${here}?invitationRemoved=1`);
 const nudged = Astro.url.searchParams.has('nudged')
@@ -121,6 +131,15 @@ const [vote, billList, updates] = event.you.joined
   : [null, null, []];
 const optionCount = vote?.options.length ?? 0;
 const optionsNote = optionCount > 0 ? `${optionCount} ${optionCount === 1 ? 'option' : 'options'}` : '';
+// Who is coming, in a line under the title: going, maybe, can't go, and those who haven't answered (review suggestion 9).
+const headcount = event.you.joined
+  ? headcountLine({
+    going: event.members.filter(member => member.answer === 'going').length,
+    maybe: event.members.filter(member => member.answer === 'maybe').length,
+    declined: event.members.filter(member => member.answer === 'declined').length,
+    waiting: event.waitingCount,
+  })
+  : '';
 // Times are Malaysian time: said once, where a time is shown (review F12).
 const showsATime = !event.allDay || (vote?.options.some(option => !option.when.allDay) ?? false);
 const canMakeLine = (names: string[]) => `${names.length} can make it${names.length > 0 ? `: ${names.join(', ')}` : ''}`;
@@ -202,8 +221,15 @@ const canAddToCalendar = event.you.joined && !event.dateVoteOpen && !event.cance
       )}
       <p class="event-when">{whenText} · <a class="place-link" href={mapLink} target="_blank" rel="noopener noreferrer">{event.place}</a></p>
       {showsATime && <p class="event-note">Times are Malaysian time (MYT).</p>}
-      {canAddToCalendar && <div><a class="btn secondary small" href={`/events/${event.id}/event.ics`} data-astro-reload>Add to calendar</a></div>}
+      {headcount && <p class="event-note headcount" aria-label="Who is coming">{headcount}</p>}
+      {(canAddToCalendar || event.you.joined) && (
+        <div class="head-actions">
+          {canAddToCalendar && <a class="btn secondary small" href={`/events/${event.id}/event.ics`} data-astro-reload>Add to calendar</a>}
+          {event.you.joined && <a class="btn secondary small" href={`/events/new?from=${event.id}`} data-lift>Plan again</a>}
+        </div>
+      )}
     </header>
+    {invitedAgain > 0 && <p class="notice" role="status">{`Invited ${invitedAgain} ${invitedAgain === 1 ? 'person' : 'people'} from the last one by email.`}</p>}
     {event.cancelled && (
       <p class="notice" role={justCancelled ? 'status' : undefined}>
         {justCancelled ? 'Event cancelled. Everyone in it has been told.' : 'This event was cancelled. It takes no more answers or invitations, but its bills can still be settled.'}
@@ -219,11 +245,12 @@ const canAddToCalendar = event.you.joined && !event.dateVoteOpen && !event.cance
     {leaveError && <p class="notice notice-error" role="alert">{leaveError}</p>}
     {event.you.isOrganiser && !event.cancelled && <div><a class="btn secondary small" href={`/events/${event.id}/edit`} data-lift>Edit event</a></div>}
 
-    <section class="event-section" aria-labelledby="answer-heading">
-      <h2 id="answer-heading">Your answer</h2>
+    <section class="event-section no-print" aria-labelledby="answer-heading">
+      {/* The organiser is always going: there is no answer to give, so the section says what they are, and the headcount is under the title. */}
+      <h2 id="answer-heading">{event.you.isOrganiser ? "You're organising" : 'Your answer'}</h2>
       {answerError && <p class="notice notice-error" role="alert">{answerError}</p>}
       {event.you.isOrganiser
-        ? <p class="event-note">You're organising</p>
+        ? null
         : event.cancelled
           ? <p class="event-note">Answers are closed: this event was cancelled.</p>
           : <AnswerButtons action={actions.events.answer.queryString} current={event.you.answer} hidden={{ eventId: event.id }} />}
@@ -260,6 +287,15 @@ const canAddToCalendar = event.you.joined && !event.dateVoteOpen && !event.cance
                 : 'Tick every date you can make.'}
             </p>
             <p class="event-note">{`${vote.voted} of ${vote.members} ${vote.members === 1 ? 'person has' : 'have'} voted`}</p>
+            {vote.notVoted.length > 0 && <p class="event-note">{`Haven't voted yet: ${vote.notVoted.map(person => (person.isYou ? 'You' : person.name)).join(', ')}`}</p>}
+            {voteNudged && <p class="notice" role="status">{voteNudged}</p>}
+            {voteNudgeError && <p class="notice notice-error" role="alert">{voteNudgeError}</p>}
+            {event.you.isOrganiser && vote.notVoted.some(person => !person.isYou) && (
+              <form method="POST" action={actions.events.nudgeVoters}>
+                <input type="hidden" name="eventId" value={event.id} />
+                <button class="btn secondary small" type="submit">Nudge the ones who haven't voted</button>
+              </form>
+            )}
             <ul class="date-options">
               {vote.options.map(option => (
                 <li class={`date-option${option.leading ? ' leading' : ''}`}>
@@ -343,7 +379,7 @@ const canAddToCalendar = event.you.joined && !event.dateVoteOpen && !event.cance
         )}
 
         {(updates.length > 0 || (event.you.isOrganiser && !event.cancelled)) && (
-          <section class="event-section" aria-labelledby="updates-heading">
+          <section class={`event-section${updates.length === 0 ? ' no-print' : ''}`} aria-labelledby="updates-heading">
             <h2 id="updates-heading">Updates</h2>
             {posted && <p class="notice" role="status">Posted. Everyone in the event has been told.</p>}
             {event.you.isOrganiser && !event.cancelled && (
