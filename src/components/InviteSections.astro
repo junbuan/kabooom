@@ -1,6 +1,8 @@
 ---
 import { actions } from 'astro:actions';
 import type { EventView } from '../lib/events';
+import type { NoticeKind } from '../lib/notice';
+import Notice from './Notice.astro';
 
 // The ways to bring people into an event (spec §6.2 and §6.7): its invite link, and, for the organiser, inviting by email with
 // the list of who hasn't answered. Members see the link too when the organiser lets them share it. A brand-new event puts them
@@ -15,17 +17,20 @@ interface Props {
   addresses: string;
   inviteError?: string;
   inviteSummary?: string;
+  /** Green when someone was invited, amber when nothing went out and an address needs another look, blue when there was nothing to do. */
+  inviteSummaryLook?: NoticeKind;
   /** A refusal from Resend, Remove or Nudge everyone. */
   listError?: string;
   /** How a round of nudges went, and whether an invitation was just taken back. */
   nudged?: string;
+  nudgedLook?: NoticeKind;
   invitationRemoved: boolean;
   /** Put the "Invite your friends" heading above them. */
   heading?: boolean;
 }
 
 const STATUS = { sent: 'Sent', pending: 'Sending', failed: 'Not sent' } as const;
-const { event, inviteLink, newLink, resetError, addresses, inviteError, inviteSummary, listError, nudged, invitationRemoved, heading = false } = Astro.props;
+const { event, inviteLink, newLink, resetError, addresses, inviteError, inviteSummary, inviteSummaryLook = 'done', listError, nudged, nudgedLook = 'done', invitationRemoved, heading = false } = Astro.props;
 ---
 {heading && (
   <section class="event-section" aria-labelledby="invite-first-heading">
@@ -37,8 +42,8 @@ const { event, inviteLink, newLink, resetError, addresses, inviteError, inviteSu
 {inviteLink && (
   <section class="event-section" aria-labelledby="link-heading">
     <h2 id="link-heading">Invite link</h2>
-    {newLink && event.you.isOrganiser && <p class="notice" role="status">New link made. The old one no longer works.</p>}
-    {resetError && event.you.isOrganiser && <p class="notice notice-error" role="alert">{resetError}</p>}
+    {newLink && event.you.isOrganiser && <Notice role="status">New link made. The old one no longer works.</Notice>}
+    {resetError && event.you.isOrganiser && <Notice kind="error" role="alert">{resetError}</Notice>}
     <div class="link-box" data-share-link data-share-title={event.title}>
       <input class="link-input" type="text" readonly value={inviteLink} aria-labelledby="link-heading" aria-describedby="link-hint" data-link-input />
       <div class="link-actions">
@@ -54,7 +59,7 @@ const { event, inviteLink, newLink, resetError, addresses, inviteError, inviteSu
         : <> Only you see it. <a href={`/events/${event.id}/edit`}>Let members share it</a></>}
     </p>
     {event.you.isOrganiser && (
-    <details class="confirm" open={resetError ? true : undefined}>
+    <details class="confirm confirm-danger" open={resetError ? true : undefined}>
       <summary class="link-btn">Reset link</summary>
       <div class="confirm-body">
         <p>Make a new link? The old one stops working. People already in stay.</p>
@@ -88,12 +93,12 @@ const { event, inviteLink, newLink, resetError, addresses, inviteError, inviteSu
         <p class="field-hint" id="addresses-hint">Separate them with commas or new lines. Up to 20 at a time.</p>
         <p class="field-error" id="addresses-error">{inviteError}</p>
       </div>
-      {inviteSummary && <p class="notice" role="status">{inviteSummary}</p>}
+      {inviteSummary && <Notice kind={inviteSummaryLook} role="status">{inviteSummary}</Notice>}
       <div><button class="btn" type="submit">Send invitations</button></div>
     </form>
     {listError && <p class="auth-error" role="alert">{listError}</p>}
-    {nudged && <p class="notice" role="status">{nudged}</p>}
-    {invitationRemoved && <p class="notice" role="status">Invitation taken back.</p>}
+    {nudged && <Notice kind={nudgedLook} role="status">{nudged}</Notice>}
+    {invitationRemoved && <Notice role="status">Invitation taken back.</Notice>}
     {event.invites.length > 0 && (
       <div class="invites-head">
         <h3 class="sub-heading">Not answered yet</h3>
@@ -117,7 +122,7 @@ const { event, inviteLink, newLink, resetError, addresses, inviteError, inviteSu
                 <button class="link-btn" type="submit" aria-label={`${invite.sendStatus === 'failed' ? 'Retry' : 'Resend'} ${invite.email}`}>{invite.sendStatus === 'failed' ? 'Retry' : 'Resend'}</button>
               </form>
             )}
-            <details class="confirm invite-remove">
+            <details class="confirm confirm-danger invite-remove">
               <summary class="link-btn" aria-label={`Remove ${invite.email}'s invitation`}>Remove</summary>
               <div class="confirm-body">
                 <p>{`Take back ${invite.email}'s invitation? Its link stops working.`}</p>

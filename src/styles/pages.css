@@ -62,12 +62,26 @@
 .field-error:empty { display: none; }
 
 .notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
   padding: 10px 14px;
   border-radius: var(--radius-field);
   background: var(--panel);
   color: var(--ink);
   font-size: 0.9375rem;
 }
+/* What a notice says, by its wash and its icon: done is green (the usual one), info blue, warn amber, error red. The writing is plain ink throughout. */
+.notice-icon { width: 20px; height: 20px; flex: none; margin-top: 1px; }
+.notice-text { min-width: 0; overflow-wrap: anywhere; }
+.notice-done { background: var(--success-tint); }
+.notice-done .notice-icon { color: var(--success); }
+.notice-info { background: var(--info-tint); }
+.notice-info .notice-icon { color: var(--info); }
+.notice-warn { background: var(--warn-tint); }
+.notice-warn .notice-icon { color: var(--warn); }
+.notice-error { background: var(--danger-tint); }
+.notice-error .notice-icon { color: var(--danger); }
 .empty { padding: 32px 0; font-size: 1.0625rem; color: var(--muted); }
 /* The heading at the top of a signed-in page. */
 .page-title { font-size: var(--title-lg); line-height: var(--leading-display); letter-spacing: var(--track-display); }
@@ -158,9 +172,13 @@
 .event-item { display: grid; gap: 10px; align-content: start; }
 .event-item form .btn { width: 100%; }
 .event-tile p { margin-top: 0; }
-.event-people { font-size: var(--text-sm); color: var(--muted); }
+.event-people { display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--muted); }
+.event-people svg { width: 16px; height: 16px; flex: none; }
 .event-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .event-note { font-size: var(--text-sm); color: var(--muted); }
+/* A fact for your information: its icon is pen blue, its words stay quiet. The icon lines up with the first line when the words wrap. */
+.fact { display: flex; align-items: flex-start; gap: 6px; }
+.fact svg { width: 16px; height: 16px; flex: none; margin-top: .2em; color: var(--info); }
 /* Home, wide: what is coming up on the left, the money to sort out beside it. */
 @media (min-width: 1150px) {
   .home-groups { grid-template-columns: minmax(0, 1fr) minmax(0, 26rem); column-gap: 72px; row-gap: 56px; align-items: start; }
@@ -212,7 +230,12 @@
 .member-remove, .invite-remove { margin-left: auto; }
 .member-remove[open], .invite-remove[open] { flex-basis: 100%; margin-left: 0; }
 .member-list .member-remove[open] summary, .invite-list .invite-remove[open] summary { background: none; }
-.tag { padding: 2px 10px; border-radius: 99px; background: var(--panel); font-size: var(--text-xs); color: var(--ink); }
+.tag { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: 99px; background: var(--panel); font-size: var(--text-xs); color: var(--ink); }
+.tag svg { width: 14px; height: 14px; flex: none; margin-left: -3px; }
+/* Your answer: green yes, amber maybe, red no. Each also has its icon and its words, so colour is never all there is. */
+.tag-going { background: var(--success-tint); color: var(--success); }
+.tag-maybe { background: var(--warn-tint); color: var(--warn); }
+.tag-declined, .tag-cancelled { background: var(--danger-tint); color: var(--danger); }
 .invite-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; }
 /* Offered with the answer, not as a section of its own, so it sits close under it. */
 .event-section[aria-labelledby="answer-heading"] + .vote-start { margin-top: -28px; }
@@ -239,7 +262,6 @@
 .btn svg { width: 18px; height: 18px; }
 /* An event's title is in it, and a title can be one long unbroken word: it wraps rather than widening the page (review U3). */
 .back-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); font-size: 0.9375rem; overflow-wrap: anywhere; }
-.notice-error { background: color-mix(in srgb, var(--danger) 12%, var(--bg)); color: var(--ink); }
 .field select {
   min-height: 48px;
   padding: 0 12px;
@@ -258,21 +280,41 @@
 .bill-list, .event-rows, .debt-list { display: grid; gap: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 .bill-list > li, .event-rows > li, .debt-list > li { border-bottom: 1px solid var(--line); }
 .bill-row { position: relative; display: grid; gap: 3px; margin: 0 -12px; padding: 14px 40px 14px 12px; border-radius: var(--radius-field); }
+/* The arrow at a row's end is the icons' own chevron (src/lib/icons.ts), drawn as a mask so it keeps the same weight on every device. */
+:root { --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5.5l6.5 6.5L9 18.5'/%3E%3C/svg%3E"); }
+.bill-row::after, .event-rows .event-tile.compact::after, .todo-link::after, .log-link::after {
+  content: "";
+  width: 20px;
+  height: 20px;
+  background: var(--muted);
+  -webkit-mask: var(--chevron) center / contain no-repeat;
+  mask: var(--chevron) center / contain no-repeat;
+}
 .bill-row::after, .event-rows .event-tile.compact::after, .todo-link::after {
-  content: "›";
   position: absolute;
   right: 14px;
   top: 50%;
   translate: 0 -50%;
-  font-size: 1.5rem;
-  line-height: 1;
-  color: var(--muted);
+}
+/* A mask is painted with the background, which forced colours turn into the page's own colour: draw the arrow in the text colour so it stays. */
+@media (forced-colors: active) {
+  .bill-row::after, .event-rows .event-tile.compact::after, .todo-link::after, .log-link::after { background: CanvasText; }
 }
 @media (hover: hover) { .bill-row:hover { background: var(--tile); } }
 .bill-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .bill-row-title { font-weight: 600; overflow-wrap: anywhere; }
-.bill-row-status { font-size: var(--text-sm); color: var(--body-text); overflow-wrap: anywhere; }
+.bill-row-status { display: flex; align-items: center; gap: 5px; font-size: var(--text-sm); color: var(--body-text); overflow-wrap: anywhere; }
+.bill-row-status svg { width: 16px; height: 16px; flex: none; }
+/* Where you stand, in its ink: something for you to do is amber, money you owe red, done green, waiting a quiet clock. The words never change. */
+.bill-row-status[data-tone='action'] svg { color: var(--warn); }
+.bill-row-status[data-tone='bad'] { color: var(--danger); font-weight: 600; }
+.bill-row-status[data-tone='good'] svg { color: var(--success); }
+.bill-row-status[data-tone='wait'] svg { color: var(--muted); }
 .bill-totals { font-size: var(--text-sm); color: var(--body-text); font-variant-numeric: tabular-nums; }
+.bill-totals svg { width: 16px; height: 16px; flex: none; }
+.bill-totals .owe, .bill-totals .owed { display: inline-flex; align-items: center; gap: 5px; }
+.bill-totals .owe { color: var(--danger); }
+.bill-totals .owed { color: var(--success); }
 /* An event's Bills page: four numbers across the top, then who still owes whom. */
 .bills-dashboard { display: grid; gap: 20px; }
 /* The four figures are one ledger line, not four boxes: a single outline with hairlines between them (2 by 2 on a phone). */
@@ -305,6 +347,15 @@
 .confirm summary { list-style: none; cursor: pointer; }
 .confirm summary::-webkit-details-marker { display: none; }
 .confirm[open] summary { background: var(--tile-hover); }
+/* Red where a toggle opens a question about ending something: quiet red writing on a red wash (a text link just takes the red writing).
+   Written against the toggle as a direct child of the <details> and with the open and hover states spelled out, so each out-ranks
+   .btn.secondary, its :hover and .confirm[open] summary above, and a second step inside the question is left alone. */
+.confirm-danger > summary.btn.secondary { background: var(--danger-tint); color: var(--danger); }
+.confirm-danger[open] > summary.btn.secondary { background: color-mix(in srgb, var(--danger) 5%, var(--danger-tint)); }
+@media (hover: hover) { .confirm-danger > summary.btn.secondary:not([disabled]):hover { background: color-mix(in srgb, var(--danger) 5%, var(--danger-tint)); } }
+.confirm-danger > summary.link-btn { color: var(--danger); }
+.confirm-danger[open] > summary.link-btn { background: none; }
+.confirm-danger > .confirm-body { background: var(--danger-tint); }
 .confirm-body { display: grid; gap: 10px; margin-top: 10px; padding: 14px; border-radius: var(--radius-field); background: var(--panel); }
 .pool { display: grid; gap: 4px; max-width: 420px; padding: 16px 18px; border-radius: var(--radius-paper); background: var(--panel); }
 .pool-line { display: flex; justify-content: space-between; gap: 16px; }
@@ -318,7 +369,8 @@
 .people thead th { font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
 .people tbody th { font-weight: 600; overflow-wrap: break-word; }
 .people .amount { text-align: right; }
-.people .status { font-weight: 500; }
+.people .status { display: inline-flex; align-items: center; gap: 5px; font-weight: 500; }
+.people .status svg { width: 16px; height: 16px; flex: none; }
 .people [data-status="waiting"] .status { color: var(--link); }
 .people [data-status="approved"] .status { color: var(--success); }
 .people [data-status="sent_back"] .status { color: var(--danger); }
@@ -356,7 +408,7 @@
 .share-settle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 /* Deleting an event sits apart, at the end of its page. */
-.event-delete { display: grid; gap: 10px; justify-items: start; padding-top: 12px; border-top: 1px solid var(--line); }
+.event-delete { display: grid; gap: 10px; justify-items: start; }
 .event-deleted { margin-top: 16px; }
 /* Leaving asks twice: the second question sits inside the first and stands out from it. */
 .confirm-again > .confirm-body { background: var(--tile); }
@@ -420,8 +472,7 @@
 .recap-card h3 { font-size: var(--title-md); line-height: 1.15; }
 .recap-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .tag-now { justify-self: start; background: var(--accent); color: var(--on-accent); font-weight: 600; }
-/* Cancelled: said in words and a line through nothing, so it never relies on colour alone. */
-.tag-cancelled { background: color-mix(in srgb, var(--danger) 14%, var(--bg)); }
+/* Cancelled: said in words and a cross, red like a no (see .tag-declined), so it never relies on colour alone. */
 .recap-card .recap-standing { color: var(--ink); font-weight: 600; }
 .event-rows { max-width: 44rem; }
 .event-rows .event-tile.compact { position: relative; margin: 0 -12px; padding: 14px 40px 14px 12px; border-radius: var(--radius-field); }
@@ -465,15 +516,26 @@
 .pay-details-box summary { display: flex; align-items: center; min-height: 52px; cursor: pointer; font-weight: 600; color: var(--ink); }
 .pay-details-body { display: grid; gap: 10px; padding-bottom: 16px; }
 
-/* Going, Maybe, Can't go and I can make it: the pressed one is filled (spec §6.2.2, §6.3). */
+/* Going, Maybe, Can't go and I can make it: the pressed one is filled in its own ink (spec §6.2.2, §6.3), the others show it in their icon. */
 .answer-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-.answer-buttons .btn.secondary[aria-pressed='true'],
-.date-option .btn.secondary[aria-pressed='true'] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-/* Stays filled under a hovering pointer, so the light text keeps its contrast. */
+.ink-going { color: var(--success); }
+.ink-maybe { color: var(--warn); }
+.ink-declined { color: var(--danger); }
+.answer-buttons .btn.secondary[aria-pressed='true'] svg { color: inherit; }
+.answer-buttons .btn.secondary[aria-pressed='true'][value='going'],
+.date-option .btn.secondary[aria-pressed='true'] { background: var(--success); color: var(--on-strong); }
+.answer-buttons .btn.secondary[aria-pressed='true'][value='maybe'] { background: var(--accent); color: var(--on-accent); }
+.answer-buttons .btn.secondary[aria-pressed='true'][value='declined'] { background: var(--danger); color: var(--on-strong); }
+/* Stays filled under a hovering pointer, so the text keeps its contrast. */
 @media (hover: hover) {
-  .answer-buttons .btn.secondary[aria-pressed='true']:not([disabled]):hover,
-  .date-option .btn.secondary[aria-pressed='true']:not([disabled]):hover { background: var(--ink); }
+  .answer-buttons .btn.secondary[aria-pressed='true'][value='going']:not([disabled]):hover,
+  .date-option .btn.secondary[aria-pressed='true']:not([disabled]):hover { background: var(--success); }
+  .answer-buttons .btn.secondary[aria-pressed='true'][value='maybe']:not([disabled]):hover { background: var(--accent); }
+  .answer-buttons .btn.secondary[aria-pressed='true'][value='declined']:not([disabled]):hover { background: var(--danger); }
 }
+/* The member list's headings carry the same icons, in the same inks. */
+.group-heading { display: flex; align-items: center; gap: 8px; }
+.group-heading svg { width: 20px; height: 20px; flex: none; }
 /* On Home, each invitation's three answers sit in one row under its box. */
 .event-item .answer-form .btn { width: auto; }
 .member-group { display: grid; gap: 8px; }
@@ -511,12 +573,14 @@
 .activity-alert { margin-top: 20px; max-width: 760px; }
 .todo-list { display: grid; gap: 0; padding: 0; list-style: none; }
 .todo-item { display: grid; gap: 8px; padding: 16px 0; border-bottom: 1px solid var(--line); }
-.todo-text { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.todo-text { display: flex; align-items: flex-start; gap: 10px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.todo-icon { width: 20px; height: 20px; flex: none; margin-top: 1px; color: var(--warn); }
+.todo-icon.bad { color: var(--danger); }
 .todo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .todo-more { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.9375rem; font-weight: 600; color: var(--link); }
 /* A to-do that's done somewhere else is one tap through to it. */
 /* Its hairline is on the list item: a bottom border on a rounded row would curl up at both ends. */
-.todo-link { position: relative; display: block; margin: 0 -12px; padding: 16px 40px 16px 12px; border-bottom: 0; border-radius: var(--radius-field); font-weight: 600; overflow-wrap: anywhere; }
+.todo-link { position: relative; display: flex; align-items: flex-start; gap: 10px; margin: 0 -12px; padding: 16px 40px 16px 12px; border-bottom: 0; border-radius: var(--radius-field); font-weight: 600; overflow-wrap: anywhere; }
 .todo-list > li:has(> .todo-link) { border-bottom: 1px solid var(--line); }
 @media (hover: hover) { .todo-link:hover { background: var(--tile); } }
 /* An invitation: its event's box, with Going, Maybe and Can't go in a row underneath. */
@@ -531,7 +595,7 @@
 .log-list li:last-child { border-bottom: 0; }
 .log-line { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 8px; margin: 0 -8px; border-radius: 12px; }
 .log-link { align-items: center; color: inherit; }
-.log-link::after { content: '›'; flex: none; font-size: 1.25rem; line-height: 1; color: var(--muted); }
+.log-link::after { flex: none; }
 @media (hover: hover) { .log-link:hover { background: var(--tile); } }
 .log-link:focus-visible { outline-offset: -2px; }
 .log-body { display: grid; flex: 1; gap: 2px; min-width: 0; }

@@ -5,10 +5,12 @@ import Icon from '../../../components/Icon.astro';
 import PlanText from '../../../components/PlanText.astro';
 import AnswerButtons from '../../../components/AnswerButtons.astro';
 import BillRow from '../../../components/BillRow.astro';
+import BillTotals from '../../../components/BillTotals.astro';
 import InviteSections from '../../../components/InviteSections.astro';
 import MemberRow from '../../../components/MemberRow.astro';
 import WhenFields from '../../../components/WhenFields.astro';
-import { billLine, billStatusLine, totalsLine } from '../../../lib/bills/copy';
+import Notice from '../../../components/Notice.astro';
+import { billLine, billStatusLine } from '../../../lib/bills/copy';
 import { listBillsForEvent } from '../../../lib/bills/read';
 import { collapseList } from '../../../lib/collapse';
 import { getDateVote, MAX_DATE_OPTIONS } from '../../../lib/date-vote';
@@ -17,7 +19,8 @@ import { eventWhenText, formatEventWhen, type WhenErrors, type WhenFields as Whe
 import { siteUrl } from '../../../lib/env';
 import { RuleError } from '../../../lib/errors';
 import { getEventForUser, type EventView } from '../../../lib/events';
-import { summariseInvites, summariseNudge } from '../../../lib/invites';
+import { inviteSummaryKind, nudgeSummaryKind, summariseInvites, summariseNudge } from '../../../lib/invites';
+import type { NoticeKind } from '../../../lib/notice';
 import { actionErrorMessage, SOMETHING_WRONG } from '../../../lib/messages';
 
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
@@ -61,9 +64,12 @@ const nudgeResult = Astro.getActionResult(actions.events.nudge);
 if (nudgeResult && !nudgeResult.error) return Astro.redirect(`${here}?nudged=${nudgeResult.data.sent}&waiting=${nudgeResult.data.waiting}`);
 const removeInviteResult = Astro.getActionResult(actions.events.removeInvite);
 if (removeInviteResult && !removeInviteResult.error) return Astro.redirect(`${here}?invitationRemoved=1`);
-const nudged = Astro.url.searchParams.has('nudged')
-  ? summariseNudge({ sent: Number(Astro.url.searchParams.get('nudged')) || 0, waiting: Number(Astro.url.searchParams.get('waiting')) || 0 })
+const nudgeOutcome = Astro.url.searchParams.has('nudged')
+  ? { sent: Number(Astro.url.searchParams.get('nudged')) || 0, waiting: Number(Astro.url.searchParams.get('waiting')) || 0 }
   : undefined;
+const nudged = nudgeOutcome ? summariseNudge(nudgeOutcome) : undefined;
+// A summary is green only when something was done: "Try again a little later" is not a tick.
+const nudgedLook: NoticeKind = nudgeOutcome ? nudgeSummaryKind(nudgeOutcome) : 'done';
 const invitationRemoved = Astro.url.searchParams.get('invitationRemoved') === '1';
 // A new invite link lands on a fresh copy of the page, which says so.
 const resetResult = Astro.getActionResult(actions.events.resetLink);
@@ -111,14 +117,15 @@ const inviteLink = event.joinToken ? `${siteUrl()}/join/${event.joinToken}` : nu
 const waiting = event.waitingCount > 0 ? `${event.waitingCount} more invited` : '';
 // Members grouped by answer (spec §6.2.3), showing only groups with people in them. A long group shows its first people and
 // folds the rest away behind "Show N more" (review #15).
-const GROUPS = [['going', 'Going'], ['maybe', 'Maybe'], ['declined', "Can't go"]] as const;
-const groups = GROUPS.map(([answer, label]) => ({ label, people: event.members.filter(member => member.answer === answer) }))
+const GROUPS = [['going', 'Going', 'check'], ['maybe', 'Maybe', 'help'], ['declined', "Can't go", 'x']] as const;
+const groups = GROUPS.map(([answer, label, icon]) => ({ answer, label, icon, people: event.members.filter(member => member.answer === answer) }))
   .filter(group => group.people.length > 0)
   .map(group => ({ ...group, ...collapseList(group.people) }));
 
 let addresses = '';
 let inviteError: string | undefined;
 let inviteSummary: string | undefined;
+let inviteSummaryLook: NoticeKind = 'done';
 if (inviteResult?.error) {
   // Nothing typed is lost: the box comes back holding what was sent.
   const sent = (await Astro.request.clone().formData()).get('addresses');
@@ -127,7 +134,9 @@ if (inviteResult?.error) {
     ? inviteResult.error.fields.addresses?.[0] ?? SOMETHING_WRONG
     : actionErrorMessage(inviteResult.error);
 } else if (inviteResult) {
-  inviteSummary = summariseInvites(inviteResult.data.map(outcome => outcome.result));
+  const outcomes = inviteResult.data.map(outcome => outcome.result);
+  inviteSummary = summariseInvites(outcomes);
+  inviteSummaryLook = inviteSummaryKind(outcomes);
   // Addresses that weren't valid come back in the box, ready to fix and send again.
   addresses = inviteResult.data.filter(outcome => outcome.result === 'invalid').map(outcome => outcome.email).join('\n');
 }
@@ -162,7 +171,7 @@ const inviteListError = retryError ? actionErrorMessage(retryError) : undefined;
 // Ways to bring people in. An organiser on their own, with a brand-new event, gets them first, under "Invite your friends".
 const invitesFirst = event.you.isOrganiser && !event.cancelled && event.members.length <= 1;
 const inviting = {
-  event, inviteLink, newLink, resetError, addresses, inviteError, inviteSummary, listError: inviteListError, nudged, invitationRemoved,
+  event, inviteLink, newLink, resetError, addresses, inviteError, inviteSummary, inviteSummaryLook, listError: inviteListError, nudged, nudgedLook, invitationRemoved,
 };
 // A map search for the place, and a calendar file once there is a date to put in one (review suggestion 6).
 const mapLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.place)}`;
@@ -178,35 +187,35 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
       <h1 class="page-title" data-morph-title>{event.title}</h1>
       {(event.cancelled || event.ended) && (
         <p class="tile-tags">
-          {event.cancelled ? <span class="tag tag-cancelled">Cancelled</span> : <span class="tag">Ended</span>}
+          {event.cancelled ? <span class="tag tag-cancelled"><Icon name="x-circle" />Cancelled</span> : <span class="tag">Ended</span>}
         </p>
       )}
       <p class="event-when">{whenText} · <a class="place-link" href={mapLink} target="_blank" rel="noopener noreferrer">{event.place}</a></p>
-      {showsATime && <p class="event-note">Times are Malaysian time (MYT).</p>}
+      {showsATime && <p class="event-note fact"><Icon name="info" />Times are Malaysian time (MYT).</p>}
       {(canAddToCalendar || canEdit) && (
         <div class="event-actions">
-          {canAddToCalendar && <a class="btn secondary small" href={`/events/${event.id}/event.ics`} data-astro-reload>Add to calendar</a>}
-          {canEdit && <a class="btn secondary small" href={`/events/${event.id}/edit`} data-lift>Edit event</a>}
+          {canAddToCalendar && <a class="btn secondary small" href={`/events/${event.id}/event.ics`} data-astro-reload><Icon name="calendar-plus" />Add to calendar</a>}
+          {canEdit && <a class="btn secondary small" href={`/events/${event.id}/edit`} data-lift><Icon name="pencil" />Edit event</a>}
         </div>
       )}
     </header>
     {event.cancelled && (
-      <p class="notice" role={justCancelled ? 'status' : undefined}>
+      <Notice kind={justCancelled ? 'done' : 'error'} role={justCancelled ? 'status' : undefined}>
         {justCancelled ? 'Event cancelled. Everyone in it has been told.' : 'This event was cancelled. It takes no more answers or invitations, but its bills can still be settled.'}
-      </p>
+      </Notice>
     )}
-    {cancelError && <p class="notice notice-error" role="alert">{cancelError}</p>}
-    {picked && <p class="notice" role="status">{`Date set to ${eventWhenText(event)}`}</p>}
-    {voteError && <p class="notice notice-error" role="alert">{voteError}</p>}
+    {cancelError && <Notice kind="error" role="alert">{cancelError}</Notice>}
+    {picked && <Notice role="status">{`Date set to ${eventWhenText(event)}`}</Notice>}
+    {voteError && <Notice kind="error" role="alert">{voteError}</Notice>}
     {/* Up here with the other notices, where a page lands after an action: Remove and Leave are far down it. */}
-    {removed && <p class="notice" role="status">Member removed.</p>}
-    {handedOver && !event.you.isOrganiser && <p class="notice" role="status">{`You handed ${event.title} to ${event.organiserName}. You're still in it, as a member.`}</p>}
-    {removeError && <p class="notice notice-error" role="alert">{removeError}</p>}
-    {leaveError && <p class="notice notice-error" role="alert">{leaveError}</p>}
+    {removed && <Notice role="status">Member removed.</Notice>}
+    {handedOver && !event.you.isOrganiser && <Notice role="status">{`You handed ${event.title} to ${event.organiserName}. You're still in it, as a member.`}</Notice>}
+    {removeError && <Notice kind="error" role="alert">{removeError}</Notice>}
+    {leaveError && <Notice kind="error" role="alert">{leaveError}</Notice>}
 
     <section class="event-section" aria-labelledby="answer-heading">
       <h2 id="answer-heading">Your answer</h2>
-      {answerError && <p class="notice notice-error" role="alert">{answerError}</p>}
+      {answerError && <Notice kind="error" role="alert">{answerError}</Notice>}
       {event.you.isOrganiser
         ? <p class="event-note">You're organising</p>
         : event.cancelled
@@ -241,7 +250,7 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
                       <input type="hidden" name="optionId" value={option.id} />
                       <input type="hidden" name="canMake" value={option.youCanMake ? 'no' : 'yes'} />
                       <button class="btn secondary small" type="submit" aria-pressed={option.youCanMake ? 'true' : 'false'} aria-describedby={`option-${option.id}`}>
-                        {option.youCanMake && <span aria-hidden="true">✓</span>}I can make it
+                        {option.youCanMake && <Icon name="check" />}I can make it
                       </button>
                     </form>
                     {event.you.isOrganiser && (
@@ -266,7 +275,7 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
                             <button class="link-btn" type="submit" aria-describedby={`option-${option.id}`}>Remove</button>
                           </form>
                         ) : (
-                          <details class="confirm date-confirm">
+                          <details class="confirm confirm-danger date-confirm">
                             <summary class="link-btn" aria-describedby={`option-${option.id}`}>Remove</summary>
                             <div class="confirm-body">
                               <p>{`Remove this date? ${option.count === 1 ? '1 person ticked it' : `${option.count} people ticked it`}, and ${option.count === 1 ? 'their tick goes' : 'their ticks go'} with it.`}</p>
@@ -335,11 +344,11 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
                 <ul class="bill-list">
                   {billList.bills.map(bill => (
                     <li>
-                      <BillRow href={`/events/${event.id}/bills/${bill.id}`} title={billLine(bill)} status={billStatusLine(bill)} statusKind={bill.status} />
+                      <BillRow href={`/events/${event.id}/bills/${bill.id}`} title={billLine(bill)} status={billStatusLine(bill)} statusKind={bill.status} position={bill.position} />
                     </li>
                   ))}
                 </ul>
-                {totalsLine(billList.youOweSen, billList.owedToYouSen) && <p class="bill-totals">{totalsLine(billList.youOweSen, billList.owedToYouSen)}</p>}
+                <BillTotals youOweSen={billList.youOweSen} owedToYouSen={billList.owedToYouSen} />
               </>
             )}
           </section>
@@ -349,7 +358,7 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
           <h2 id="members-heading">Members</h2>
           {groups.map(group => (
             <div class="member-group">
-              <h3 class="sub-heading">{`${group.label} (${group.people.length})`}</h3>
+              <h3 class="sub-heading group-heading"><Icon name={group.icon} class={`ink-${group.answer}`} />{`${group.label} (${group.people.length})`}</h3>
               <ul class="member-list">
                 {group.visible.map(member => <MemberRow member={member} eventId={event.id} eventTitle={event.title} canRemove={event.you.isOrganiser} />)}
               </ul>
@@ -367,7 +376,7 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
             </div>
           ))}
           {/* The organiser sees who hasn't answered under Invite by email; everyone else gets the count (spec §6.2.3). */}
-          {waiting && !event.you.isOrganiser && <p class="event-note">{waiting}</p>}
+          {waiting && !event.you.isOrganiser && <p class="event-note fact"><Icon name="mail" />{waiting}</p>}
         </section>
 
         {!invitesFirst && !event.cancelled && <InviteSections {...inviting} />}
@@ -375,8 +384,8 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
         {!event.you.isOrganiser && (
           <div class="event-delete event-leave">
             {/* Two steps, so leaving is never an accident: Leave event, then Yes, leave, then the button that does it. */}
-            <details class="confirm">
-              <summary class="btn secondary small">Leave event</summary>
+            <details class="confirm confirm-danger">
+              <summary class="btn secondary small"><Icon name="log-out" />Leave event</summary>
               <div class="confirm-body">
                 <p>{`Leave ${event.title}? You won't see it or its bills any more.`}</p>
                 <details class="confirm confirm-again">
@@ -396,10 +405,10 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
 
         {event.you.isOrganiser && (
           <div class="event-delete">
-            {deleteError && <p class="notice notice-error" role="alert">{deleteError}</p>}
+            {deleteError && <Notice kind="error" role="alert">{deleteError}</Notice>}
             {!event.cancelled && (
-              <details class="confirm" open={cancelError ? true : undefined}>
-                <summary class="btn secondary small">Cancel event</summary>
+              <details class="confirm confirm-danger" open={cancelError ? true : undefined}>
+                <summary class="btn secondary small"><Icon name="x-circle" />Cancel event</summary>
                 <div class="confirm-body">
                   <p>{`Cancel ${event.title}? Everyone in it is told, and it takes no more answers or invitations. Its bills stay, so you can still settle up. This can't be undone.`}</p>
                   <form method="POST" action={actions.events.cancel}>
@@ -411,7 +420,7 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
             )}
             {handOverChoices.length > 0 && (
               <details class="confirm" open={handOverError ? true : undefined}>
-                <summary class="btn secondary small">Hand over organising</summary>
+                <summary class="btn secondary small"><Icon name="swap" />Hand over organising</summary>
                 <div class="confirm-body">
                   <p>{`Hand ${event.title} to someone else? They become its organiser, with everything that comes with it. You stay in it as a member, still Going.`}</p>
                   {handOverError && <p class="auth-error" role="alert">{handOverError}</p>}
@@ -428,8 +437,8 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
                 </div>
               </details>
             )}
-            <details class="confirm" open={deleteError ? true : undefined}>
-              <summary class="btn secondary small">Delete event</summary>
+            <details class="confirm confirm-danger" open={deleteError ? true : undefined}>
+              <summary class="btn secondary small"><Icon name="trash" />Delete event</summary>
               <div class="confirm-body">
                 <p>{`Delete ${event.title}? Its bills and receipt photos are deleted for everyone.`}</p>
                 <form method="POST" action={actions.events.delete}>

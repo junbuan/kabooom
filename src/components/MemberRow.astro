@@ -18,7 +18,7 @@ const initial = Array.from(member.name.trim())[0]?.toUpperCase() ?? '';
   <span>{member.name}</span>
   {member.isOrganiser && <span class="tag">Organiser</span>}
   {canRemove && !member.isOrganiser && (
-    <details class="confirm member-remove">
+    <details class="confirm confirm-danger member-remove">
       <summary class="link-btn" aria-label={`Remove ${member.name}`}>Remove</summary>
       <div class="confirm-body">
         <p>{`Remove ${member.name} from ${eventTitle}? They won't be able to rejoin with the invite link.`}</p>

@@ -1,6 +1,8 @@
 ---
 import { eventWhenText, isHappeningNow, stubDate } from '../lib/datetime';
-import type { EventTile } from '../lib/events';
+import type { Answer, EventTile } from '../lib/events';
+import type { IconName } from '../lib/icons';
+import Icon from './Icon.astro';
 
 // One event in a list. It grows into the event page's header when opened (see scripts/morph.ts).
 // `compact` is a single row, for History's earlier events. Otherwise it is a ticket: the date on a stub, torn off from the rest.
@@ -12,9 +14,15 @@ interface Props {
 const { event, compact = false } = Astro.props;
 const when = `${eventWhenText(event)} · ${event.place}`;
 const people = `${event.memberCount} going`;
-// Your answer on the box (spec §6.1); an invitation not yet answered has none.
-const ANSWER_TAG = { going: 'Going', maybe: 'Maybe', declined: "Can't go" } as const;
-const answerTag = event.isOrganiser ? 'Organiser' : event.answer === 'invited' ? null : ANSWER_TAG[event.answer];
+// Your answer on the box (spec §6.1); an invitation not yet answered has none. An answer has its icon and its ink; the organiser's tag is plain.
+const ANSWER_TAG: Record<Answer, { words: string; icon: IconName }> = {
+  going: { words: 'Going', icon: 'check' },
+  maybe: { words: 'Maybe', icon: 'help' },
+  declined: { words: "Can't go", icon: 'x' },
+};
+const answerTag: { words: string; answer?: Answer } | null = event.isOrganiser
+  ? { words: 'Organiser' }
+  : event.answer === 'invited' ? null : { words: ANSWER_TAG[event.answer].words, answer: event.answer };
 // While the date is being voted on, the stored date is only a guess, so it can't be happening now.
 const happeningNow = !event.cancelled && !event.dateVoteOpen && isHappeningNow(event, new Date());
 // The stub shows the day, and a question mark while the date is still being voted on. It repeats what the "when" line says, so it is
@@ -32,14 +40,16 @@ const stub = compact ? null : event.dateVoteOpen ? { weekday: '', day: '?', mont
   <div class="ticket-body">
     <h3 data-morph-title>{event.title}</h3>
     <p class="event-when">{when}</p>
-    <p class="event-people">{people}</p>
+    <p class="event-people"><Icon name="users" />{people}</p>
     {!compact && (answerTag || happeningNow || event.cancelled) && (
       <p class="tile-tags">
-        {answerTag && <span class="tag">{answerTag}</span>}
-        {happeningNow && <span class="tag tag-now">Happening now</span>}
-        {event.cancelled && <span class="tag tag-cancelled">Cancelled</span>}
+        {answerTag && (answerTag.answer
+          ? <span class={`tag tag-${answerTag.answer}`}><Icon name={ANSWER_TAG[answerTag.answer].icon} />{answerTag.words}</span>
+          : <span class="tag">{answerTag.words}</span>)}
+        {happeningNow && <span class="tag tag-now"><Icon name="clock" />Happening now</span>}
+        {event.cancelled && <span class="tag tag-cancelled"><Icon name="x-circle" />Cancelled</span>}
       </p>
     )}
-    {compact && event.cancelled && <p class="tile-tags"><span class="tag tag-cancelled">Cancelled</span></p>}
+    {compact && event.cancelled && <p class="tile-tags"><span class="tag tag-cancelled"><Icon name="x-circle" />Cancelled</span></p>}
   </div>
 </a>

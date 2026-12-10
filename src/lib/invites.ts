@@ -11,6 +11,7 @@ import { inviteEmail } from './mail/templates';
 import type { EventWhen } from './datetime';
 import { CANCELLED, canRetryInvite, hasDateVote, minutesUntilResend, requireOrganiser } from './events';
 import type { SessionUser } from './session';
+import type { NoticeKind } from './notice';
 
 /** Inviting friends by email and joining through the link (Phase 1 §7.2; spec §5). */
 
@@ -56,6 +57,17 @@ export function summariseInvites(results: readonly InviteResult[]): string {
     .filter(part => part.count > 0)
     .map(part => part.say(part.count))
     .join(' · ');
+}
+
+/** The kind of notice a round of invitations makes: green if anyone was invited (the words go on to say what was left); otherwise amber if an address was refused, blue if everyone was already in or invited. */
+export function inviteSummaryKind(results: readonly InviteResult[]): NoticeKind {
+  if (results.includes('invited')) return 'done';
+  return results.some(result => result === 'invalid' || result === 'limit') ? 'warn' : 'info';
+}
+
+/** The kind of notice a round of nudges makes: green if any went out again; otherwise blue, because nothing is wrong, they were all sent too recently or nobody is waiting. */
+export function nudgeSummaryKind({ sent }: { sent: number; waiting: number }): NoticeKind {
+  return sent > 0 ? 'done' : 'info';
 }
 
 /** How a round of nudges went, in one line (review F6): how many invitations went out again, and how many had gone out too recently. */

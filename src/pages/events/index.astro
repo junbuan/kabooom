@@ -3,6 +3,7 @@ import AppLayout from '../../layouts/AppLayout.astro';
 import EventTile from '../../components/EventTile.astro';
 import Icon from '../../components/Icon.astro';
 import InvitationList from '../../components/InvitationList.astro';
+import Notice from '../../components/Notice.astro';
 import { getDb } from '../../lib/db/client';
 import { listEventsForUser } from '../../lib/events';
 
@@ -23,8 +24,8 @@ const lists = await listEventsForUser(getDb(), user, new Date(), 'current');
       <a class="btn" href="/events/new" data-lift><Icon name="plus" /> New event</a>
     </div>
   </div>
-  {deleted && <p class="notice event-deleted" role="status">Event deleted.</p>}
-  {left && <p class="notice event-deleted" role="status">You left the event.</p>}
+  {deleted && <Notice class="event-deleted" role="status">Event deleted.</Notice>}
+  {left && <Notice class="event-deleted" role="status">You left the event.</Notice>}
 
   {/* Invitations waiting for an answer, as Home lists them: this page said "Nothing coming up" to someone who had two (review U7). */}
   {lists.invitations.length > 0 && (

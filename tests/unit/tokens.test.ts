@@ -12,6 +12,10 @@ const palette: Record<string, string> = {
   '--muted': '#68665A', '--brand': '#90623C', '--link': '#7E5230', '--olive': '#605C42',
   '--khaki': '#8C8466', '--tan': '#AEA284', '--accent': '#F6A426', '--focus': '#1D6FE0',
   '--danger': '#A63A2B', '--success': '#47682F',
+  // The four inks (stamp red, tick green, highlighter amber, pen blue) and a quiet wash of each: ink on paper.
+  '--warn': '#7F4E00', '--info': '#1F5C8A',
+  '--danger-tint': '#F8DDD6', '--success-tint': '#DFEBD3', '--warn-tint': '#FBE9BF', '--info-tint': '#DBEAF5',
+  '--surface': '#FFFDF8',
   '--tagline-1': '#978B6B', '--tagline-2': '#7C7558', '--tagline-3': '#605C42',
   '--on-accent': '#3C3C2A',
   '--friend-1': '#CCB496', '--on-friend-1': '#3C3C2A', '--friend-2': '#90623C', '--on-friend-2': '#FDF7EA',
@@ -43,6 +47,8 @@ const darkPalette: Record<string, string> = {
   '--strong': '#E9DDBF', '--on-strong': '#1B1D15', '--ink': '#F3ECDA', '--body-text': '#E0D9C4', '--muted': '#B1AA93',
   '--brand': '#E0A878', '--link': '#E6B98A', '--olive': '#A8A47F', '--khaki': '#8C8466', '--tan': '#AEA284', '--accent': '#F6A426',
   '--focus': '#7DB3FF', '--danger': '#F29988', '--success': '#A7CC86',
+  '--warn': '#F2C66D', '--info': '#9CC7EE',
+  '--danger-tint': '#43292A', '--success-tint': '#2E3B27', '--warn-tint': '#413720', '--info-tint': '#25374C',
   '--tagline-1': '#CDBF98', '--tagline-2': '#B8AE8B', '--tagline-3': '#A39E7C', '--rail-icon': '#A7A07F',
   '--on-accent': '#1B1D15',
   '--friend-1': '#E8D8BC', '--on-friend-1': '#1B1D15', '--friend-2': '#CE915A', '--on-friend-2': '#1B1D15',
@@ -114,5 +120,32 @@ describe('dark design tokens', () => {
     expect(head).toContain('<meta name="color-scheme" content="light dark" />');
     expect(head).toContain(`<meta name="theme-color" content="${palette['--bg']}" media="(prefers-color-scheme: light)" />`);
     expect(head).toContain(`<meta name="theme-color" content="${darkPalette['--bg']}" media="(prefers-color-scheme: dark)" />`);
+  });
+});
+
+// Ink on paper: red says "this ends something or is owed", green "done", amber "needs you or maybe", blue "for your information".
+// Each ink is writing, so it must be readable on every surface it can sit on and on its own wash; the writing inside a wash
+// stays --ink. Both appearances are checked, since the same names are turned over for dark.
+const mix = (a: string, b: string, p: number) => {
+  const channels = (hex: string) => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16));
+  const [x, y] = [channels(a), channels(b)];
+  return `#${x.map((value, i) => Math.round(value * p + y[i] * (1 - p)).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+};
+
+describe.each([['light', palette], ['dark', darkPalette]] as const)('ink and tint tokens in %s', (_theme, p) => {
+  it.each(['danger', 'success', 'warn', 'info'])('--%s reads on every surface and on its own wash, and --ink reads on that wash', kind => {
+    for (const surface of ['--bg', '--tile', '--panel', '--surface'])
+      expect(contrastRatio(p[`--${kind}`], p[surface]), `--${kind} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(p[`--${kind}`], p[`--${kind}-tint`]), `--${kind} on its wash`).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(p['--ink'], p[`--${kind}-tint`]), '--ink on the wash').toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("writes legibly on a pressed Going and a pressed Can't go", () => {
+    expect(contrastRatio(p['--on-strong'], p['--success'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(p['--on-strong'], p['--danger'])).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('keeps --danger readable on the 5% deeper wash a red button takes when hovered or open', () => {
+    expect(contrastRatio(p['--danger'], mix(p['--danger'], p['--danger-tint'], 0.05))).toBeGreaterThanOrEqual(4.5);
   });
 });

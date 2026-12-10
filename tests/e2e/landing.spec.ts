@@ -21,6 +21,12 @@ test.describe('landing page', () => {
     await expect(page.getByText(/Drive/i)).toHaveCount(0);
   });
 
+  test('draws an icon above each thing it does, in the order they are listed', async ({ page }) => {
+    const icons = page.locator('.feature > svg.feature-icon');
+    await expect(icons).toHaveCount(6);
+    expect(await icons.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-icon')))).toEqual(['mail', 'users', 'calendar', 'receipt', 'check-circle', 'bell']);
+  });
+
   test('uses Bree Serif for the heading', async ({ page }) => {
     await page.evaluate(() => document.fonts.ready);
     const family = await page.getByRole('heading', { level: 1 }).evaluate(el => getComputedStyle(el).fontFamily);

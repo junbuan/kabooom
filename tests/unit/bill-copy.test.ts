@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { actionErrorMessage } from '../../src/lib/messages';
-import { billCountText, claimantsText, itemsSummary, portionLine, billHeadline, billStatesLine, billLine, debtLine, debtNote, billRateLine, billStatusLine, billTotalText, totalsLine, yourStatusLine, youOweNote, closeHint, guestMessage, lockedLine, personStatusLabel, remindedLine, positionLine, shareDetail, shareStatusLine } from '../../src/lib/bills/copy';
+import { billCountText, claimantsText, itemsSummary, portionLine, billHeadline, billStatesLine, billLine, debtLine, debtNote, billRateLine, billStatusLine, billTotalText, totalsLine, yourStatusLine, youOweNote, closeHint, guestMessage, lockedLine, personStatusIcon, personStatusLabel, remindedKind, remindedLine, positionLine, positionTone, totalsParts, shareDetail, shareStatusLine, type PositionTone } from '../../src/lib/bills/copy';
 import type { BillPosition } from '../../src/lib/bills/read';
 
 describe('positionLine', () => {
@@ -23,6 +23,29 @@ describe('positionLine', () => {
     [{ kind: 'payer_closed', unpaid: 2, toConfirm: 2 }, '2 to confirm'],
     [{ kind: 'payer_closed', unpaid: 3, toConfirm: 1 }, '1 to confirm · 2 still to pay'],
   ] as [BillPosition, string][])('%j reads %j', (position, line) => expect(positionLine(position)).toBe(line));
+});
+
+describe('positionTone', () => {
+  // Where you stand on a bill, as a colour in a list: red is money you owe, amber is something for you to do, green is done, and the rest wait.
+  it.each([
+    [{ kind: 'owe', amountSen: 5989, payerName: 'Aina' }, 'bad'],
+    [{ kind: 'paid' }, 'good'],
+    [{ kind: 'not_on_bill' }, 'quiet'],
+    [{ kind: 'enter_meal' }, 'action'],
+    [{ kind: 'sent_back', note: null }, 'action'],
+    [{ kind: 'sent_back', note: 'you also had the drink' }, 'action'],
+    [{ kind: 'waiting' }, 'wait'],
+    [{ kind: 'waiting_for_close', payerName: 'Fariq' }, 'wait'],
+    [{ kind: 'says_paid', payerName: 'Aina' }, 'wait'],
+    // The payer's open bill: meals to approve, or ready to close, is theirs to do; otherwise they wait for meals.
+    [{ kind: 'payer_open', waiting: 2, ready: false }, 'action'],
+    [{ kind: 'payer_open', waiting: 0, ready: true }, 'action'],
+    [{ kind: 'payer_open', waiting: 0, ready: false }, 'wait'],
+    // The payer's closed bill: everyone paid is done, a payment to confirm is theirs to do, and otherwise they wait to be paid.
+    [{ kind: 'payer_closed', unpaid: 0, toConfirm: 0 }, 'good'],
+    [{ kind: 'payer_closed', unpaid: 2, toConfirm: 1 }, 'action'],
+    [{ kind: 'payer_closed', unpaid: 3, toConfirm: 0 }, 'wait'],
+  ] as [BillPosition, PositionTone][])('%j is %s', (position, tone) => expect(positionTone(position)).toBe(tone));
 });
 
 describe('bill lines', () => {
@@ -49,6 +72,36 @@ describe('personStatusLabel', () => {
     ['not_on_bill', false, 'equal', 'Not on this bill'],
   ] as const)('%s (guest: %s, %s) reads %j', (status, isGuest, splitMode, label) =>
     expect(personStatusLabel({ status, isGuest }, splitMode)).toBe(label));
+});
+
+// The reminder summary is a notice too: green only when somebody was reminded.
+describe('remindedKind', () => {
+  it.each([
+    [{ reminded: 1, already: 0, failed: 0 }, 'done'],
+    [{ reminded: 3, already: 1, failed: 1 }, 'done'],
+    // Nothing went out because there was nothing to do.
+    [{ reminded: 0, already: 2, failed: 0 }, 'info'],
+    [{ reminded: 0, already: 0, failed: 0 }, 'info'],
+    // Nothing went out and an email could not be delivered: worth another look.
+    [{ reminded: 0, already: 0, failed: 2 }, 'warn'],
+    [{ reminded: 0, already: 1, failed: 1 }, 'warn'],
+  ] as const)('%j looks %s', (outcome, kind) => expect(remindedKind(outcome)).toBe(kind));
+});
+
+describe('personStatusIcon', () => {
+  it.each([
+    ['waiting', 'clock'],
+    ['approved', 'check'],
+    ['sent_back', 'alert'],
+  ] as const)('%s on a split by meal wears %s', (status, icon) =>
+    expect(personStatusIcon(status, 'by_meal')).toBe(icon));
+
+  it.each(['not_entered', 'not_on_bill'] as const)('%s on a split by meal wears none', status =>
+    expect(personStatusIcon(status, 'by_meal')).toBeUndefined());
+
+  // Split equally, nobody waits, is approved or is sent back: you're on the bill or not, so no status has an icon.
+  it.each(['not_entered', 'waiting', 'approved', 'sent_back', 'not_on_bill'] as const)('%s on an equal split wears none', status =>
+    expect(personStatusIcon(status, 'equal')).toBeUndefined());
 });
 
 describe('closeHint', () => {
@@ -103,6 +156,13 @@ describe('totals', () => {
     expect(totalsLine(5989, 0)).toBe('You owe RM 59.89');
     expect(totalsLine(0, 1200)).toBe('Owed to you RM 12.00');
     expect(totalsLine(5989, 1200)).toBe('You owe RM 59.89 · Owed to you RM 12.00');
+  });
+
+  it('gives each half of the totals on its own, and nothing for a half that is zero', () => {
+    expect(totalsParts(5989, 1200)).toEqual({ owe: 'You owe RM 59.89', owed: 'Owed to you RM 12.00' });
+    expect(totalsParts(5989, 0)).toEqual({ owe: 'You owe RM 59.89', owed: null });
+    expect(totalsParts(0, 1200)).toEqual({ owe: null, owed: 'Owed to you RM 12.00' });
+    expect(totalsParts(0, 0)).toEqual({ owe: null, owed: null });
   });
 });
 

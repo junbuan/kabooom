@@ -23,6 +23,13 @@
   --focus: #1D6FE0;
   --danger: #A63A2B;
   --success: #47682F;
+  /* Ink on paper: amber and blue writing, and a quiet wash of each ink behind it (red and green included). */
+  --warn: #7F4E00;
+  --info: #1F5C8A;
+  --danger-tint: #F8DDD6;
+  --success-tint: #DFEBD3;
+  --warn-tint: #FBE9BF;
+  --info-tint: #DBEAF5;
   /* The poster's tan, khaki and olive, darkened where needed to reach 3:1 on cream. */
   --tagline-1: #978B6B;
   --tagline-2: #7C7558;
@@ -88,6 +95,12 @@
   --focus: #7DB3FF;
   --danger: #F29988;
   --success: #A7CC86;
+  --warn: #F2C66D;
+  --info: #9CC7EE;
+  --danger-tint: #43292A;
+  --success-tint: #2E3B27;
+  --warn-tint: #413720;
+  --info-tint: #25374C;
   --tagline-1: #CDBF98;
   --tagline-2: #B8AE8B;
   --tagline-3: #A39E7C;
@@ -135,6 +148,12 @@
     --focus: #7DB3FF;
     --danger: #F29988;
     --success: #A7CC86;
+    --warn: #F2C66D;
+    --info: #9CC7EE;
+    --danger-tint: #43292A;
+    --success-tint: #2E3B27;
+    --warn-tint: #413720;
+    --info-tint: #25374C;
     --tagline-1: #CDBF98;
     --tagline-2: #B8AE8B;
     --tagline-3: #A39E7C;
