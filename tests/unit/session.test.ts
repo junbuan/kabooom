@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { safeNext, classifyPath, decide, type SessionUser } from '../../src/lib/session';
+import { safeNext, classifyPath, decide, isInvitationPath, type SessionUser } from '../../src/lib/session';
 
 const named: SessionUser = { id: 'u1', name: 'Aina', email: 'aina@example.com', image: null };
 const nameless: SessionUser = { ...named, name: '' };
@@ -13,6 +13,11 @@ describe('safeNext', () => {
     ['javascript:alert(1)'], ['/signin'], ['/signin?next=/account'], ['/welcome'], ['/api/auth/sign-out'],
     ['/a\nb'], ['/' + 'a'.repeat(600)],
   ])('sends %j home', value => expect(safeNext(value as string)).toBe('/'));
+});
+
+describe('isInvitationPath', () => {
+  it.each(['/join/abc123', '/invite/abc_DEF-9', '/join/abc?x=1', '/invite/abc#top'])('%s is an invitation', path => expect(isInvitationPath(path)).toBe(true));
+  it.each(['/', '/join', '/join/', '/invite', '/events/abc', '/joined/abc', '/x/join/abc', '', 'join/abc'])('%j is not', path => expect(isInvitationPath(path)).toBe(false));
 });
 
 describe('classifyPath', () => {

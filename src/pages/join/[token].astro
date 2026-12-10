@@ -4,6 +4,8 @@ import PlainLayout from '../../layouts/PlainLayout.astro';
 import ErrorPanel from '../../components/ErrorPanel.astro';
 import Logo from '../../components/Logo.astro';
 import AnswerButtons from '../../components/AnswerButtons.astro';
+import InvitationAnswer from '../../components/InvitationAnswer.astro';
+import { googleEnabled } from '../../lib/auth';
 import { getDb } from '../../lib/db/client';
 import { eventWhenText } from '../../lib/datetime';
 import { openJoinLink } from '../../lib/join-links';
@@ -42,11 +44,13 @@ const lead = view.kind === 'summary' ? `${eventWhenText({ ...view.when, dateVote
       <p class="auth-lead">{lead}</p>
       {user ? (
         <>
-          <AnswerButtons action={actions.events.joinByLink.queryString} hidden={{ token }} />
+          {/* An answer tapped here before signing in is waiting in this browser: it is sent now, as if tapped again (scripts/pending-answer.ts). */}
+          <AnswerButtons action={actions.events.joinByLink.queryString} hidden={{ token }} pendingPath={`/join/${token}`} />
+          <p class="invite-next" role="status" data-pending-status></p>
           {joinError && <p class="auth-error" role="alert">{joinError}</p>}
         </>
       ) : (
-        <div><a class="btn" href={signInHref} data-lift>Sign in to answer</a></div>
+        <InvitationAnswer path={`/join/${token}`} signInHref={signInHref} going={view.going} google={googleEnabled()} />
       )}
     </div>
   </PlainLayout>

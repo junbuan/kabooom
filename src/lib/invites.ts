@@ -9,7 +9,7 @@ import { recordEmails } from './mail/log';
 import type { Mailer } from './mail/mailer';
 import { inviteEmail } from './mail/templates';
 import type { EventWhen } from './datetime';
-import { CANCELLED, canRetryInvite, hasDateVote, minutesUntilResend, requireOrganiser } from './events';
+import { CANCELLED, canRetryInvite, goingCount, hasDateVote, minutesUntilResend, requireOrganiser } from './events';
 import type { SessionUser } from './session';
 
 /** Inviting friends by email and joining through the link (Phase 1 §7.2; spec §5). */
@@ -27,7 +27,7 @@ export type OpenInviteResult =
   | { kind: 'ok'; eventId: string }
   /** The organiser cancelled the event; the person isn't in it. */
   | { kind: 'cancelled'; title: string }
-  | { kind: 'summary'; title: string; when: EventWhen; place: string; hostName: string; dateVoteOpen: boolean };
+  | { kind: 'summary'; title: string; when: EventWhen; place: string; hostName: string; dateVoteOpen: boolean; going: number };
 
 const emailSchema = z.email();
 
@@ -337,7 +337,7 @@ export async function openInvite(db: Db, token: string, actor: SessionUser | nul
   if (!actor) {
     const [host] = await db.select({ name: user.name }).from(user).where(eq(user.id, event.hostId));
     const when = { startsAt: event.startsAt, endsAt: event.endsAt, allDay: event.allDay };
-    return { kind: 'summary', title: event.title, when, place: event.location, hostName: host?.name ?? '', dateVoteOpen: await hasDateVote(db, event.id) };
+    return { kind: 'summary', title: event.title, when, place: event.location, hostName: host?.name ?? '', dateVoteOpen: await hasDateVote(db, event.id), going: await goingCount(db, event.id) };
   }
 
   const ok = { kind: 'ok', eventId: event.id } as const;

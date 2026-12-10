@@ -3,7 +3,7 @@ import { recordActivity } from './activity';
 import type { Db } from './db/client';
 import { events, participants, user } from './db/schema';
 import type { EventWhen } from './datetime';
-import { CANCELLED, hasDateVote, requireOrganiser, type Answer, type AnswerState } from './events';
+import { CANCELLED, goingCount, hasDateVote, requireOrganiser, type Answer, type AnswerState } from './events';
 import { conflict, limitExceeded, notFound } from './errors';
 import { newId } from './ids';
 import { MAX_PEOPLE } from './invites';
@@ -23,7 +23,7 @@ export type JoinLinkPage =
   | { kind: 'member'; eventId: string }
   /** The organiser cancelled the event; the person isn't in it. */
   | { kind: 'cancelled'; title: string }
-  | { kind: 'summary'; title: string; when: EventWhen; place: string; hostName: string; dateVoteOpen: boolean };
+  | { kind: 'summary'; title: string; when: EventWhen; place: string; hostName: string; dateVoteOpen: boolean; going: number };
 
 const FULL = 'This event is full.';
 
@@ -69,6 +69,7 @@ export async function openJoinLink(db: Db, token: string, actor: SessionUser | n
     place: event.location,
     hostName: host?.name ?? '',
     dateVoteOpen: await hasDateVote(db, event.id),
+    going: await goingCount(db, event.id),
   };
 }
 

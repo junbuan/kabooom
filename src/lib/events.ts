@@ -360,6 +360,13 @@ export async function cancelEvent(db: Db, actor: SessionUser, eventId: string, n
 const voteOpen = sql<boolean>`exists (select 1 from ${eventDateOptions} o where o.event_id = ${events.id})`;
 const organiserAccount = alias(user, 'organiser');
 
+/** How many people are going to an event: who answered Going and is still in it. A number, never names: it is shown to anyone with an invitation. */
+export async function goingCount(db: Db, eventId: string): Promise<number> {
+  const [{ n }] = await db.select({ n: count() }).from(participants)
+    .where(and(eq(participants.eventId, eventId), eq(participants.answer, 'going'), isNull(participants.leftAt)));
+  return n;
+}
+
 /** A date vote is open exactly when the event has date options (spec §6.3). */
 export async function hasDateVote(db: Db, eventId: string): Promise<boolean> {
   const [option] = await db.select({ id: eventDateOptions.id }).from(eventDateOptions).where(eq(eventDateOptions.eventId, eventId)).limit(1);

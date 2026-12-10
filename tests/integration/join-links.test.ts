@@ -40,10 +40,23 @@ describe('an event\'s invite link', () => {
     const token = await tokenOf(eventId);
     expect(await openJoinLink(t.db, token, null)).toEqual({
       kind: 'summary', title: 'Steamboat Night', place: 'Haidilao SS15', hostName: 'Aina',
-      when: { startsAt: new Date('2027-01-30T11:00:00Z'), endsAt: null, allDay: false }, dateVoteOpen: false,
+      when: { startsAt: new Date('2027-01-30T11:00:00Z'), endsAt: null, allDay: false }, dateVoteOpen: false, going: 1,
     });
     expect(await openJoinLink(t.db, token, aina)).toEqual({ kind: 'member', eventId });
     expect(await openJoinLink(t.db, 'nope', mei)).toEqual({ kind: 'invalid' });
+  });
+
+  // The summary says how many are going, as a number and never names, so a signed-out visitor sees the event is real and alive.
+  it('counts who is going on the summary: Going only, and nobody who has left', async () => {
+    const { aina, mei, fariq } = await people();
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [mei, fariq]);
+    const token = await tokenOf(eventId);
+    expect(await openJoinLink(t.db, token, null)).toMatchObject({ kind: 'summary', going: 3 });
+    await t.db.update(participants).set({ answer: 'maybe' }).where(eq(participants.id, pid(mei)));
+    expect(await openJoinLink(t.db, token, null)).toMatchObject({ going: 2 });
+    await t.db.update(participants).set({ leftAt: new Date(), leftReason: 'left' }).where(eq(participants.id, pid(fariq)));
+    expect(await openJoinLink(t.db, token, null)).toMatchObject({ going: 1 });
+    expect(JSON.stringify(await openJoinLink(t.db, token, null))).not.toContain('Fariq');
   });
 
   it('adds a newcomer as a joined guest once, however many times they tap, without sending email', async () => {

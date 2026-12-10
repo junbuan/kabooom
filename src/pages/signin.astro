@@ -3,17 +3,20 @@ import PlainLayout from '../layouts/PlainLayout.astro';
 import Logo from '../components/Logo.astro';
 import Field from '../components/Field.astro';
 import { googleEnabled } from '../lib/auth';
-import { safeNext } from '../lib/session';
+import { isInvitationPath, safeNext } from '../lib/session';
 
 // Where to go once signed in. src/scripts/auth.ts reads it from data-next.
 const next = safeNext(Astro.url.searchParams.get('next'));
 const googleFailed = Astro.url.searchParams.get('error') === 'google';
 const showGoogle = googleEnabled();
+// Someone who came from an invitation is told they go straight back to it.
+const fromInvitation = isInvitationPath(next);
 ---
 <PlainLayout title="Sign in">
   <div class="narrow auth" data-next={next}>
     <Logo />
     <h1>Sign in to Kaboom</h1>
+    {fromInvitation && <p class="auth-lead">You'll go straight back to your invitation.</p>}
     <p class="auth-error" role="alert" data-auth="error">{googleFailed ? "Google sign-in didn't finish. Try again." : ''}</p>
 
     {showGoogle && (

@@ -9,12 +9,14 @@ interface Props {
   hidden: Record<string, string>;
   /** Names the group for screen readers; on Home it says which event. */
   label?: string;
+  /** For an invitation: the address of the invitation page (`/join/<token>`), so an answer tapped there before signing in is sent here once it is found. */
+  pendingPath?: string;
 }
 
-const { action, current, hidden, label = 'Your answer' } = Astro.props;
+const { action, current, hidden, label = 'Your answer', pendingPath } = Astro.props;
 const ANSWERS = [['going', 'Going'], ['maybe', 'Maybe'], ['declined', "Can't go"]] as const;
 ---
-<form class="answer-form" method="POST" action={action}>
+<form class="answer-form" method="POST" action={action} data-pending-answer-path={pendingPath}>
   {Object.entries(hidden).map(([name, value]) => <input type="hidden" name={name} value={value} />)}
   <div class="answer-buttons" role="group" aria-label={label}>
     {ANSWERS.map(([value, text]) => (

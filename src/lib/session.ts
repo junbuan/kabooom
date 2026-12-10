@@ -20,6 +20,11 @@ export function safeNext(next: string | null | undefined): string {
   return next;
 }
 
+/** Whether an address is an invitation (`/join/<token>`, a shared link, or `/invite/<token>`, one emailed): where signing in leads straight back to. */
+export function isInvitationPath(path: string): boolean {
+  return /^\/(?:join|invite)\/[^/?#]+/.test(path);
+}
+
 export type Access = 'asset' | 'auth-api' | 'cron' | 'public' | 'signin' | 'welcome' | 'private';
 
 /** The pages of words that anyone may read, signed in or not: they are linked from the sign-in page and from every footer. */

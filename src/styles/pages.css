@@ -531,6 +531,11 @@
 .doc-lang { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
 .doc .link-box { margin-top: 4px; }
 .doc .btn { justify-self: start; }
+/* An invitation link: how many are going, the answers, and what happens next (join/[token].astro, invite/[token].astro). */
+.invite-answer { display: grid; gap: 12px; }
+.invite-going { font-weight: 600; color: var(--ink); }
+.invite-next { font-size: 0.9375rem; color: var(--body-text); }
+.invite-next:empty { display: none; }
 /* What signing in means, under the sign-in forms: the terms and the privacy notice, a tap away. */
 .auth-legal { font-size: 0.875rem; color: var(--muted); }
 .auth-legal a { color: var(--link); text-decoration: underline; text-underline-offset: 3px; }

@@ -2,6 +2,7 @@
 import PlainLayout from '../../layouts/PlainLayout.astro';
 import ErrorPanel from '../../components/ErrorPanel.astro';
 import Logo from '../../components/Logo.astro';
+import { googleEnabled } from '../../lib/auth';
 import { getDb } from '../../lib/db/client';
 import { eventWhenText } from '../../lib/datetime';
 import { openInvite } from '../../lib/invites';
@@ -29,7 +30,9 @@ const lead = result.kind === 'summary' ? `${eventWhenText({ ...result.when, date
       <Logo />
       <h1>{heading}</h1>
       <p class="auth-lead">{lead}</p>
+      {result.going > 0 && <p class="invite-going">{result.going} going</p>}
       <div><a class="btn" href={signInHref} data-lift>Sign in to respond</a></div>
+      <p class="invite-next">{googleEnabled() ? 'No password: sign in with Google, or with a 6-digit code we email you.' : 'No password: sign in with a 6-digit code we email you.'} Then you can answer.</p>
     </div>
   </PlainLayout>
 ) : (

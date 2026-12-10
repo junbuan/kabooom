@@ -1,0 +1,28 @@
+---
+// What someone signed out sees on an invitation link under its title: how many are going, the three answers, and one line on what
+// happens next. Each answer leads on to sign-in and, with scripts, is kept through it (scripts/pending-answer.ts), so the person
+// doesn't tap it twice. Without scripts they are plain links to sign-in, as "Sign in to answer" was.
+interface Props {
+  /** The invitation page's own address, which an answer is kept for: `/join/<token>`. */
+  path: string;
+  signInHref: string;
+  /** How many are going: a number, never names. */
+  going: number;
+  /** Whether Google sign-in is offered. */
+  google: boolean;
+}
+
+const { path, signInHref, going, google } = Astro.props;
+const ANSWERS = [['going', 'Going'], ['maybe', 'Maybe'], ['declined', "Can't go"]] as const;
+---
+<div class="invite-answer">
+  {going > 0 && <p class="invite-going">{going} going</p>}
+  <div class="answer-buttons" role="group" aria-label="Your answer">
+    {ANSWERS.map(([value, text]) => (
+      <a class="btn secondary small" href={signInHref} data-pending-answer={value} data-pending-path={path} aria-label={`${text}, then sign in`}>{text}</a>
+    ))}
+  </div>
+  <p class="invite-next">
+    {google ? 'No password: sign in with Google, or with a 6-digit code we email you.' : 'No password: sign in with a 6-digit code we email you.'} Your answer is saved as soon as you're in.
+  </p>
+</div>

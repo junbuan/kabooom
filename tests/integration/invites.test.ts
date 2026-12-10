@@ -127,7 +127,7 @@ describe('opening an invitation link', () => {
     const fariqToken = await invitedToken('fariq.uni@example.com');
 
     expect(await openInvite(t.db, 'not-a-real-token', null)).toEqual({ kind: 'invalid' });
-    expect(await openInvite(t.db, fariqToken, null)).toMatchObject({ kind: 'summary', title: 'Steamboat Night', place: 'Haidilao SS15', hostName: 'Aina' });
+    expect(await openInvite(t.db, fariqToken, null)).toMatchObject({ kind: 'summary', title: 'Steamboat Night', place: 'Haidilao SS15', hostName: 'Aina', going: 1 });
 
     expect(await openInvite(t.db, fariqToken, fariq)).toEqual({ kind: 'ok', eventId });
     // Opening attaches the invitation; answering happens on the event page (spec §6.2.2).
