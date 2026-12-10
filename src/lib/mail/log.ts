@@ -1,14 +1,17 @@
 import type { Db } from '../db/client';
 import { emailLog } from '../db/schema';
 
-/** `notice` is a change someone should know about (src/lib/notify.ts); `nudge` is a friend asking for a meal (src/lib/reminders.ts). */
-export type EmailKind = 'signin_code' | 'invite' | 'reminder' | 'notice' | 'nudge';
+/**
+ * `notice` is a change someone should know about (src/lib/notify.ts); `nudge` is a friend asking for a meal (src/lib/reminders.ts);
+ * `event_reminder` is the email the day before an event (src/lib/event-reminders.ts).
+ */
+export type EmailKind = 'signin_code' | 'invite' | 'reminder' | 'notice' | 'nudge' | 'event_reminder';
 
 export interface EmailAttempt {
   kind: EmailKind;
   toEmail: string;
   sentBy?: string | null;
-  /** For invitations: which invitation the email was for. For a nudge, who was nudged. */
+  /** For invitations: which invitation the email was for. For a nudge, who was nudged. For an event reminder, whose reminder it was. */
   participantId?: string | null;
   /** For a nudge: which bill. */
   billId?: string | null;

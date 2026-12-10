@@ -127,6 +127,13 @@
       "when": 1796912368628,
       "tag": "0017_bill_service_tax",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796914048894,
+      "tag": "0018_event_reminders",
+      "breakpoints": true
     }
   ]
 }

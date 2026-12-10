@@ -64,7 +64,7 @@ export const TERMS: Doc = {
       id: 'email',
       heading: 'Emails and notifications',
       blocks: [
-        { p: 'Kaboom emails you what you need to run an event and settle a bill: sign-in codes, invitations, changes, bills that close, payments said to be made, and reminders about money you owe. Turn some of these off on your Account page. You may still get a sign-in code or an invitation, because those are what you or a friend asked for.' },
+        { p: 'Kaboom emails you what you need to run an event and settle a bill: sign-in codes, invitations, changes, bills that close, payments said to be made, reminders about money you owe, and a reminder the day before an event you are going to. Turn some of these off on your Account page. You may still get a sign-in code or an invitation, because those are what you or a friend asked for.' },
       ],
     },
     {

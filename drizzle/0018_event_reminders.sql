@@ -1,0 +1,2 @@
+ALTER TABLE "profiles" ADD COLUMN "event_reminders_off" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "email_log_event_reminder_once_idx" ON "email_log" USING btree ("participant_id") WHERE "email_log"."kind" = 'event_reminder' and "email_log"."status" <> 'failed';

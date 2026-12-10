@@ -69,6 +69,8 @@ export interface Profile {
   autoReminders: boolean;
   /** On unless turned off: emails when a date is picked, an event changes or is cancelled, or a bill closes (review #1). */
   notices: boolean;
+  /** On unless turned off: an email the day before an event they are going to (or might go to). */
+  eventReminders: boolean;
 }
 
 const profileColumns = {
@@ -77,12 +79,14 @@ const profileColumns = {
   updatedAt: profiles.updatedAt,
   off: profiles.autoRemindersOff,
   noticesOff: profiles.noticesOff,
+  eventRemindersOff: profiles.eventRemindersOff,
 };
-const profileOf = (row: { payDetails: string; hasQr: boolean; updatedAt: Date; off: boolean; noticesOff: boolean } | undefined): Profile => ({
+const profileOf = (row: { payDetails: string; hasQr: boolean; updatedAt: Date; off: boolean; noticesOff: boolean; eventRemindersOff: boolean } | undefined): Profile => ({
   payDetails: row?.payDetails ?? '',
   qrVersion: row?.hasQr ? row.updatedAt.getTime() : null,
   autoReminders: !(row?.off ?? false),
   notices: !(row?.noticesOff ?? false),
+  eventReminders: !(row?.eventRemindersOff ?? false),
 });
 
 /** Someone's profile as the Account page shows it. Someone who never saved one has the defaults. */
@@ -101,9 +105,9 @@ export async function getProfileOfParticipant(db: Db, participantId: string): Pr
 
 /**
  * What Edit profile saves besides the name (spec §6.3): the note, the QR code (new, kept or removed), reminders and emails about
- * changes. `notices` left out keeps it as it was.
+ * changes and about tomorrow's events. `notices` and `eventReminders` left out keep them as they were.
  */
-export interface ProfileChanges { payDetails: string; qr: Uint8Array | 'keep' | 'remove'; autoReminders: boolean; notices?: boolean }
+export interface ProfileChanges { payDetails: string; qr: Uint8Array | 'keep' | 'remove'; autoReminders: boolean; notices?: boolean; eventReminders?: boolean }
 
 /**
  * Saves everything on Edit profile except the name, in one go: every part is checked first, so a refused
@@ -125,6 +129,7 @@ export async function saveProfile(db: Db, actor: SessionUser, changes: ProfileCh
   const values = {
     payDetails, autoRemindersOff: !changes.autoReminders, updatedAt: now, ...qr,
     ...(changes.notices === undefined ? {} : { noticesOff: !changes.notices }),
+    ...(changes.eventReminders === undefined ? {} : { eventRemindersOff: !changes.eventReminders }),
   };
   await db.insert(profiles).values({ userId: actor.id, ...values })
     .onConflictDoUpdate({ target: profiles.userId, set: values });

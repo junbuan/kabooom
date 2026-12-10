@@ -15,17 +15,17 @@ const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new Array<number>(64).fi
 describe('a profile saved in one go', () => {
   it('saves the note, the QR code and the reminder choice together', async () => {
     const mei = await addUser(t.db, 'Mei');
-    expect(await getProfile(t.db, mei.id)).toEqual({ payDetails: '', qrVersion: null, autoReminders: true, notices: true });
+    expect(await getProfile(t.db, mei.id)).toEqual({ payDetails: '', qrVersion: null, autoReminders: true, notices: true, eventReminders: true });
     const first = new Date('2026-11-15T01:00:00Z');
     await saveProfile(t.db, mei, { payDetails: '  DuitNow 012  ', qr: jpeg, autoReminders: false }, first);
-    expect(await getProfile(t.db, mei.id)).toEqual({ payDetails: 'DuitNow 012', qrVersion: first.getTime(), autoReminders: false, notices: true });
+    expect(await getProfile(t.db, mei.id)).toEqual({ payDetails: 'DuitNow 012', qrVersion: first.getTime(), autoReminders: false, notices: true, eventReminders: true });
     expect((await getPayQr(t.db, mei.id))?.contentType).toBe('image/jpeg');
     // Keeping the picture keeps it; every save moves the version, so pages fetch the picture afresh.
     const second = new Date('2026-11-15T02:00:00Z');
     await saveProfile(t.db, mei, { payDetails: 'DuitNow 012', qr: 'keep', autoReminders: true }, second);
-    expect(await getProfile(t.db, mei.id)).toEqual({ payDetails: 'DuitNow 012', qrVersion: second.getTime(), autoReminders: true, notices: true });
+    expect(await getProfile(t.db, mei.id)).toEqual({ payDetails: 'DuitNow 012', qrVersion: second.getTime(), autoReminders: true, notices: true, eventReminders: true });
     await saveProfile(t.db, mei, { payDetails: '', qr: 'remove', autoReminders: true, notices: true });
-    expect(await getProfile(t.db, mei.id)).toEqual({ payDetails: '', qrVersion: null, autoReminders: true, notices: true });
+    expect(await getProfile(t.db, mei.id)).toEqual({ payDetails: '', qrVersion: null, autoReminders: true, notices: true, eventReminders: true });
     expect(await getPayQr(t.db, mei.id)).toBeNull();
   });
 

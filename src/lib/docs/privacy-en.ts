@@ -52,7 +52,7 @@ export const PRIVACY_EN: Doc = {
         { ul: [
           'To let you sign in and keep you signed in, and to keep sign-in safe (for example, by limiting how many codes can be asked for).',
           'To run what you ask it to: events, invitations and answers, date votes, bills, shares, payments and reminders.',
-          'To email you: sign-in codes, invitations, changes to events, bills that close, payments marked as paid, and reminders about money you owe. You can turn some of these off on your Account page.',
+          'To email you: sign-in codes, invitations, changes to events, bills that close, payments marked as paid, reminders about money you owe, and a reminder the day before an event you are going to. You can turn some of these off on your Account page.',
           'To keep Kaboom working: to find and fix problems, and to stop misuse.',
           'To meet the law, if it asks.',
         ] },

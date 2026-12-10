@@ -19,7 +19,7 @@ export type ActivityKind =
   | 'meal_entered' | 'meal_entered_for' | 'meal_approved' | 'meal_sent_back' | 'guest_added'
   | 'removed_from_bill' | 'put_back' | 'bill_closed' | 'bill_reopened'
   | 'said_paid' | 'payment_confirmed' | 'marked_paid' | 'not_yet' | 'payment_undone'
-  | 'reminded' | 'auto_reminder';
+  | 'reminded' | 'auto_reminder' | 'event_reminder';
 
 /** What a line shows. Every field is optional; each kind uses the ones it needs. */
 export interface ActivityDetails {

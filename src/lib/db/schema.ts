@@ -145,8 +145,8 @@ export const eventDateVotes = pgTable('event_date_votes', {
 
 /**
  * One row per email Kaboom tried to send. It enforces the sending limits and helps diagnose delivery.
- * `kind` is 'signin_code', 'invite', 'reminder', 'notice' (a change someone should know about) or 'nudge' (a friend asking
- * for a meal); `status` is 'pending' (a sign-in code or a nudge being sent), 'sent' or 'failed'.
+ * `kind` is 'signin_code', 'invite', 'reminder', 'notice' (a change someone should know about), 'nudge' (a friend asking
+ * for a meal) or 'event_reminder' (the day before an event); `status` is 'pending' (a sign-in code or a nudge being sent), 'sent' or 'failed'.
  */
 export const emailLog = pgTable('email_log', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),
@@ -162,6 +162,8 @@ export const emailLog = pgTable('email_log', {
 }, t => [
   index('email_log_to_created_idx').on(t.toEmail, t.createdAt),
   index('email_log_by_created_idx').on(t.sentBy, t.createdAt),
+  // Someone is reminded of an event once: a second run of the daily job, or two at once, finds this row and leaves them. A failed one doesn't count.
+  uniqueIndex('email_log_event_reminder_once_idx').on(t.participantId).where(sql`${t.kind} = 'event_reminder' and ${t.status} <> 'failed'`),
 ]);
 
 /** Raw bytes; node-postgres hands them over as a Buffer. */
@@ -291,6 +293,8 @@ export const profiles = pgTable('profiles', {
   autoRemindersOff: boolean('auto_reminders_off').notNull().default(false),
   /** True when the person turned off emails about changes: a date picked, an event changed or cancelled, a bill closed. */
   noticesOff: boolean('notices_off').notNull().default(false),
+  /** True when the person turned off the email the day before an event they are going to. */
+  eventRemindersOff: boolean('event_reminders_off').notNull().default(false),
   updatedAt: at('updated_at').notNull().defaultNow(),
 });
 

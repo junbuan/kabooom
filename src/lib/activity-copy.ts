@@ -47,7 +47,7 @@ export function activityIcon(kind: ActivityKind): IconName {
       return 'receipt';
     case 'said_paid': case 'payment_confirmed': case 'marked_paid': case 'not_yet': case 'payment_undone':
       return 'banknote';
-    case 'reminded': case 'auto_reminder':
+    case 'reminded': case 'auto_reminder': case 'event_reminder':
       return 'clock';
   }
 }
@@ -162,6 +162,8 @@ export function activityText(row: ActivityRow, viewerId: string): string {
       return `${actor} reminded ${aboutYou ? 'you' : subject} about ${money(d.amountSen)} for ${bill}.`;
     case 'auto_reminder':
       return `Kaboom emailed you a reminder: you owe ${money(d.amountSen)}.`;
+    case 'event_reminder':
+      return `${event} is tomorrow: ${d.when}.`;
   }
 }
 

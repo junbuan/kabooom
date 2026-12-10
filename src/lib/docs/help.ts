@@ -90,7 +90,7 @@ export const HELP: Doc = {
       heading: 'Notifications and emails',
       blocks: [
         { p: 'The bell in the menu is **Notifications**. At the top is your **To do**: invitations to answer, money to pay or confirm, meals to approve, dates to tick, each with its button. Under it is what your friends did, newest first. The bell counts what you have not seen yet.' },
-        { p: 'Kaboom also emails you when a date is picked, an event changes or is cancelled, you become its organiser, a bill closes with something for you to pay, someone says they have paid you, or your meal is sent back. Turn the emails about changes, and the payment reminders, off on your **Account** page.' },
+        { p: 'Kaboom also emails you when a date is picked, an event changes or is cancelled, you become its organiser, a bill closes with something for you to pay, someone says they have paid you, or your meal is sent back. The morning before an event you are going to, you get a reminder with when, where, the plan, a map link and who is going. Turn the emails about changes, the payment reminders and the day-before reminder off on your **Account** page.' },
       ],
     },
     {

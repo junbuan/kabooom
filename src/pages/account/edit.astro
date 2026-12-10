@@ -14,7 +14,7 @@ const result = Astro.getActionResult(actions.account.saveProfile);
 if (result && !result.error) return Astro.redirect('/account?saved=1');
 
 const profile = await getProfile(getDb(), user.id);
-let values = { name: user.name, payDetails: profile.payDetails, autoReminders: profile.autoReminders, notices: profile.notices, removePayQr: false };
+let values = { name: user.name, payDetails: profile.payDetails, autoReminders: profile.autoReminders, notices: profile.notices, eventReminders: profile.eventReminders, removePayQr: false };
 const errors: { name?: string; payDetails?: string; payQr?: string } = {};
 let formError: string | undefined;
 if (result?.error) {
@@ -27,7 +27,8 @@ if (result?.error) {
     const sent = await Astro.request.clone().formData();
     values = {
       name: String(sent.get('name') ?? ''), payDetails: String(sent.get('payDetails') ?? ''),
-      autoReminders: sent.get('autoReminders') !== null, notices: sent.get('notices') !== null, removePayQr: sent.get('removePayQr') !== null,
+      autoReminders: sent.get('autoReminders') !== null, notices: sent.get('notices') !== null, eventReminders: sent.get('eventReminders') !== null,
+      removePayQr: sent.get('removePayQr') !== null,
     };
     if (isInputError(error)) {
       errors.name = error.fields.name?.[0];
@@ -90,6 +91,13 @@ if (result?.error) {
           Email me when something about my events changes
         </label>
         <p class="field-hint" id="notices-hint">When a date is picked, an event is changed or cancelled, a bill closes with something for you to pay, or someone says they've paid you. What you do yourself is never emailed.</p>
+      </div>
+      <div class="field">
+        <label class="check">
+          <input type="checkbox" name="eventReminders" checked={values.eventReminders} aria-describedby="event-reminders-hint" />
+          Email me the day before an event I'm going to
+        </label>
+        <p class="field-hint" id="event-reminders-hint">At about 9 AM the day before: when, where, the plan, a map link and who's going. For events you answered Going or Maybe to.</p>
       </div>
       {formError && <p class="auth-error" role="alert">{formError}</p>}
       <div class="form-actions">

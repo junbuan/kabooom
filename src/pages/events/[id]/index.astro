@@ -19,6 +19,7 @@ import { RuleError } from '../../../lib/errors';
 import { getEventForUser, type EventView } from '../../../lib/events';
 import { summariseInvites, summariseNudge } from '../../../lib/invites';
 import { actionErrorMessage, SOMETHING_WRONG } from '../../../lib/messages';
+import { googleMapsLink } from '../../../lib/places';
 
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
 const user = Astro.locals.user;
@@ -165,7 +166,7 @@ const inviting = {
   event, inviteLink, newLink, resetError, addresses, inviteError, inviteSummary, listError: inviteListError, nudged, invitationRemoved,
 };
 // A map search for the place, and a calendar file once there is a date to put in one (review suggestion 6).
-const mapLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.place)}`;
+const mapLink = googleMapsLink(event.place);
 const whenText = [eventWhenText(event), optionsNote].filter(Boolean).join(' · ');
 // Who the organiser can hand the event to: another member who has said Going (review #19).
 const handOverChoices = event.you.isOrganiser && !event.cancelled ? event.members.filter(member => member.answer === 'going' && !member.isOrganiser) : [];

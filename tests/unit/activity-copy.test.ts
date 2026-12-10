@@ -203,6 +203,14 @@ describe('leaving and removal lines', () => {
   });
 });
 
+describe('an event reminder', () => {
+  it('says the event is tomorrow, when it is, and leads to the event', () => {
+    const reminder = row('event_reminder', null, { when: 'Sat, 30 Jan · 7:00 PM' }, { billId: null });
+    expect(activityText(reminder, FARIQ)).toBe('Steamboat Night is tomorrow: Sat, 30 Jan · 7:00 PM.');
+    expect(activityHref(reminder)).toBe('/events/e1');
+  });
+});
+
 describe('activityHref', () => {
   it('links to the bill, or to the event once the bill is gone, or nowhere', () => {
     expect(activityHref(row('bill_added', AINA, {}))).toBe('/events/e1/bills/b1');
@@ -295,7 +303,7 @@ describe('activityIcon', () => {
     'event_created', 'event_edited', 'event_cancelled', 'organiser_changed', 'answered', 'invited', 'link_reset', 'left_event', 'removed_from_event',
     'auto_removed', 'date_option_added', 'date_option_removed', 'date_picked', 'bill_added', 'bill_edited', 'bill_deleted', 'meal_entered',
     'meal_entered_for', 'meal_approved', 'meal_sent_back', 'guest_added', 'removed_from_bill', 'put_back', 'bill_closed', 'bill_reopened',
-    'said_paid', 'payment_confirmed', 'marked_paid', 'not_yet', 'payment_undone', 'reminded', 'auto_reminder',
+    'said_paid', 'payment_confirmed', 'marked_paid', 'not_yet', 'payment_undone', 'reminded', 'auto_reminder', 'event_reminder',
   ];
 
   it.each(KINDS)('gives %s a picture that exists', kind => expect(Object.keys(ICON_BODIES)).toContain(activityIcon(kind)));
@@ -306,6 +314,7 @@ describe('activityIcon', () => {
     expect(activityIcon('bill_closed')).toBe('receipt');
     expect(activityIcon('payment_confirmed')).toBe('banknote');
     expect(activityIcon('auto_reminder')).toBe('clock');
+    expect(activityIcon('event_reminder')).toBe('clock');
   });
 });
 

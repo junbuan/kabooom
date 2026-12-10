@@ -51,7 +51,7 @@ export const PRIVACY_MS: Doc = {
         { ul: [
           'Untuk membolehkan anda log masuk dan kekal log masuk, dan memastikan log masuk selamat (contohnya, dengan menghadkan berapa banyak kod boleh diminta).',
           'Untuk menjalankan apa yang anda minta: acara, jemputan dan jawapan, undian tarikh, bil, bahagian, bayaran dan peringatan.',
-          'Untuk menghantar e-mel kepada anda: kod log masuk, jemputan, perubahan pada acara, bil yang ditutup, bayaran yang ditanda sebagai telah dibayar, dan peringatan tentang wang yang anda hutang. Anda boleh mematikan sebahagiannya di halaman Account.',
+          'Untuk menghantar e-mel kepada anda: kod log masuk, jemputan, perubahan pada acara, bil yang ditutup, bayaran yang ditanda sebagai telah dibayar, peringatan tentang wang yang anda hutang, dan peringatan sehari sebelum acara yang anda akan hadiri. Anda boleh mematikan sebahagiannya di halaman Account.',
           'Untuk memastikan Kaboom berfungsi: mencari dan membetulkan masalah, dan menghentikan penyalahgunaan.',
           'Untuk memenuhi undang-undang, jika diminta.',
         ] },

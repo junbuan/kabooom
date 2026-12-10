@@ -106,3 +106,74 @@ export function noticeEmail(input: { subject: string; headline: string; lines: s
     ),
   };
 }
+
+/** What the email the day before an event says: when, where, the plan, who is going, and a link to the event. */
+export interface EventReminderInput {
+  title: string;
+  /** How Kaboom writes the event's time: "Sat, 12 Dec · 7:00 PM". */
+  when: string;
+  place: string;
+  mapLink: string;
+  /** The plan, as the organiser wrote it; '' when there is none. Long ones are cut. */
+  plan: string;
+  /** The first few people going, and how many more there are. */
+  going: string[];
+  goingMore: number;
+  /** The recipient's own answer: someone who said Maybe is asked to say if that changed. */
+  answer: 'going' | 'maybe';
+  link: string;
+  accountLink?: string;
+}
+
+/** The most of a plan an email carries: the rest is on the event's page. */
+export const REMINDER_PLAN_MAX = 500;
+
+/** A plan cut at a whole word, with "…" where it ends, when it is longer than `max`. */
+export function cutPlan(plan: string, max = REMINDER_PLAN_MAX): { text: string; cut: boolean } {
+  const text = plan.replace(/\r\n?/g, '\n').trim();
+  if (text.length <= max) return { text, cut: false };
+  const head = text.slice(0, max);
+  const space = head.lastIndexOf(' ');
+  return { text: `${(space > max / 2 ? head.slice(0, space) : head).trimEnd()}…`, cut: true };
+}
+
+/**
+ * The email the day before an event: "it's tomorrow, 7 PM, Haidilao SS15, 8 going". The map link and the event's link are in both
+ * parts. It ends with how to turn these emails off.
+ */
+export function eventReminderEmail(input: EventReminderInput): EmailContent {
+  const plan = cutPlan(input.plan);
+  const goingCount = input.going.length + input.goingMore;
+  const goingText = `${input.going.join(', ')}${input.goingMore > 0 ? ` and ${input.goingMore} more` : ''}`;
+  const maybe = input.answer === 'maybe' ? "You answered Maybe. If your plans have changed, tell your friends:" : '';
+  const ending = input.accountLink ? `Turn these emails off on your Account page: ${input.accountLink}` : '';
+  const text = [
+    `Tomorrow: ${input.title}`,
+    `When: ${input.when}\nWhere: ${input.place}\nMap: ${input.mapLink}`,
+    plan.text ? `Plan:\n${plan.text}${plan.cut ? `\n(The rest is on the event page.)` : ''}` : '',
+    goingCount > 0 ? `Going (${goingCount}): ${goingText}` : '',
+    maybe ? `${maybe} ${input.link}` : '',
+    `View event: ${input.link}`,
+    ending,
+  ].filter(Boolean).join('\n\n') + '\n';
+  const row = (label: string, value: string) => `<p style="margin:0 0 6px;font-size:15px;"><strong>${label}</strong> ${value}</p>`;
+  return {
+    subject: `Tomorrow: ${input.title}`,
+    text,
+    html: wrap(
+      `<p style="margin:0 0 6px;font-size:14px;color:#68665A;">It's tomorrow</p>` +
+      `<p style="margin:0 0 16px;font-size:20px;"><strong>${escapeHtml(input.title)}</strong></p>` +
+      row('When', escapeHtml(input.when)) +
+      row('Where', `${escapeHtml(input.place)} · <a href="${escapeHtml(input.mapLink)}" style="color:#90623C;">Map</a>`) +
+      (plan.text
+        ? `<p style="margin:14px 0 6px;font-size:15px;"><strong>Plan</strong></p><p style="margin:0 0 10px;font-size:15px;color:#4A4936;">${escapeHtml(plan.text).replace(/\n/g, '<br>')}${plan.cut ? ' <span style="color:#68665A;">(The rest is on the event page.)</span>' : ''}</p>`
+        : '') +
+      (goingCount > 0 ? `<p style="margin:14px 0 6px;font-size:15px;"><strong>Going (${goingCount})</strong></p><p style="margin:0 0 14px;font-size:15px;color:#4A4936;">${escapeHtml(goingText)}</p>` : '') +
+      (maybe ? `<p style="margin:0 0 12px;font-size:14px;color:#68665A;">${escapeHtml(maybe)}</p>` : '') +
+      `<p style="margin:8px 0 20px;"><a href="${escapeHtml(input.link)}" style="display:inline-block;padding:12px 20px;border-radius:12px;background:#364224;color:#FDF7EA;font-size:15px;font-weight:600;text-decoration:none;">View event</a></p>` +
+      (input.accountLink
+        ? `<p style="margin:0;font-size:14px;color:#68665A;">Turn these emails off on your <a href="${escapeHtml(input.accountLink)}" style="color:#68665A;">Account page</a>.</p>`
+        : ''),
+    ),
+  };
+}
