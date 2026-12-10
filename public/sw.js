@@ -6,7 +6,8 @@
  * bills and email address to the next person on the same phone. Everything else goes straight to the network, and so does every
  * page that loads. Only /offline.html is kept, and it is the same for everyone.
  */
-const KEPT = 'kaboom-offline-2';
+// The number goes up whenever /offline.html changes, so a phone that kept the old one fetches the new one.
+const KEPT = 'kaboom-offline-3';
 const OFFLINE = '/offline.html';
 
 self.addEventListener('install', event => {
