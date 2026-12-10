@@ -24,6 +24,7 @@
 /* What Kaboom does: plain text, ruled, in as many columns as fit. */
 .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 0 56px; margin: clamp(28px, 6vw, 64px) 0 0; padding: 0; list-style: none; }
 .feature { padding: 22px 0 28px; border-top: 1px solid var(--line-strong); }
+.feature-icon { display: block; width: 28px; height: 28px; margin-bottom: 12px; color: var(--brand); }
 .feature h2 { font-size: var(--title-sm); line-height: 1.2; }
 .feature p { margin-top: 8px; max-width: 38ch; color: var(--body-text); }
 

@@ -1,6 +1,7 @@
 ---
 import AppLayout from '../layouts/AppLayout.astro';
 import PlainLayout from '../layouts/PlainLayout.astro';
+import Icon from '../components/Icon.astro';
 import Logo from '../components/Logo.astro';
 import SplitDemo from '../components/SplitDemo.astro';
 import BillRow from '../components/BillRow.astro';
@@ -13,6 +14,7 @@ import { billLine, billStatusLine } from '../lib/bills/copy';
 import { listNetBalances, userKey } from '../lib/bills/net';
 import { listPendingBills } from '../lib/bills/read';
 import { getDb } from '../lib/db/client';
+import type { IconName } from '../lib/icons';
 import { listEventsForUser } from '../lib/events';
 
 // One address, two pages: the landing page for visitors, Home for someone signed in (spec §6.2).
@@ -28,13 +30,13 @@ const nothing = comingUp.length + invitations.length + bills.length === 0;
 const accountDeleted = Astro.url.searchParams.get('accountDeleted') === '1';
 
 // Only what works today. Something not built yet is named once, as coming soon; nothing is waiting now.
-const features = [
-  { title: 'Invite by email or link', text: "Send invitations to your friends' inboxes, or share one link in your group chat. Nudge the ones who haven't answered." },
-  { title: "Who's coming", text: "Friends answer Going, Maybe or Can't go in a tap, and you see everyone's answer at a glance." },
-  { title: 'Pick a date together', text: 'Add a few dates, everyone ticks the ones they can make, then you pick one.' },
-  { title: 'Split the bill', text: 'Snap the receipt and everyone enters what they ate, or ticks the dishes they had. Service charge and tax are shared to the sen.' },
-  { title: 'Settle up', text: "See what you owe and how to pay. Tap I've paid, with a photo of the transfer if you like, and the payer confirms. Kaboom emails reminders to anyone who still owes." },
-  { title: 'Activity', text: "See what's waiting on you and what your friends did, and sort it out right there. Kaboom emails you when a date is picked or a bill closes, and works from your home screen." },
+const features: { icon: IconName; title: string; text: string }[] = [
+  { icon: 'mail', title: 'Invite by email or link', text: "Send invitations to your friends' inboxes, or share one link in your group chat. Nudge the ones who haven't answered." },
+  { icon: 'users', title: "Who's coming", text: "Friends answer Going, Maybe or Can't go in a tap, and you see everyone's answer at a glance." },
+  { icon: 'calendar', title: 'Pick a date together', text: 'Add a few dates, everyone ticks the ones they can make, then you pick one.' },
+  { icon: 'receipt', title: 'Split the bill', text: 'Snap the receipt and everyone enters what they ate, or ticks the dishes they had. Service charge and tax are shared to the sen.' },
+  { icon: 'check-circle', title: 'Settle up', text: "See what you owe and how to pay. Tap I've paid, with a photo of the transfer if you like, and the payer confirms. Kaboom emails reminders to anyone who still owes." },
+  { icon: 'bell', title: 'Activity', text: "See what's waiting on you and what your friends did, and sort it out right there. Kaboom emails you when a date is picked or a bill closes, and works from your home screen." },
 ];
 ---
 {user ? (
@@ -105,6 +107,7 @@ const features = [
       <ul class="features" aria-label="What Kaboom does">
         {features.map(feature => (
           <li class="feature">
+            <Icon name={feature.icon} class="feature-icon" />
             <h2>{feature.title}</h2>
             <p>{feature.text}</p>
           </li>

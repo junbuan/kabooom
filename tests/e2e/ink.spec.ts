@@ -157,3 +157,32 @@ test('the cancelled notice is green right after cancelling and red once it is a 
   expect(await wash(standing)).toBe(await paint(host, 'var(--danger-tint)'));
   await expectAccessible(host);
 });
+
+test('the arrow at the end of every kind of row is the chevron in the muted ink, and stays drawn in forced colours', async ({ page }) => {
+  // The stylesheets are on every page, so one stands in for all: it is given a row of each kind that ends in an arrow.
+  await page.goto('/signin');
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', `<div id="arrow-rows">
+      <a class="bill-row" href="#">A bill</a>
+      <ul class="event-rows"><li><div class="event-tile compact">An event</div></li></ul>
+      <a class="todo-item todo-link" href="#">Something to do</a>
+      <ul class="log-list"><li><a class="log-line log-link" href="#">A line of the log</a></li></ul>
+    </div>`);
+  });
+  const rows = ['.bill-row', '.event-rows .event-tile.compact', '.todo-link', '.log-link'];
+  const arrowOf = (selector: string) => page.locator(selector).evaluate(node => {
+    const style = getComputedStyle(node, '::after');
+    return { text: style.content, width: style.width, height: style.height, ink: style.backgroundColor, mask: style.maskImage || style.webkitMaskImage };
+  });
+
+  for (const selector of rows) {
+    const arrow = await arrowOf(selector);
+    // A mask drawn from the registry's chevron, not a text character, 20 px square, in the quiet ink.
+    expect(arrow, selector).toMatchObject({ text: '""', width: '20px', height: '20px', ink: await paint(page, 'var(--muted)') });
+    expect(arrow.mask, selector).toContain('data:image/svg+xml');
+  }
+
+  // A mask is painted with the background, which forced colours would turn into the page's colour and hide the arrow.
+  await page.emulateMedia({ forcedColors: 'active' });
+  for (const selector of rows) expect((await arrowOf(selector)).ink, selector).toBe(await paint(page, 'CanvasText'));
+});

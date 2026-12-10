@@ -280,15 +280,25 @@
 .bill-list, .event-rows, .debt-list { display: grid; gap: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 .bill-list > li, .event-rows > li, .debt-list > li { border-bottom: 1px solid var(--line); }
 .bill-row { position: relative; display: grid; gap: 3px; margin: 0 -12px; padding: 14px 40px 14px 12px; border-radius: var(--radius-field); }
+/* The arrow at a row's end is the icons' own chevron (src/lib/icons.ts), drawn as a mask so it keeps the same weight on every device. */
+:root { --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5.5l6.5 6.5L9 18.5'/%3E%3C/svg%3E"); }
+.bill-row::after, .event-rows .event-tile.compact::after, .todo-link::after, .log-link::after {
+  content: "";
+  width: 20px;
+  height: 20px;
+  background: var(--muted);
+  -webkit-mask: var(--chevron) center / contain no-repeat;
+  mask: var(--chevron) center / contain no-repeat;
+}
 .bill-row::after, .event-rows .event-tile.compact::after, .todo-link::after {
-  content: "›";
   position: absolute;
   right: 14px;
   top: 50%;
   translate: 0 -50%;
-  font-size: 1.5rem;
-  line-height: 1;
-  color: var(--muted);
+}
+/* A mask is painted with the background, which forced colours turn into the page's own colour: draw the arrow in the text colour so it stays. */
+@media (forced-colors: active) {
+  .bill-row::after, .event-rows .event-tile.compact::after, .todo-link::after, .log-link::after { background: CanvasText; }
 }
 @media (hover: hover) { .bill-row:hover { background: var(--tile); } }
 .bill-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
@@ -585,7 +595,7 @@
 .log-list li:last-child { border-bottom: 0; }
 .log-line { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 8px; margin: 0 -8px; border-radius: 12px; }
 .log-link { align-items: center; color: inherit; }
-.log-link::after { content: '›'; flex: none; font-size: 1.25rem; line-height: 1; color: var(--muted); }
+.log-link::after { flex: none; }
 @media (hover: hover) { .log-link:hover { background: var(--tile); } }
 .log-link:focus-visible { outline-offset: -2px; }
 .log-body { display: grid; flex: 1; gap: 2px; min-width: 0; }
