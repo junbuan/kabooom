@@ -22,7 +22,7 @@ The cream table, the tickets and the slips stay. What is new is ink: four colour
 Rules that stop it becoming a rainbow:
 
 1. Colour is never the only signal. Every coloured thing also has words or an icon, so "You owe RM 25.07" reads the same to someone who cannot tell red from green.
-2. Red is rare. It is for what ends something and for money you owe, nothing else.
+2. Red is rare. It is for what ends something, money you owe, a "no" (Can't go), a cancelled event and an error, and nothing else.
 3. Neutral stays neutral: Organiser, Ended, Edit event, Add to calendar and Hand over organising stay cream and ink.
 4. Tints are washes behind coloured writing. Apart from the green primary button and the amber highlights (Happening now, Leading), the only solid fills are a pressed answer and the confirm button inside a red question.
 5. No gradients, no decoration. An icon that decorates is not drawn.
@@ -75,7 +75,7 @@ Sizes: 18 px in buttons (the existing `.btn svg`), 14 px in tags, 16 to 17 px be
 
 **Tags.** Going (check, green wash), Maybe (help, amber wash), Can't go (x, red wash), Cancelled (x-circle, red wash), Happening now (clock, solid amber as today). Organiser, Ended and Leading keep their look. An unanswered invitation still shows no tag: its answer buttons are the prompt, and the member list must not gain a tag (a test counts them).
 
-**Notices.** Four kinds, each an icon plus a wash with the writing in `--ink`: **done** (check-circle, green) for the plain confirmations that are most of them (Saved, Nudge sent, Member removed, Date set and so on), **info** (info, blue) for the carried-currency notice, **warn** (alert, amber) for "Read N items from the receipt", **error** (x-circle, red) for the existing error notices and the cancelled-event banner. A plain notice means done, so only the three exceptions need a new class. The writing stays one run of text beside the icon: a notice that holds a link or bold word must not have its pieces split into separate flex items.
+**Notices.** Four kinds, each an icon plus a wash with the writing in `--ink`: **done** (check-circle, green) for the plain confirmations that are most of them (Saved, Nudge sent, Member removed, Date set and so on), **info** (info, blue) for the carried-currency notice, **warn** (alert, amber) for "Read N items from the receipt", **error** (x-circle, red) for the existing error notices and the cancelled-event banner. A plain notice means done, so only the three exceptions need a new class. The cancelled-event notice is one element in two states: the organiser's own "Event cancelled. Everyone in it has been told." is a confirmation after their action, so it is done (green), and only the standing "This event was cancelled" banner is red. The writing stays one run of text beside the icon: a notice that holds a link or bold word must not have its pieces split into separate flex items.
 
 **Money.** In the totals line, "You owe RM x" is red with arrow-up-right and "Owed to you RM y" is green with arrow-down-left. The line still shows only the halves that are not zero, and reads the same, `You owe RM x · Owed to you RM y`, with each half wrapped; the `" · "` stays a string in the markup because Astro drops whitespace between elements. A bill row's status line takes a tone from the bill's position, by one pure function next to `positionLine` in `src/lib/bills/copy.ts`:
 
