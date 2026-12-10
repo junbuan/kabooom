@@ -6,6 +6,7 @@ import { getDb } from '../lib/db/client';
 import { actionErrorMessage } from '../lib/messages';
 import { getProfile } from '../lib/profiles';
 import Notice from '../components/Notice.astro';
+import Icon from '../components/Icon.astro';
 
 // Account (spec §6.3): what's set, read-only. Edit profile opens the one form that changes it.
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
@@ -77,8 +78,8 @@ const saved = Astro.url.searchParams.get('saved') === '1';
           )}
         </div>
       ) : (
-        <details class="confirm" open={deleteError ? true : undefined}>
-          <summary class="btn secondary small">Delete account</summary>
+        <details class="confirm confirm-danger" open={deleteError ? true : undefined}>
+          <summary class="btn secondary small"><Icon name="trash" />Delete account</summary>
           <div class="confirm-body">
             <p>Delete your account for good?</p>
             <details class="confirm confirm-again">

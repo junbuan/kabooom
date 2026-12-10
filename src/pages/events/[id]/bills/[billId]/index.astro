@@ -2,6 +2,7 @@
 import { actions } from 'astro:actions';
 import AppLayout from '../../../../../layouts/AppLayout.astro';
 import PaymentDetails from '../../../../../components/PaymentDetails.astro';
+import Icon from '../../../../../components/Icon.astro';
 import Notice from '../../../../../components/Notice.astro';
 import { billHeadline, billRateLine, claimantsText, closeHint, guestMessage, itemsSummary, lockedLine, personStatusLabel, portionLine, remindedLine, shareDetail, shareStatusLine, UNCLAIMED_NOTE, yourStatusLine } from '../../../../../lib/bills/copy';
 import { getBillForUser, type BillPersonView, type BillView } from '../../../../../lib/bills/read';
@@ -110,8 +111,8 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
           {bill.hasPhoto && <a class="btn secondary small" href={`${here}/photo`} data-astro-reload>Receipt photo</a>}
           {manage && <a class="btn secondary small" href={`${here}/edit`}>Edit</a>}
           {manage && (
-            <details class="confirm">
-              <summary class="btn secondary small">Delete</summary>
+            <details class="confirm confirm-danger">
+              <summary class="btn secondary small"><Icon name="trash" />Delete</summary>
               <div class="confirm-body">
                 <p>Delete this bill?</p>
                 <form method="POST" action={act}>
@@ -263,7 +264,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                     </div>
                     <div><button class="btn secondary small" type="submit">Add items</button></div>
                   </form>
-                  <details class="confirm confirm-again">
+                  <details class="confirm confirm-danger">
                     <summary class="btn secondary small">Stop splitting by item</summary>
                     <div class="confirm-body">
                       <p>Stop splitting by item? The items and ticks go. Every meal stays as it is, and from then on meals are typed in.</p>
@@ -364,7 +365,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                         <input type="hidden" name="billId" value={bill.id} />
                         <input type="hidden" name="participantId" value={participantOf(person)} />
                         <input class="small-input amount-input" name="meal" inputmode="decimal" autocomplete="off" placeholder={mealPlaceholder} required aria-label={`Meal for ${person.name}`} />
-                        <button class="btn small" type="submit">Enter for them</button>
+                        <button class="btn secondary small" type="submit">Enter for them</button>
                       </form>}
                       {/* An email asking for their meal, once a day (review suggestion 3). */}
                       <form method="POST" action={act}>

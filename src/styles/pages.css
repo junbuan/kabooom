@@ -327,6 +327,15 @@
 .confirm summary { list-style: none; cursor: pointer; }
 .confirm summary::-webkit-details-marker { display: none; }
 .confirm[open] summary { background: var(--tile-hover); }
+/* Red where a toggle opens a question about ending something: quiet red writing on a red wash (a text link just takes the red writing).
+   Written against the toggle as a direct child of the <details> and with the open and hover states spelled out, so each out-ranks
+   .btn.secondary, its :hover and .confirm[open] summary above, and a second step inside the question is left alone. */
+.confirm-danger > summary.btn.secondary { background: var(--danger-tint); color: var(--danger); }
+.confirm-danger[open] > summary.btn.secondary { background: color-mix(in srgb, var(--danger) 5%, var(--danger-tint)); }
+@media (hover: hover) { .confirm-danger > summary.btn.secondary:not([disabled]):hover { background: color-mix(in srgb, var(--danger) 5%, var(--danger-tint)); } }
+.confirm-danger > summary.link-btn { color: var(--danger); }
+.confirm-danger[open] > summary.link-btn { background: none; }
+.confirm-danger > .confirm-body { background: var(--danger-tint); }
 .confirm-body { display: grid; gap: 10px; margin-top: 10px; padding: 14px; border-radius: var(--radius-field); background: var(--panel); }
 .pool { display: grid; gap: 4px; max-width: 420px; padding: 16px 18px; border-radius: var(--radius-paper); background: var(--panel); }
 .pool-line { display: flex; justify-content: space-between; gap: 16px; }
@@ -378,7 +387,7 @@
 .share-settle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 /* Deleting an event sits apart, at the end of its page. */
-.event-delete { display: grid; gap: 10px; justify-items: start; padding-top: 12px; border-top: 1px solid var(--line); }
+.event-delete { display: grid; gap: 10px; justify-items: start; }
 .event-deleted { margin-top: 16px; }
 /* Leaving asks twice: the second question sits inside the first and stands out from it. */
 .confirm-again > .confirm-body { background: var(--tile); }

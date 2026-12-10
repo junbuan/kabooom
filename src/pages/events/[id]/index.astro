@@ -267,7 +267,7 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
                             <button class="link-btn" type="submit" aria-describedby={`option-${option.id}`}>Remove</button>
                           </form>
                         ) : (
-                          <details class="confirm date-confirm">
+                          <details class="confirm confirm-danger date-confirm">
                             <summary class="link-btn" aria-describedby={`option-${option.id}`}>Remove</summary>
                             <div class="confirm-body">
                               <p>{`Remove this date? ${option.count === 1 ? '1 person ticked it' : `${option.count} people ticked it`}, and ${option.count === 1 ? 'their tick goes' : 'their ticks go'} with it.`}</p>
@@ -376,8 +376,8 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
         {!event.you.isOrganiser && (
           <div class="event-delete event-leave">
             {/* Two steps, so leaving is never an accident: Leave event, then Yes, leave, then the button that does it. */}
-            <details class="confirm">
-              <summary class="btn secondary small">Leave event</summary>
+            <details class="confirm confirm-danger">
+              <summary class="btn secondary small"><Icon name="log-out" />Leave event</summary>
               <div class="confirm-body">
                 <p>{`Leave ${event.title}? You won't see it or its bills any more.`}</p>
                 <details class="confirm confirm-again">
@@ -399,8 +399,8 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
           <div class="event-delete">
             {deleteError && <Notice kind="error" role="alert">{deleteError}</Notice>}
             {!event.cancelled && (
-              <details class="confirm" open={cancelError ? true : undefined}>
-                <summary class="btn secondary small">Cancel event</summary>
+              <details class="confirm confirm-danger" open={cancelError ? true : undefined}>
+                <summary class="btn secondary small"><Icon name="x-circle" />Cancel event</summary>
                 <div class="confirm-body">
                   <p>{`Cancel ${event.title}? Everyone in it is told, and it takes no more answers or invitations. Its bills stay, so you can still settle up. This can't be undone.`}</p>
                   <form method="POST" action={actions.events.cancel}>
@@ -412,7 +412,7 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
             )}
             {handOverChoices.length > 0 && (
               <details class="confirm" open={handOverError ? true : undefined}>
-                <summary class="btn secondary small">Hand over organising</summary>
+                <summary class="btn secondary small"><Icon name="swap" />Hand over organising</summary>
                 <div class="confirm-body">
                   <p>{`Hand ${event.title} to someone else? They become its organiser, with everything that comes with it. You stay in it as a member, still Going.`}</p>
                   {handOverError && <p class="auth-error" role="alert">{handOverError}</p>}
@@ -429,8 +429,8 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
                 </div>
               </details>
             )}
-            <details class="confirm" open={deleteError ? true : undefined}>
-              <summary class="btn secondary small">Delete event</summary>
+            <details class="confirm confirm-danger" open={deleteError ? true : undefined}>
+              <summary class="btn secondary small"><Icon name="trash" />Delete event</summary>
               <div class="confirm-body">
                 <p>{`Delete ${event.title}? Its bills and receipt photos are deleted for everyone.`}</p>
                 <form method="POST" action={actions.events.delete}>

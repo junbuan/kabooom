@@ -55,7 +55,7 @@ const { event, inviteLink, newLink, resetError, addresses, inviteError, inviteSu
         : <> Only you see it. <a href={`/events/${event.id}/edit`}>Let members share it</a></>}
     </p>
     {event.you.isOrganiser && (
-    <details class="confirm" open={resetError ? true : undefined}>
+    <details class="confirm confirm-danger" open={resetError ? true : undefined}>
       <summary class="link-btn">Reset link</summary>
       <div class="confirm-body">
         <p>Make a new link? The old one stops working. People already in stay.</p>
@@ -118,7 +118,7 @@ const { event, inviteLink, newLink, resetError, addresses, inviteError, inviteSu
                 <button class="link-btn" type="submit" aria-label={`${invite.sendStatus === 'failed' ? 'Retry' : 'Resend'} ${invite.email}`}>{invite.sendStatus === 'failed' ? 'Retry' : 'Resend'}</button>
               </form>
             )}
-            <details class="confirm invite-remove">
+            <details class="confirm confirm-danger invite-remove">
               <summary class="link-btn" aria-label={`Remove ${invite.email}'s invitation`}>Remove</summary>
               <div class="confirm-body">
                 <p>{`Take back ${invite.email}'s invitation? Its link stops working.`}</p>
