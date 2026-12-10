@@ -118,6 +118,11 @@ export const participants = pgTable('participants', {
    */
   leftAt: at('left_at'),
   leftReason: text('left_reason'),
+  /**
+   * When the person muted this event; null while it isn't. A muted event sends them no emails about changes or reminders, and what
+   * happens in it doesn't count on the bell. It still shows in their Notifications, and money still reaches them.
+   */
+  mutedAt: at('muted_at'),
 }, t => [
   uniqueIndex('participants_event_email_idx').on(t.eventId, t.email),
   uniqueIndex('participants_event_user_idx').on(t.eventId, t.userId).where(sql`${t.userId} is not null`),
@@ -135,6 +140,22 @@ export const eventDateOptions = pgTable('event_date_options', {
   allDay: boolean('all_day').notNull().default(false),
   createdAt: at('created_at').notNull().defaultNow(),
 }, t => [index('event_date_options_event_id_idx').on(t.eventId)]);
+
+/**
+ * What an organiser told everyone in an event ("Post an update"): shown on the event page, newest first, and emailed when posted.
+ * It keeps the author's name as it was, for when their account is gone.
+ */
+export const eventUpdates = pgTable('event_updates', {
+  id: text('id').primaryKey(),
+  eventId: text('event_id').notNull().references(() => events.id, { onDelete: 'cascade' }),
+  authorUserId: text('author_user_id').references(() => user.id, { onDelete: 'set null' }),
+  authorName: text('author_name').notNull(),
+  body: text('body').notNull(),
+  createdAt: at('created_at').notNull().defaultNow(),
+}, t => [
+  index('event_updates_event_idx').on(t.eventId, t.createdAt),
+  check('event_updates_body_length', sql`char_length(${t.body}) between 1 and 1000`),
+]);
 
 /** A member's "I can make it" on a date option. */
 export const eventDateVotes = pgTable('event_date_votes', {

@@ -19,6 +19,17 @@ describe('noticeMessage', () => {
     });
   });
 
+  it('puts what the organiser wrote under their name, a line to a paragraph, and links to the event', () => {
+    const message = noticeMessage({ ...base, kind: 'update_posted', body: 'We meet at the lobby at 6:45.\n\nBring a jacket.' }, 'u-fariq', BASE);
+    expect(message).toEqual({
+      subject: 'Steamboat Night: an update from Aina',
+      headline: 'Aina posted an update on Steamboat Night.',
+      lines: ['We meet at the lobby at 6:45.', 'Bring a jacket.'],
+      link: 'https://kaboom.example/events/e1',
+      linkLabel: 'View event',
+    });
+  });
+
   it('lists the name, date and place that changed, and says when the plan changed too', () => {
     const message = noticeMessage({ ...base, kind: 'event_changed', changes: [
       { field: 'title', from: 'Steamboat', to: 'Steamboat Night' },

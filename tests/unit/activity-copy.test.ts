@@ -211,6 +211,21 @@ describe('an event reminder', () => {
   });
 });
 
+describe('an update the organiser posted', () => {
+  it('names who posted it and quotes the start of it, and leads to the event', () => {
+    const update = row('update_posted', AINA, { note: 'We meet at the lobby at 6:45.' }, { billId: null });
+    expect(activityText(update, FARIQ)).toBe('Aina posted an update on Steamboat Night: “We meet at the lobby at 6:45.”');
+    expect(activityText(update, AINA)).toBe('You posted an update on Steamboat Night: “We meet at the lobby at 6:45.”');
+    expect(activityHref(update)).toBe('/events/e1');
+  });
+
+  it('ends the line with a full stop when the quote does not, and still reads without a quote', () => {
+    expect(activityText(row('update_posted', AINA, { note: 'See the plan' }, { billId: null }), FARIQ)).toBe('Aina posted an update on Steamboat Night: “See the plan”.');
+    expect(activityText(row('update_posted', AINA, { note: 'Bring a jacket and an um…' }, { billId: null }), FARIQ)).toBe('Aina posted an update on Steamboat Night: “Bring a jacket and an um…”');
+    expect(activityText(row('update_posted', AINA, {}, { billId: null }), FARIQ)).toBe('Aina posted an update on Steamboat Night.');
+  });
+});
+
 describe('activityHref', () => {
   it('links to the bill, or to the event once the bill is gone, or nowhere', () => {
     expect(activityHref(row('bill_added', AINA, {}))).toBe('/events/e1/bills/b1');
@@ -303,7 +318,7 @@ describe('activityIcon', () => {
     'event_created', 'event_edited', 'event_cancelled', 'organiser_changed', 'answered', 'invited', 'link_reset', 'left_event', 'removed_from_event',
     'auto_removed', 'date_option_added', 'date_option_removed', 'date_picked', 'bill_added', 'bill_edited', 'bill_deleted', 'meal_entered',
     'meal_entered_for', 'meal_approved', 'meal_sent_back', 'guest_added', 'removed_from_bill', 'put_back', 'bill_closed', 'bill_reopened',
-    'said_paid', 'payment_confirmed', 'marked_paid', 'not_yet', 'payment_undone', 'reminded', 'auto_reminder', 'event_reminder',
+    'said_paid', 'payment_confirmed', 'marked_paid', 'not_yet', 'payment_undone', 'reminded', 'auto_reminder', 'event_reminder', 'update_posted',
   ];
 
   it.each(KINDS)('gives %s a picture that exists', kind => expect(Object.keys(ICON_BODIES)).toContain(activityIcon(kind)));
@@ -315,6 +330,7 @@ describe('activityIcon', () => {
     expect(activityIcon('payment_confirmed')).toBe('banknote');
     expect(activityIcon('auto_reminder')).toBe('clock');
     expect(activityIcon('event_reminder')).toBe('clock');
+    expect(activityIcon('update_posted')).toBe('message');
   });
 });
 

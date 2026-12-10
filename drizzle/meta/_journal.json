@@ -134,6 +134,20 @@
       "when": 1796914048894,
       "tag": "0018_event_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796915291802,
+      "tag": "0019_mute_event",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796922519764,
+      "tag": "0020_event_updates",
+      "breakpoints": true
     }
   ]
 }

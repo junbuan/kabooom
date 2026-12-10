@@ -10,7 +10,7 @@ import { googleMapsLink } from './places';
 /**
  * The email the day before an event: the daily job (at about 9 AM Malaysian time) emails everyone going, or maybe going, to an
  * event that starts tomorrow, with when, where, the plan, a map link and who is going. Someone who turned it off on their Account
- * page is left out. An event whose date is still being voted on, or that was cancelled, is skipped.
+ * page, or who muted the event, is left out (they still count among who is going). An event whose date is still being voted on, or that was cancelled, is skipped.
  *
  * Each person is reminded once per event: their reminder is written down, in a row only one run can write, before the email goes, so
  * a job delivered twice, or two runs at once, never sends one twice. An email that fails is marked failed, and doesn't count, so a
@@ -54,7 +54,7 @@ export async function sendEventReminders(deps: EventReminderDeps, now = new Date
 
   const members = await db.select({
     eventId: participants.eventId, participantId: participants.id, userId: participants.userId, answer: participants.answer, role: participants.role,
-    name: user.name, email: user.email, off: profiles.eventRemindersOff,
+    name: user.name, email: user.email, off: profiles.eventRemindersOff, mutedAt: participants.mutedAt,
   }).from(participants)
     .innerJoin(user, eq(user.id, participants.userId))
     .leftJoin(profiles, eq(profiles.userId, user.id))
@@ -67,7 +67,8 @@ export async function sendEventReminders(deps: EventReminderDeps, now = new Date
     // Who is going: the organiser first, then in the order people were invited.
     const going = [...here.filter(m => m.answer === 'going' && m.role === 'host'), ...here.filter(m => m.answer === 'going' && m.role !== 'host')].map(m => m.name);
     for (const member of here) {
-      if (member.off || member.userId === null) continue;
+      // Someone who muted the event is still on its list of who is going; they just aren't emailed.
+      if (member.off || member.mutedAt || member.userId === null) continue;
       jobs.push({ event, member, going: going.slice(0, GOING_LISTED), goingMore: Math.max(0, going.length - GOING_LISTED) });
     }
   }

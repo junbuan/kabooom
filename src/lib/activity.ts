@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, isNull, lt, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm';
 import type { Db } from './db/client';
 import { activity, participants } from './db/schema';
 import type { Answer, AnswerState } from './events';
@@ -19,7 +19,7 @@ export type ActivityKind =
   | 'meal_entered' | 'meal_entered_for' | 'meal_approved' | 'meal_sent_back' | 'guest_added'
   | 'removed_from_bill' | 'put_back' | 'bill_closed' | 'bill_reopened'
   | 'said_paid' | 'payment_confirmed' | 'marked_paid' | 'not_yet' | 'payment_undone'
-  | 'reminded' | 'auto_reminder' | 'event_reminder';
+  | 'reminded' | 'auto_reminder' | 'event_reminder' | 'update_posted';
 
 /** What a line shows. Every field is optional; each kind uses the ones it needs. */
 export interface ActivityDetails {
@@ -81,12 +81,31 @@ export interface ActivityRow {
 }
 
 /**
+ * What a muted event stops flagging as new: the chatter about it. Money (a bill closed, a payment, a meal sent back, a reminder
+ * to pay), a cancellation, a change of organiser and being taken out of it still count as new. Anything not listed here counts,
+ * so a kind added later is heard until someone decides it is chatter.
+ */
+export const QUIET_WHEN_MUTED: ReadonlySet<ActivityKind> = new Set<ActivityKind>([
+  'event_created', 'event_edited', 'answered', 'invited', 'link_reset', 'left_event',
+  'date_option_added', 'date_option_removed', 'date_picked',
+  'bill_added', 'bill_edited', 'bill_deleted', 'bill_reopened',
+  'meal_entered', 'meal_entered_for', 'meal_approved', 'guest_added', 'removed_from_bill', 'put_back',
+  'event_reminder', 'update_posted',
+]);
+
+/**
  * Writes one line for each distinct recipient. With nobody to tell, it writes nothing. A line about what the recipient did
- * themselves is written already read: it is there to look back on, not to notify.
+ * themselves is written already read: it is there to look back on, not to notify. So is a line of chatter about an event the
+ * recipient has muted: it is listed, but nothing counts it as new.
  */
 export async function recordActivity(db: Db, entry: ActivityEntry, now = new Date()): Promise<void> {
   const recipients = [...new Set(entry.to.filter((id): id is string => typeof id === 'string' && id !== ''))];
   if (recipients.length === 0) return;
+  const muted = entry.eventId && QUIET_WHEN_MUTED.has(entry.kind)
+    ? new Set((await db.select({ userId: participants.userId }).from(participants)
+      .where(and(eq(participants.eventId, entry.eventId), inArray(participants.userId, recipients), isNotNull(participants.mutedAt))))
+      .map(row => row.userId))
+    : new Set<string | null>();
   await db.insert(activity).values(recipients.map(userId => ({
     userId,
     eventId: entry.eventId,
@@ -95,7 +114,7 @@ export async function recordActivity(db: Db, entry: ActivityEntry, now = new Dat
     kind: entry.kind,
     details: { ...entry.details, ...entry.perRecipient?.[userId] } as Record<string, unknown>,
     createdAt: now,
-    readAt: userId === entry.actorUserId ? now : null,
+    readAt: userId === entry.actorUserId || muted.has(userId) ? now : null,
   })));
 }
 

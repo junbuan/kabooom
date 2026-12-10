@@ -13,7 +13,8 @@ import { getPayDetails } from './profiles';
  * the emails. It never throws: a change is made whether or not the email about it goes.
  *
  * Who is left out: the person who made the change, and anyone who turned these emails off on their Account page. Only what
- * changes someone's plans or money is emailed (see `Notice`); answers, each meal and edits to the plan are not.
+ * changes someone's plans or money is emailed (see `Notice`); answers, each meal and edits to the plan are not. A member who
+ * has muted the event is also left out of the news about it (`QUIET_NOTICES`), but never of money, a cancellation or a new organiser.
  */
 
 export interface NoticeDeps { db: Db; mailer: Mailer; baseUrl: string }
@@ -30,6 +31,8 @@ interface Base {
 export type Notice =
   | (Base & { kind: 'date_picked'; when: string })
   | (Base & { kind: 'event_changed'; changes: { field: string; from?: string; to?: string }[] })
+  /** What the organiser wrote under "Post an update", as they wrote it. */
+  | (Base & { kind: 'update_posted'; body: string })
   | (Base & { kind: 'event_cancelled' })
   | (Base & { kind: 'organiser_changed' })
   /** `to` is the people who owe; `amounts` says how much each owes, in sen. */
@@ -40,6 +43,9 @@ export type Notice =
   })
   | (Base & { kind: 'said_paid'; billId: string; billDescription: string; amountSen: number })
   | (Base & { kind: 'meal_sent_back'; billId: string; billDescription: string; note: string | null });
+
+/** The notices a muted event stops sending. Everything else (money, a cancellation, a new organiser) is sent whatever is muted. */
+export const QUIET_NOTICES: ReadonlySet<Notice['kind']> = new Set<Notice['kind']>(['date_picked', 'event_changed', 'update_posted']);
 
 export interface NoticeMessage { subject: string; headline: string; lines: string[]; link: string; linkLabel: string }
 
@@ -63,6 +69,11 @@ export function noticeMessage(notice: Notice, recipientUserId: string, baseUrl: 
       });
       return { subject: `${notice.eventTitle} changed`, headline: `${who} changed ${notice.eventTitle}.`, lines, link: event, linkLabel: 'View event' };
     }
+    case 'update_posted':
+      return {
+        subject: `${notice.eventTitle}: an update from ${who}`, headline: `${who} posted an update on ${notice.eventTitle}.`,
+        lines: notice.body.split('\n').filter(line => line.trim() !== ''), link: event, linkLabel: 'View event',
+      };
     case 'event_cancelled':
       return {
         subject: `${notice.eventTitle} was cancelled`, headline: `${who} cancelled ${notice.eventTitle}.`,
@@ -129,11 +140,12 @@ async function sendAll(deps: NoticeDeps, notices: readonly Notice[]): Promise<vo
   const [accounts, places] = await Promise.all([
     deps.db.select({ id: user.id, email: user.email, off: profiles.noticesOff }).from(user)
       .leftJoin(profiles, eq(profiles.userId, user.id)).where(inArray(user.id, userIds)),
-    deps.db.select({ id: participants.id, eventId: participants.eventId, userId: participants.userId }).from(participants)
+    deps.db.select({ id: participants.id, eventId: participants.eventId, userId: participants.userId, mutedAt: participants.mutedAt }).from(participants)
       .where(inArray(participants.eventId, eventIds)),
   ]);
   const accountOf = new Map(accounts.map(account => [account.id, account]));
   const placeOf = new Map(places.filter(place => place.userId).map(place => [`${place.eventId}:${place.userId}`, place.id]));
+  const mutedIn = new Set(places.filter(place => place.userId && place.mutedAt).map(place => `${place.eventId}:${place.userId}`));
   const payDetails = new Map<string, string>();
 
   const jobs: Job[] = [];
@@ -144,6 +156,7 @@ async function sendAll(deps: NoticeDeps, notices: readonly Notice[]): Promise<vo
     for (const userId of to) {
       const account = accountOf.get(userId);
       if (!account || account.off) continue;
+      if (QUIET_NOTICES.has(notice.kind) && mutedIn.has(`${notice.eventId}:${userId}`)) continue;
       const details = notice.kind === 'bill_closed' && notice.payerUserId ? payDetails.get(notice.payerUserId) ?? '' : '';
       jobs.push({
         to: account.email, userId, participantId: placeOf.get(`${notice.eventId}:${userId}`) ?? null, sentBy: notice.actorUserId,

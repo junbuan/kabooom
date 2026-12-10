@@ -3,10 +3,11 @@ import { z } from 'astro/zod';
 import { addDateOption, pickDate, removeDateOption, setCanMake } from '../lib/date-vote';
 import { getDb } from '../lib/db/client';
 import { siteUrl } from '../lib/env';
-import { cancelEvent, checkEvent, createEvent, deleteEvent, eventFields, eventInputSchema, setAnswer, updateEvent } from '../lib/events';
+import { cancelEvent, checkEvent, createEvent, deleteEvent, eventFields, eventInputSchema, setAnswer, setMuted, updateEvent } from '../lib/events';
 import { inviteByEmail, nudgeUnanswered, removeInvite, retryInvite, type InviteDeps } from '../lib/invites';
 import { handOverOrganiser, leaveEvent, removeMember } from '../lib/membership';
 import { joinByLink, resetJoinLink } from '../lib/join-links';
+import { postUpdate } from '../lib/updates';
 import { getMailer } from '../lib/mail/mailer';
 import type { Notice } from '../lib/notify';
 import { actorOf, runRule } from './errors';
@@ -69,6 +70,21 @@ export const events = {
     handler: async ({ eventId, answer }, context) => {
       await runRule(() => setAnswer(getDb(), actorOf(context), eventId, answer));
     },
+  }),
+  postUpdate: defineAction({
+    accept: 'form',
+    // The rule counts the characters and says how many are allowed; this only keeps a huge paste from being read at all.
+    input: z.object({ eventId: id, body: z.string().max(5_000, 'Keep it to 1,000 characters or fewer.') }),
+    handler: async ({ eventId, body }, context) => {
+      const outbox: Notice[] = [];
+      await runRule(() => postUpdate(getDb(), actorOf(context), eventId, body, new Date(), outbox));
+      await sendNotices(outbox);
+    },
+  }),
+  mute: defineAction({
+    accept: 'form',
+    input: z.object({ eventId: id, muted: z.enum(['yes', 'no']) }),
+    handler: ({ eventId, muted }, context) => runRule(() => setMuted(getDb(), actorOf(context), eventId, muted === 'yes')),
   }),
   addDateOption: defineAction({
     accept: 'form',

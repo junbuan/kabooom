@@ -476,6 +476,10 @@
 .invite-message { margin-top: 4px; }
 .invite-message > summary { cursor: pointer; }
 .invite-message p { margin-top: 4px; overflow-wrap: anywhere; }
+.update-list { display: grid; gap: 14px; margin-top: 12px; padding: 0; list-style: none; }
+.update { display: grid; gap: 2px; padding: 12px 16px; border-radius: 14px; background: var(--panel); }
+.update-meta { font-size: 0.875rem; color: var(--muted); }
+.mute-form { display: grid; gap: 8px; margin-top: 12px; }
 .message-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 /* Always rendered, even empty: a live region that only appears with its text is often not read out. */
 .link-status { flex-basis: 100%; min-height: 1.2em; font-size: 0.875rem; color: var(--body-text); }

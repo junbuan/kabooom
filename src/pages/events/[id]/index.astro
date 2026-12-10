@@ -19,6 +19,7 @@ import { RuleError } from '../../../lib/errors';
 import { getEventForUser, type EventView } from '../../../lib/events';
 import { summariseInvites, summariseNudge } from '../../../lib/invites';
 import { actionErrorMessage, SOMETHING_WRONG } from '../../../lib/messages';
+import { listUpdates, UPDATE_MAX } from '../../../lib/updates';
 import { googleMapsLink } from '../../../lib/places';
 
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
@@ -55,6 +56,22 @@ const joinResult = Astro.getActionResult(actions.events.answer);
 if (joinResult && !joinResult.error) return Astro.redirect(here);
 // An answer that wasn't taken says why, rather than leaving the old answer showing with no explanation.
 const answerError = joinResult?.error ? actionErrorMessage(joinResult.error) : undefined;
+// Posting an update lands on a fresh copy of the page, which says so; one that was refused comes back holding what was typed.
+const postResult = Astro.getActionResult(actions.events.postUpdate);
+if (postResult && !postResult.error) return Astro.redirect(`${here}?posted=1`);
+const posted = Astro.url.searchParams.get('posted') === '1';
+let updateText = '';
+let updateError: string | undefined;
+if (postResult?.error) {
+  const sent = (await Astro.request.clone().formData()).get('body');
+  if (typeof sent === 'string') updateText = sent;
+  updateError = isInputError(postResult.error) ? postResult.error.fields.body?.[0] ?? SOMETHING_WRONG : actionErrorMessage(postResult.error);
+}
+// Muting and unmuting land on a fresh copy of the page, which says which it is now; a refusal says why.
+const muteResult = Astro.getActionResult(actions.events.mute);
+if (muteResult && !muteResult.error) return Astro.redirect(`${here}?muted=${muteResult.data.muted ? 1 : 0}`);
+const muteError = muteResult?.error ? actionErrorMessage(muteResult.error) : undefined;
+const muteSaid = Astro.url.searchParams.get('muted');
 const retryResult = Astro.getActionResult(actions.events.retryInvite);
 if (retryResult && !retryResult.error) return Astro.redirect(here);
 // Nudging everyone, and taking an invitation back, land on a fresh copy of the page, which says what happened (review F6).
@@ -99,9 +116,9 @@ try {
 
 // Members see the vote and the bills (spec §6); someone who hasn't answered yet only sees that the date is still to be
 // decided. Both are read at once.
-const [vote, billList] = event.you.joined
-  ? await Promise.all([event.dateVoteOpen ? getDateVote(getDb(), user, event.id) : null, listBillsForEvent(getDb(), user, event.id)])
-  : [null, null];
+const [vote, billList, updates] = event.you.joined
+  ? await Promise.all([event.dateVoteOpen ? getDateVote(getDb(), user, event.id) : null, listBillsForEvent(getDb(), user, event.id), listUpdates(getDb(), event.id)])
+  : [null, null, []];
 const optionCount = vote?.options.length ?? 0;
 const optionsNote = optionCount > 0 ? `${optionCount} ${optionCount === 1 ? 'option' : 'options'}` : '';
 // Times are Malaysian time: said once, where a time is shown (review F12).
@@ -176,9 +193,11 @@ const canAddToCalendar = event.you.joined && !event.dateVoteOpen && !event.cance
   <div class="event-page">
     <header class="event-head" data-morph-dest={`event-${event.id}`}>
       <h1 class="page-title" data-morph-title>{event.title}</h1>
-      {(event.cancelled || event.ended) && (
+      {(event.cancelled || event.ended || event.you.muted) && (
         <p class="tile-tags">
-          {event.cancelled ? <span class="tag tag-cancelled">Cancelled</span> : <span class="tag">Ended</span>}
+          {event.cancelled && <span class="tag tag-cancelled">Cancelled</span>}
+          {!event.cancelled && event.ended && <span class="tag">Ended</span>}
+          {event.you.muted && <span class="tag">Muted</span>}
         </p>
       )}
       <p class="event-when">{whenText} · <a class="place-link" href={mapLink} target="_blank" rel="noopener noreferrer">{event.place}</a></p>
@@ -210,6 +229,21 @@ const canAddToCalendar = event.you.joined && !event.dateVoteOpen && !event.cance
           : <AnswerButtons action={actions.events.answer.queryString} current={event.you.answer} hidden={{ eventId: event.id }} />}
       {event.ended && !event.cancelled && !event.you.isOrganiser && (
         <p class="event-note">This event has ended. You can still change your answer: only people going are on its bills.</p>
+      )}
+      {event.you.joined && (
+        <form class="mute-form" method="POST" action={actions.events.mute}>
+          <input type="hidden" name="eventId" value={event.id} />
+          <input type="hidden" name="muted" value={event.you.muted ? 'no' : 'yes'} />
+          {muteSaid === '1' && event.you.muted && <p class="notice" role="status">Event muted.</p>}
+          {muteSaid === '0' && !event.you.muted && <p class="notice" role="status">Event unmuted. You'll hear about it again.</p>}
+          {muteError && <p class="notice notice-error" role="alert">{muteError}</p>}
+          <p class="event-note" id="mute-hint">
+            {event.you.muted
+              ? "You've muted this event: no emails or new-notification dots for it, not even the day-before reminder. It still shows in Notifications, and money you owe and cancellations still reach you."
+              : 'Mute it to stop its emails and new-notification dots. It still shows in Notifications, and money you owe and cancellations still reach you.'}
+          </p>
+          <div><button class="btn secondary small" type="submit" aria-describedby="mute-hint">{event.you.muted ? 'Unmute this event' : 'Mute this event'}</button></div>
+        </form>
       )}
     </section>
 
@@ -306,6 +340,40 @@ const canAddToCalendar = event.you.joined && !event.dateVoteOpen && !event.cance
               </form>
             </div>
           </details>
+        )}
+
+        {(updates.length > 0 || (event.you.isOrganiser && !event.cancelled)) && (
+          <section class="event-section" aria-labelledby="updates-heading">
+            <h2 id="updates-heading">Updates</h2>
+            {posted && <p class="notice" role="status">Posted. Everyone in the event has been told.</p>}
+            {event.you.isOrganiser && !event.cancelled && (
+              <details class="confirm update-post" open={updateError ? true : undefined}>
+                <summary class="btn secondary small">Post an update</summary>
+                <div class="confirm-body">
+                  <form class="auth-form" method="POST" action={actions.events.postUpdate}>
+                    <input type="hidden" name="eventId" value={event.id} />
+                    <div class="field">
+                      <label for="update-body">What's new</label>
+                      <textarea id="update-body" name="body" rows="4" required autocomplete="off" aria-invalid={updateError ? 'true' : undefined} aria-describedby={updateError ? 'update-hint update-error' : 'update-hint'}>{updateText}</textarea>
+                      <p class="field-hint" id="update-hint">{`Everyone in the event is emailed this, and it stays here. Up to ${UPDATE_MAX.toLocaleString('en-US')} characters.`}</p>
+                      <p class="field-error" id="update-error">{updateError}</p>
+                    </div>
+                    <div><button class="btn" type="submit">Post and email everyone</button></div>
+                  </form>
+                </div>
+              </details>
+            )}
+            {updates.length > 0 && (
+              <ul class="update-list">
+                {updates.map(update => (
+                  <li class="update">
+                    <p class="update-meta">{update.authorName} · {formatEventWhen({ startsAt: update.createdAt, endsAt: null, allDay: false })}</p>
+                    <PlanText text={update.body} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         )}
 
         {event.plan && (

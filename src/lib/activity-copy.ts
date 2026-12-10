@@ -49,6 +49,8 @@ export function activityIcon(kind: ActivityKind): IconName {
       return 'banknote';
     case 'reminded': case 'auto_reminder': case 'event_reminder':
       return 'clock';
+    case 'update_posted':
+      return 'message';
   }
 }
 
@@ -164,6 +166,9 @@ export function activityText(row: ActivityRow, viewerId: string): string {
       return `Kaboom emailed you a reminder: you owe ${money(d.amountSen)}.`;
     case 'event_reminder':
       return `${event} is tomorrow: ${d.when}.`;
+    case 'update_posted':
+      // The quote closes the line when it already ends a sentence (or was cut short), so there is no full stop after the quote mark.
+      return d.note ? `${actor} posted an update on ${event}: “${d.note}”${/[.!?…]$/.test(d.note) ? '' : '.'}` : `${actor} posted an update on ${event}.`;
   }
 }
 

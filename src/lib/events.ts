@@ -126,7 +126,7 @@ export interface EventView extends EventWhen {
   /** The plan or itinerary; '' unless you have joined (spec §6.5). */
   plan: string;
   /** `joined` means the actor has answered, whatever they answered: they're a member (spec §6.2.1). */
-  you: { participantId: string; isOrganiser: boolean; joined: boolean; answer: AnswerState };
+  you: { participantId: string; isOrganiser: boolean; joined: boolean; answer: AnswerState; /** You turned this event's emails and new-notification dots off. */ muted: boolean };
   /** Empty unless you have answered. Going first (the organiser first), then Maybe, then Can't go. */
   members: EventMember[];
   /** Invited people who haven't joined yet; 0 unless you have joined. */
@@ -394,7 +394,7 @@ export async function getEventForUser(db: Db, actor: SessionUser, eventId: strin
     place: event.location,
     organiserName: found.organiserName ?? '',
     plan: '',
-    you: { participantId: me.id, isOrganiser, joined, answer: me.answer as AnswerState },
+    you: { participantId: me.id, isOrganiser, joined, answer: me.answer as AnswerState, muted: me.mutedAt !== null },
     members: [],
     waitingCount: 0,
     invites: [],
@@ -514,6 +514,21 @@ export async function setAnswer(db: Db, actor: SessionUser, eventId: string, ans
       to: [actor.id, event.hostId],
     }, now);
   });
+}
+
+/**
+ * Mutes an event for the actor alone, or lets it through again. A muted event sends them none of its chatter: no emails about a
+ * date picked, a change, an update or the day before, and its notifications arrive already read (see `QUIET_WHEN_MUTED` in
+ * activity.ts and `QUIET_NOTICES` in notify.ts for what that covers). It still shows in Notifications, and money they owe, a
+ * cancellation and a change of organiser still reach them. What anyone else sees or is sent never changes. Muting twice is fine.
+ */
+export async function setMuted(db: Db, actor: SessionUser, eventId: string, muted: boolean, now = new Date()): Promise<{ muted: boolean }> {
+  const row = await myRow(db, actor, eventId);
+  const me = memberContext(eventId, row);
+  if ((row?.mutedAt != null) !== muted) {
+    await db.update(participants).set({ mutedAt: muted ? now : null }).where(eq(participants.id, me.participantId));
+  }
+  return { muted };
 }
 
 /**
