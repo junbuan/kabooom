@@ -51,9 +51,9 @@ html, body { margin: 0; width: 1200px; height: 630px; background: ${CREAM}; over
 }
 
 /** What is in a picture, read back in the browser: whether its corners are solid green and, for a maskable icon, whether anything but green lies outside the safe circle. */
-async function inspect(page, file, size, safeCircle) {
+async function inspect(page, file, safeCircle) {
   const png = readFileSync(file).toString('base64');
-  return page.evaluate(async ({ png, size, safeCircle, green }) => {
+  return page.evaluate(async ({ png, safeCircle, green }) => {
     const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
     const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
     context.drawImage(bitmap, 0, 0);
@@ -67,13 +67,13 @@ async function inspect(page, file, size, safeCircle) {
         for (let x = 0; x < width; x++) if (Math.hypot(x + 0.5 - width / 2, y + 0.5 - height / 2) > 0.4 * width && !isGreen(x, y)) strays++;
     }
     return { width, height, corners, strays };
-  }, { png, size, safeCircle, green: GREEN });
+  }, { png, safeCircle, green: GREEN });
 }
 
 async function check(page) {
   let bad = 0;
   for (const { file, size, safeCircle } of icons) {
-    const { width, height, corners, strays } = await inspect(page, file, size, safeCircle);
+    const { width, height, corners, strays } = await inspect(page, file, safeCircle);
     const problems = [
       width !== size || height !== size ? `is ${width}×${height}, not ${size}×${size}` : null,
       corners ? null : 'has corners that are not solid green (a tile inside a tile, or a see-through edge)',
