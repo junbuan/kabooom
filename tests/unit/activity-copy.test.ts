@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { ActivityDetails, ActivityKind, ActivityRow } from '../../src/lib/activity';
-import { activityHref, activityIcon, activityText, dayLabel, foldAnswerChanges, timeLabel, todoText } from '../../src/lib/activity-copy';
+import { activityHref, activityIcon, activityText, dayLabel, foldAnswerChanges, timeLabel, todoIcon, todoText } from '../../src/lib/activity-copy';
 import { ICON_BODIES } from '../../src/lib/icons';
 
 /** How Notifications (once Activity) words each line, from the viewer's side (spec §6.5, §6.6). */
@@ -271,6 +271,17 @@ describe('todoText', () => {
 });
 
 // Review U6: Ben's three changes of answer were three lines in Aina's log.
+describe('todoIcon', () => {
+  it.each([
+    ['owe', 'arrow-up-right'],
+    ['confirm', 'check-circle'],
+    ['approve', 'check-circle'],
+    ['enter_meal', 'pencil'],
+    ['close', 'check'],
+    ['vote', 'calendar'],
+  ] as const)('%s wears %s', (kind, icon) => expect(todoIcon(kind)).toBe(icon));
+});
+
 describe('foldAnswerChanges', () => {
   const change = (actor: string, answer: 'going' | 'maybe' | 'declined', previous: 'going' | 'maybe' | 'declined' | 'invited', more: Partial<ActivityRow> = {}) =>
     row('answered', actor, { answer, previous }, more);

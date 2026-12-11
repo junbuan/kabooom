@@ -156,6 +156,16 @@ function dayText(at: Date, thisYear: number): string {
   return Number(parts.year) === thisYear ? day : `${day} ${parts.year}`;
 }
 
+/**
+ * An event's date as its ticket stub shows it, in Malaysian time: the weekday, the day and the month, with the year only when it
+ * isn't `now`'s (so "Feb 2027" is how a date in another year reads).
+ */
+export function stubDate(at: Date, now = new Date()): { weekday: string; day: string; month: string } {
+  const parts = partsOf(dayFormat, at);
+  const month = Number(parts.year) === malaysian(now).year ? parts.month : `${parts.month} ${parts.year}`;
+  return { weekday: parts.weekday, day: parts.day, month };
+}
+
 /** "7:00 PM". */
 function timeText(at: Date): string {
   const parts = partsOf(timeFormat, at);

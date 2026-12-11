@@ -129,6 +129,22 @@ test('the organiser edits an event, and nobody else can', async ({ browser, page
   expect((await page.goto(`${url}/edit`))?.status()).toBe(404);
 });
 
+// A summary is a notice, and its colour agrees with its words: green only when somebody was invited.
+test('an invitation summary is green when somebody was invited, amber when an address needs fixing and blue when there was nothing to do', async ({ browser }) => {
+  const { page: host } = await organiserWithEvent(browser);
+  const send = async (addresses: string) => {
+    await host.getByLabel('Email addresses').fill(addresses);
+    await host.getByRole('button', { name: 'Send invitations' }).click();
+  };
+  const friend = uniqueEmail('friend');
+  await send('not-an-email');
+  await expect(host.locator('.notice-warn', { hasText: '1 not a valid email' })).toBeVisible();
+  await send(friend);
+  await expect(host.locator('.notice-done', { hasText: '1 invited' })).toBeVisible();
+  await send(friend);
+  await expect(host.locator('.notice-info', { hasText: '1 already invited' })).toBeVisible();
+});
+
 test('a friend joins through the emailed link', async ({ browser }) => {
   const { page: host, url } = await organiserWithEvent(browser);
   const friend = uniqueEmail('friend');
@@ -323,6 +339,8 @@ test('the organiser can send an invitation again after ten minutes, take one bac
   await expect(host.getByText('An invitation can be sent again 10 minutes after it went out, with a new link.')).toBeVisible();
   await host.getByRole('button', { name: 'Nudge everyone' }).click();
   await expect(host.getByText('All 2 invitations were sent less than 10 minutes ago. Try again a little later.')).toBeVisible();
+  // Nothing went out, and nothing is wrong: that is information, not a tick.
+  await expect(host.locator('.notice-info', { hasText: 'Try again a little later.' })).toBeVisible();
   expect(await mailsTo(a, ' invited you to ')).toHaveLength(1);
 
   // Ten minutes on, each can go again, with a new link that replaces the old.
@@ -337,6 +355,7 @@ test('the organiser can send an invitation again after ten minutes, take one bac
   // Nudging everyone sends only what is due: b, not a, who has just been sent one.
   await host.getByRole('button', { name: 'Nudge everyone' }).click();
   await expect(host.getByText('Sent 1 invitation again. 1 more was sent less than 10 minutes ago, so it was left.')).toBeVisible();
+  await expect(host.locator('.notice-done', { hasText: 'Sent 1 invitation again.' })).toBeVisible();
   expect(await mailsTo(b, ' invited you to ')).toHaveLength(2);
   expect(await mailsTo(a, ' invited you to ')).toHaveLength(2);
 

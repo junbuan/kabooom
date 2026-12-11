@@ -1,0 +1,121 @@
+/*
+ * The landing page: the tagline in three steps beside a bill that splits itself. The bill is the one bold thing on the page, a slip
+ * (paper.css) that visitors can tick through; everything around it stays quiet.
+ */
+.landing { display: grid; gap: clamp(28px, 4vw, 48px); }
+.landing-hero { display: grid; gap: 44px; align-items: start; }
+@media (min-width: 900px) {
+  .landing-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 27rem); gap: 72px; }
+  /* The tagline starts at the top, beside the slip, so the way in is on the first screen of a laptop. */
+  .hero-copy { padding-top: clamp(24px, 4vw, 64px); }
+}
+.hero-copy { display: grid; gap: 24px; justify-items: start; }
+
+/* The way in: one clear button, and what signing in takes under it (said again at the end of the page). */
+.landing-cta { display: grid; gap: 10px; justify-items: start; }
+.landing-note { max-width: 36ch; font-size: var(--text-sm); color: var(--body-text); }
+.landing-note a { color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
+.landing-end { display: grid; gap: 12px; justify-items: start; padding: 28px 24px; border-radius: 24px; background: var(--tile); }
+.landing-end h2 { font-size: var(--title-md); line-height: 1.15; }
+.landing-end p:not(.landing-note) { color: var(--body-text); }
+
+/* Plan it, Split it, Settle it: the poster's three steps, each a shade darker and a step further in, so the sequence reads as stairs. */
+.tagline { font-size: var(--title-xl); line-height: .98; letter-spacing: var(--track-display); }
+.tagline span { display: block; }
+.tagline .t1 { color: var(--tagline-1); }
+.tagline .t2 { padding-left: .4em; color: var(--tagline-2); }
+.tagline .t3 { padding-left: .8em; color: var(--tagline-3); }
+/* The dots between the phrases stay in the heading's text (a link preview and a search result read it as one line), but the steps do not need them. */
+.tagline .dot { display: none; }
+.pitch { max-width: 36ch; font-size: clamp(1.125rem, 2.3vw, 1.3125rem); line-height: 1.5; color: var(--body-text); }
+
+/* What Kaboom does: plain text, ruled, in as many columns as fit. */
+.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 0 56px; margin: clamp(28px, 6vw, 64px) 0 0; padding: 0; list-style: none; }
+.feature { padding: 22px 0 28px; border-top: 1px solid var(--line-strong); }
+.feature-icon { display: block; width: 28px; height: 28px; margin-bottom: 12px; color: var(--brand); }
+.feature h2 { font-size: var(--title-sm); line-height: 1.2; }
+.feature p { margin-top: 8px; max-width: 38ch; color: var(--body-text); }
+
+/* The live split. */
+.split-demo { display: grid; gap: 14px; min-width: 0; container-type: inline-size; }
+.demo-slip { display: grid; gap: 18px; padding: 22px 18px 28px; }
+@media (min-width: 420px) { .demo-slip { padding: 24px 24px 30px; } }
+.demo-head { display: grid; gap: 4px; }
+.demo-title { font-family: var(--display); font-size: var(--title-md); line-height: 1.1; }
+.demo-hint { font-size: var(--text-sm); color: var(--muted); }
+
+/* One friend at a time ticks the dishes they had: three buttons, the chosen one outlined. */
+.demo-friends { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.demo-friend {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 10px 4px 8px;
+  border: 2px solid transparent;
+  border-radius: var(--radius-field);
+  background: var(--tile);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color .2s var(--ease-out), border-color .2s var(--ease-out);
+}
+.demo-friend[aria-pressed="true"] { border-color: var(--ink); background: var(--surface); }
+@media (hover: hover) { .demo-friend:not([aria-pressed="true"]):hover { background: var(--tile-hover); } }
+.demo-friend:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* A friend is a disc with their initial, in a fixed colour wherever they appear: the picker, a dish, a bar, a share. */
+[data-friend="aina"] { --friend: var(--friend-1); --on-friend: var(--on-friend-1); }
+[data-friend="fariq"] { --friend: var(--friend-2); --on-friend: var(--on-friend-2); }
+[data-friend="mei"] { --friend: var(--friend-3); --on-friend: var(--on-friend-3); }
+.disc { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--friend); color: var(--on-friend); font-size: var(--text-sm); font-weight: 600; line-height: 1; }
+.mini-disc { width: 14px; height: 14px; border-radius: 50%; background: var(--friend); }
+
+.demo-dishes { display: grid; min-width: 0; margin: 0; padding: 0; border: 0; }
+.demo-dishes legend { margin-bottom: 4px; padding: 0; font-weight: 600; }
+.demo-dish {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  padding: 7px 0;
+  min-height: 48px;
+  border-bottom: 1px dashed var(--line-strong);
+  cursor: pointer;
+}
+.demo-dish input { width: 22px; height: 22px; accent-color: var(--strong); }
+.dish-name { overflow-wrap: anywhere; }
+.dish-price { font-size: var(--text-sm); color: var(--body-text); }
+/* Who has the dish, under its name: faces, so a dish several people had shows the split before the sums do. */
+.dish-who { grid-column: 2 / -1; display: flex; gap: 4px; min-height: 14px; margin-top: 4px; }
+.dish-who:empty::after { content: "Nobody yet"; font-size: var(--text-xs); line-height: 14px; color: var(--muted); }
+/* Wide enough, the faces sit beside the price and each dish is one line tall. */
+@container (min-width: 21rem) {
+  .demo-dish { grid-template-columns: 22px minmax(0, 1fr) auto 4.75rem; }
+  .dish-who { grid-column: 3; grid-row: 1; justify-content: flex-end; margin-top: 0; }
+  .dish-price { grid-column: 4; grid-row: 1; text-align: right; }
+}
+
+.demo-sums { display: grid; gap: 4px; padding-top: 2px; }
+.demo-sum { display: flex; justify-content: space-between; gap: 12px; font-size: var(--text-sm); color: var(--body-text); }
+.demo-sum-total { font-family: var(--display); font-size: var(--title-sm); color: var(--ink); }
+.demo-note { font-size: var(--text-sm); color: var(--muted); }
+
+/* The split as one bar, a stretch for each friend; the stretches slide to their new size when a dish changes hands. */
+.demo-bar { display: flex; gap: 2px; height: 12px; overflow: hidden; border-radius: 99px; background: var(--line); }
+.demo-seg { flex: 1 1 0; min-width: 0; background: var(--friend); transition: flex-grow .5s var(--ease-out); }
+.demo-label { margin-bottom: -10px; font-weight: 600; }
+.demo-shares { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.demo-share { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; column-gap: 12px; min-height: 52px; }
+.share-who { display: grid; justify-items: start; gap: 2px; min-width: 0; }
+.share-name { overflow-wrap: anywhere; font-weight: 500; }
+/* The odd sen that rounding leaves over is the one thing the highlight colour marks. */
+.share-extra { padding: 0 8px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-size: var(--text-xs); font-weight: 600; line-height: 1.5; }
+.share-amount { font-family: var(--display); font-size: var(--title-sm); line-height: 1.1; color: var(--ink); border-radius: 6px; }
+.share-amount.flash { animation: share-flash .8s var(--ease-out); }
+@keyframes share-flash { from { background: color-mix(in srgb, var(--accent) 60%, transparent); } to { background: transparent; } }
+.demo-proof { font-size: var(--text-sm); color: var(--body-text); }
+.demo-caption { font-size: var(--text-sm); color: var(--muted); }

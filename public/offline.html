@@ -8,11 +8,24 @@
   <meta name="theme-color" content="#1B1D15" media="(prefers-color-scheme: dark)" />
   <meta name="robots" content="noindex" />
   <title>You're offline · Kaboom</title>
+  <!-- The choice made with the light and dark button on the site, before anything paints. The page is on the same address as the site, so it can read it. -->
+  <script>
+    (() => {
+      let theme = null;
+      try { theme = localStorage.getItem('theme'); } catch {}
+      if (theme !== 'dark' && theme !== 'light') return;
+      document.documentElement.dataset.theme = theme;
+      for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.setAttribute('content', theme === 'dark' ? '#1B1D15' : '#FDF7EA');
+    })();
+  </script>
   <!-- Shown by the service worker (sw.js) when a page can't be fetched. It stands on its own: nothing it needs is kept except this file. -->
   <style>
     :root { --bg: #FDF7EA; --ink: #3C3C2A; --body-text: #4A4936; --strong: #364224; --on-strong: #FDF7EA; --focus: #1D6FE0; }
+    /* Dark when the visitor chose dark on the site (the script above), or while they chose nothing and their device is set to dark. */
+    :root[data-theme="light"] { color-scheme: light; }
+    :root[data-theme="dark"] { color-scheme: dark; --bg: #1B1D15; --ink: #F3ECDA; --body-text: #E0D9C4; --strong: #E9DDBF; --on-strong: #1B1D15; --focus: #7DB3FF; }
     @media (prefers-color-scheme: dark) {
-      :root { --bg: #1B1D15; --ink: #F3ECDA; --body-text: #E0D9C4; --strong: #E9DDBF; --on-strong: #1B1D15; --focus: #7DB3FF; }
+      :root:not([data-theme]) { color-scheme: dark; --bg: #1B1D15; --ink: #F3ECDA; --body-text: #E0D9C4; --strong: #E9DDBF; --on-strong: #1B1D15; --focus: #7DB3FF; }
     }
     * { box-sizing: border-box; }
     html { background: var(--bg); }
@@ -46,10 +59,18 @@
 </head>
 <body>
   <main>
-    <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">
-      <circle cx="22" cy="22" r="18" fill="#CCB496" opacity=".95" />
-      <circle cx="42" cy="22" r="18" fill="#7E785A" opacity=".9" />
-      <circle cx="32" cy="40" r="17" fill="#605C42" stroke="#CCB496" stroke-width="2" />
+    <svg viewBox="0 0 512 512" aria-hidden="true" focusable="false">
+      <rect width="512" height="512" rx="112" fill="#364224" />
+      <g transform="rotate(-8 256 256)">
+        <path fill="#FDF7EA" d="M96 150H168A28 28 0 0 0 224 150H416A24 24 0 0 1 440 174V338A24 24 0 0 1 416 362H224A28 28 0 0 0 168 362H96A24 24 0 0 1 72 338V174A24 24 0 0 1 96 150Z" />
+        <line x1="196" y1="192" x2="196" y2="320" stroke="#CCB496" stroke-width="9" stroke-dasharray="1 22" stroke-linecap="round" />
+        <g stroke="#364224" stroke-width="40" stroke-linecap="round" stroke-linejoin="round" fill="none">
+          <path d="M284 190V322" />
+          <path d="M284 268L366 192" />
+          <path d="M318 242L372 322" />
+        </g>
+        <circle cx="132" cy="256" r="30" fill="#F6A426" />
+      </g>
     </svg>
     <h1>You're offline</h1>
     <p>Kaboom needs a connection to show your events and bills. Check your signal, then try again. Nothing you saved has gone anywhere.</p>

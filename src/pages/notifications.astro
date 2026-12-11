@@ -4,8 +4,9 @@ import AppLayout from '../layouts/AppLayout.astro';
 import AnswerButtons from '../components/AnswerButtons.astro';
 import EventTile from '../components/EventTile.astro';
 import Icon from '../components/Icon.astro';
+import Notice from '../components/Notice.astro';
 import { listActivity, type ActivityRow } from '../lib/activity';
-import { activityHref, activityIcon, activityText, dayLabel, foldAnswerChanges, timeLabel, todoText } from '../lib/activity-copy';
+import { activityHref, activityIcon, activityText, dayLabel, foldAnswerChanges, timeLabel, todoIcon, todoText } from '../lib/activity-copy';
 import { eventsLeftBy } from '../lib/membership';
 import { actionErrorMessage } from '../lib/messages';
 import { getDb } from '../lib/db/client';
@@ -67,7 +68,7 @@ const billHref = (item: { eventId: string; billId: string }) => `/events/${item.
 <AppLayout title="Notifications">
   {olderPage && <a class="back-link" href={newest}>‹ Newest</a>}
   <h1 class="page-title">Notifications</h1>
-  {error && <p class="notice notice-error activity-alert" role="alert">{error}</p>}
+  {error && <Notice kind="error" class="activity-alert" role="alert">{error}</Notice>}
 
   <div class="event-groups activity">
     {todo.length > 0 && (
@@ -82,12 +83,12 @@ const billHref = (item: { eventId: string; billId: string }) => `/events/${item.
               </li>
             ) : item.kind === 'enter_meal' || item.kind === 'close' || item.kind === 'vote' ? (
               <li>
-                <a class="todo-item todo-link" href={item.kind === 'vote' ? `/events/${item.eventId}` : billHref(item)}>{todoText(item)}</a>
+                <a class="todo-item todo-link" href={item.kind === 'vote' ? `/events/${item.eventId}` : billHref(item)}><Icon name={todoIcon(item.kind)} class="todo-icon" />{todoText(item)}</a>
               </li>
             ) : (
               <li class="todo-item">
                 {/* Each button is described by its line, so "Got it" says whose payment it is. */}
-                <p class="todo-text" id={`todo-${i}`}>{todoText(item)}</p>
+                <p class="todo-text" id={`todo-${i}`}><Icon name={todoIcon(item.kind)} class={item.kind === 'owe' ? 'todo-icon bad' : 'todo-icon'} />{todoText(item)}</p>
                 <div class="todo-actions">
                   {item.kind === 'owe' && (
                     <>

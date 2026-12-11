@@ -5,13 +5,13 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font);
-  line-height: 1.5;
+  font-size: var(--text-md);
+  line-height: var(--leading-body);
   -webkit-font-smoothing: antialiased;
 }
 a { color: inherit; text-decoration: none; }
 img, video, picture { display: block; max-width: 100%; }
-h1, h2, h3 { font-family: var(--display); font-weight: 400; }
-h1, h2, h3 { overflow-wrap: anywhere; }
+h1, h2, h3 { font-family: var(--display); font-weight: 400; overflow-wrap: anywhere; text-wrap: balance; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 ::selection { background: color-mix(in srgb, var(--focus) 30%, transparent); }
 
@@ -37,12 +37,13 @@ html { scroll-padding-top: 72px; }
   .page { padding: 32px 24px calc(66px + 28px + 14px + env(safe-area-inset-bottom)); }
 }
 
-/* Pages without the nav: landing, sign-in, welcome, errors. */
+/* Pages without the nav: landing, sign-in, welcome, errors. The landing page has two columns to fill, so it is wider. */
 .plain {
   max-width: 960px;
   margin: 0 auto;
   padding: 48px 24px 40px;
 }
+.plain.wide { max-width: 1120px; }
 
 /* Every page is at least as tall as the screen, and its content grows to fill it, so the footer is always at the
    bottom: at the bottom of the screen on a short page, after the content on a long one. */

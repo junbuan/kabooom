@@ -179,11 +179,16 @@ test('money is settled from Notifications, and a stale button is explained', asy
   await host.getByLabel('Total').fill('20.00');
   await host.getByLabel('Equally').check();
   await host.getByRole('button', { name: 'Save bill' }).click();
+  // Split equally, nobody waits to be approved: their status is words alone, with no icon.
+  await expect(host.getByRole('row', { name: /Fariq/ }).locator('.status')).toHaveText('On this bill');
+  await expect(host.getByRole('row', { name: /Fariq/ }).locator('.status svg')).toHaveCount(0);
   await host.getByRole('button', { name: 'Close bill' }).click();
   await expect(host.getByText('Fariq RM 10.00')).toBeVisible();
 
   await fariq.goto('/notifications');
   await expect(todo(fariq)).toContainText('You owe Aina RM 10.00 for Boba run (Steamboat Night)');
+  // What you owe is red, an arrow going out.
+  await expect(todo(fariq).locator('svg[data-icon="arrow-up-right"].todo-icon.bad')).toHaveCount(1);
   await expect(recent(fariq)).toContainText('Aina closed Boba run: your share is RM 10.00.');
   await todo(fariq).getByRole('button', { name: "I've paid" }).click();
   // The item is gone once the click has gone through, and not before: only then go on.
@@ -196,6 +201,7 @@ test('money is settled from Notifications, and a stale button is explained', asy
   await host.goto('/notifications');
   await second.goto('/notifications');
   await expect(todo(host)).toContainText('Fariq marked RM 10.00 for Boba run as paid to you');
+  await expect(todo(host).locator('svg[data-icon="check-circle"].todo-icon')).toHaveCount(1);
   await todo(host).getByRole('button', { name: 'Got it' }).click();
   await expect(todo(host)).toHaveCount(0);
   await host.goto('/notifications?mine=1');
@@ -221,6 +227,9 @@ test('a meal is approved from Notifications', async ({ browser }) => {
   await host.getByLabel('Total').fill('275.50');
   await host.getByRole('button', { name: 'Save bill' }).click();
   await expect(host.getByRole('heading', { level: 1, name: 'Haidilao SS15' })).toBeVisible();
+  // A to-do that opens the bill wears its icon too: a pencil for the meal Fariq has yet to enter.
+  await fariq.goto('/notifications');
+  await expect(todo(fariq).getByRole('link', { name: 'Enter your meal on Haidilao SS15' }).locator('svg[data-icon="pencil"].todo-icon')).toHaveCount(1);
   await fariq.goto(host.url());
   await fariq.getByLabel('Your meal').fill('50.00');
   await fariq.getByRole('button', { name: 'Save' }).first().click();
@@ -228,6 +237,7 @@ test('a meal is approved from Notifications', async ({ browser }) => {
 
   await host.goto('/notifications');
   await expect(todo(host)).toContainText('Fariq entered RM 50.00 on Haidilao SS15');
+  await expect(todo(host).locator('svg[data-icon="check-circle"].todo-icon')).toHaveCount(1);
   await todo(host).getByRole('button', { name: 'Approve' }).click();
   // The meal is off the To do once the click has gone through (her own meal is still to enter), and not before: only then go on.
   await expect(todo(host)).not.toContainText('Fariq entered RM 50.00');

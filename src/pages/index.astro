@@ -3,16 +3,20 @@ import AppLayout from '../layouts/AppLayout.astro';
 import PlainLayout from '../layouts/PlainLayout.astro';
 import Icon from '../components/Icon.astro';
 import Logo from '../components/Logo.astro';
+import SplitDemo from '../components/SplitDemo.astro';
 import BillRow from '../components/BillRow.astro';
+import BillTotals from '../components/BillTotals.astro';
 import EventTile from '../components/EventTile.astro';
 import InstallCard from '../components/InstallCard.astro';
 import InvitationList from '../components/InvitationList.astro';
 import NetList from '../components/NetList.astro';
-import { billLine, billStatusLine, totalsLine } from '../lib/bills/copy';
+import Notice from '../components/Notice.astro';
+import { billLine, billStatusLine } from '../lib/bills/copy';
 import { listNetBalances, userKey } from '../lib/bills/net';
 import { listPendingBills } from '../lib/bills/read';
 import { googleEnabled } from '../lib/auth';
 import { getDb } from '../lib/db/client';
+import type { IconName } from '../lib/icons';
 import { listEventsForUser } from '../lib/events';
 
 // One address, two pages: the landing page for visitors, Home for someone signed in (spec §6.2).
@@ -30,13 +34,13 @@ const accountDeleted = Astro.url.searchParams.get('accountDeleted') === '1';
 const signInWays = googleEnabled() ? 'No password: sign in with Google or a 6-digit code emailed to you.' : 'No password: sign in with a 6-digit code emailed to you.';
 
 // Only what works today. Something not built yet is named once, as coming soon; nothing is waiting now.
-const features = [
-  { title: 'Invite by email or link', text: "Send invitations to your friends' inboxes, or share one link in your group chat. Nudge the ones who haven't answered." },
-  { title: "Who's coming", text: "Friends answer Going, Maybe or Can't go in a tap, and you see everyone's answer at a glance." },
-  { title: 'Pick a date together', text: 'Add a few dates, everyone ticks the ones they can make, then you pick one.' },
-  { title: 'Split the bill', text: 'Snap the receipt and everyone enters what they ate, or ticks the dishes they had. Service charge and tax are shared to the sen.' },
-  { title: 'Settle up', text: "See what you owe and how to pay. Tap I've paid, with a photo of the transfer if you like, and the payer confirms. Kaboom emails reminders to anyone who still owes." },
-  { title: 'Notifications', text: "See what's waiting on you and what your friends did, and sort it out right there. Kaboom emails you when a date is picked or a bill closes, and works from your home screen." },
+const features: { icon: IconName; title: string; text: string }[] = [
+  { icon: 'mail', title: 'Invite by email or link', text: "Send invitations to your friends' inboxes, or share one link in your group chat. Nudge the ones who haven't answered." },
+  { icon: 'users', title: "Who's coming", text: "Friends answer Going, Maybe or Can't go in a tap, and you see everyone's answer at a glance." },
+  { icon: 'calendar', title: 'Pick a date together', text: 'Add a few dates, everyone ticks the ones they can make, then you pick one.' },
+  { icon: 'receipt', title: 'Split the bill', text: 'Snap the receipt and everyone enters what they ate, or ticks the dishes they had. Service charge and tax are shared to the sen.' },
+  { icon: 'check-circle', title: 'Settle up', text: "See what you owe and how to pay. Tap I've paid, with a photo of the transfer if you like, and the payer confirms. Kaboom emails reminders to anyone who still owes." },
+  { icon: 'bell', title: 'Notifications', text: "See what's waiting on you and what your friends did, and sort it out right there. Kaboom emails you when a date is picked or a bill closes, and works from your home screen." },
 ];
 ---
 {user ? (
@@ -53,7 +57,7 @@ const features = [
         <div><a class="btn" href="/events/new" data-lift>Create an event</a></div>
       </div>
     ) : (
-      <div class="event-groups">
+      <div class="event-groups home-groups">
         {comingUp.length > 0 && (
           <section class="event-group" aria-labelledby="home-coming-up">
             <div class="section-head">
@@ -77,11 +81,12 @@ const features = [
                     eventTitle={bill.eventTitle}
                     status={billStatusLine(bill)}
                     statusKind={bill.status}
+                    position={bill.position}
                   />
                 </li>
               ))}
             </ul>
-            {totalsLine(pending.youOweSen, pending.owedToYouSen) && <p class="bill-totals">{totalsLine(pending.youOweSen, pending.owedToYouSen)}</p>}
+            <BillTotals youOweSen={pending.youOweSen} owedToYouSen={pending.owedToYouSen} />
             {user && <NetList netted={netted} youKey={userKey(user.id)} />}
           </section>
         )}
@@ -95,27 +100,31 @@ const features = [
     )}
   </AppLayout>
 ) : (
-  <PlainLayout>
+  <PlainLayout wide>
     <div class="landing">
       <Logo />
-      {accountDeleted && <p class="notice" role="status">Your account has been deleted. You're signed out everywhere.</p>}
+      {accountDeleted && <Notice role="status">Your account has been deleted. You're signed out everywhere.</Notice>}
       <header class="landing-hero">
-        {/* The spaces live inside the separators: Astro drops whitespace-only gaps between elements. */}
-        <h1 class="tagline"><span class="t1">Plan it</span><span class="dot"> · </span><span class="t2">Split it</span><span class="dot"> · </span><span class="t3">Settle it</span></h1>
-        <p class="pitch">Kaboom is a free app that helps friends plan outings, split the bill to the sen and settle up.</p>
-        <div class="landing-cta">
-          <a class="btn" href="/signin" data-lift>Get started, it's free</a>
-          <p class="landing-note">{signInWays} <a href="/signin">Already have an account? Sign in</a></p>
+        <div class="hero-copy">
+          {/* The spaces live inside the separators: Astro drops whitespace-only gaps between elements. */}
+          <h1 class="tagline"><span class="t1">Plan it</span><span class="dot"> · </span><span class="t2">Split it</span><span class="dot"> · </span><span class="t3">Settle it</span></h1>
+          <p class="pitch">Kaboom is a free app that helps friends plan outings, split the bill to the sen and settle up.</p>
+          <div class="landing-cta">
+            <a class="btn" href="/signin" data-lift>Get started, it's free</a>
+            <p class="landing-note">{signInWays} <a href="/signin">Already have an account? Sign in</a></p>
+          </div>
         </div>
+        <SplitDemo />
       </header>
-      <section class="tiles" aria-label="What Kaboom does">
+      <ul class="features" aria-label="What Kaboom does">
         {features.map(feature => (
-          <div class="tile" data-lift>
+          <li class="feature">
+            <Icon name={feature.icon} class="feature-icon" />
             <h2>{feature.title}</h2>
             <p>{feature.text}</p>
-          </div>
+          </li>
         ))}
-      </section>
+      </ul>
       {/* The page used to end after the last blurb with nowhere to go: the way in is here again, for someone who has read it all. */}
       <section class="landing-end" aria-labelledby="landing-end-heading">
         <h2 id="landing-end-heading">Plan the next one in Kaboom</h2>

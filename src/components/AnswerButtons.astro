@@ -1,5 +1,6 @@
 ---
 import type { AnswerState } from '../lib/events';
+import Icon from './Icon.astro';
 
 // Going, Maybe or Can't go (spec §6.2.2): one form with three buttons, the current answer pressed.
 interface Props {
@@ -14,13 +15,14 @@ interface Props {
 }
 
 const { action, current, hidden, label = 'Your answer', pendingPath } = Astro.props;
-const ANSWERS = [['going', 'Going'], ['maybe', 'Maybe'], ['declined', "Can't go"]] as const;
+// Each answer has its icon and its ink (green yes, amber maybe, red no), so it is never told by colour alone.
+const ANSWERS = [['going', 'Going', 'check'], ['maybe', 'Maybe', 'help'], ['declined', "Can't go", 'x']] as const;
 ---
 <form class="answer-form" method="POST" action={action} data-pending-answer-path={pendingPath}>
   {Object.entries(hidden).map(([name, value]) => <input type="hidden" name={name} value={value} />)}
   <div class="answer-buttons" role="group" aria-label={label}>
-    {ANSWERS.map(([value, text]) => (
-      <button class="btn secondary small" type="submit" name="answer" value={value} aria-pressed={current === value ? 'true' : 'false'}>{text}</button>
+    {ANSWERS.map(([value, text, icon]) => (
+      <button class="btn secondary small" type="submit" name="answer" value={value} aria-pressed={current === value ? 'true' : 'false'}><Icon name={icon} class={`ink-${value}`} />{text}</button>
     ))}
   </div>
 </form>

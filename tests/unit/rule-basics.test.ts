@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { RuleError, validation, notFound, conflict, limitExceeded } from '../../src/lib/errors';
 import { newId, newInviteToken, hashToken } from '../../src/lib/ids';
-import { summariseInvites, summariseNudge } from '../../src/lib/invites';
+import { inviteSummaryKind, nudgeSummaryKind, summariseInvites, summariseNudge } from '../../src/lib/invites';
 
 describe('rule errors', () => {
   it('carry a kind, and a validation error leads with its first message', () => {
@@ -32,6 +32,34 @@ describe('summarising invitation outcomes', () => {
     [['invited', 'invited', 'already_invited', 'already_member', 'invalid', 'invalid', 'limit'], '2 invited · 1 already invited · 1 already in this event · 2 not valid emails · 1 over the limit'],
     [[], ''],
   ] as const)('%j reads %j', (results, text) => expect(summariseInvites([...results])).toBe(text));
+});
+
+// A summary is a notice, and its colour has to agree with its words: green only when something was done.
+describe('inviteSummaryKind', () => {
+  it.each([
+    [['invited'], 'done'],
+    // Some went out, so it is done: the words go on to say what was left.
+    [['invited', 'invalid'], 'done'],
+    [['invited', 'already_member', 'limit'], 'done'],
+    // Nothing went out, and an address needs another look.
+    [['invalid'], 'warn'],
+    [['limit'], 'warn'],
+    [['already_invited', 'invalid'], 'warn'],
+    // Nothing went out because there was nothing to do.
+    [['already_invited'], 'info'],
+    [['already_member', 'already_invited'], 'info'],
+  ] as const)('%j looks %s', (results, kind) => expect(inviteSummaryKind([...results])).toBe(kind));
+});
+
+describe('nudgeSummaryKind', () => {
+  it.each([
+    [{ sent: 2, waiting: 0 }, 'done'],
+    [{ sent: 1, waiting: 2 }, 'done'],
+    // Nothing went out, and nothing is wrong: they were all sent too recently, or nobody is waiting. That is something to know, not to fix.
+    [{ sent: 0, waiting: 3 }, 'info'],
+    [{ sent: 0, waiting: 1 }, 'info'],
+    [{ sent: 0, waiting: 0 }, 'info'],
+  ] as const)('%j looks %s', (outcome, kind) => expect(nudgeSummaryKind(outcome)).toBe(kind));
 });
 
 describe('summariseNudge', () => {

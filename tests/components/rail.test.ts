@@ -37,5 +37,10 @@ describe('Rail', () => {
   it('hides the indicator on a page outside the nav', async () => {
     expect(await render(Rail, { current: null })).toMatch(/class="indicator"[^>]+data-hidden/);
   });
-  it('has no theme button', async () => expect(await render(Rail, { current: 'home' })).not.toContain('theme-btn'));
+  it('has the light and dark button under the nav, outside it, so it is never counted among the pages', async () => {
+    const html = await render(Rail, { current: 'home' });
+    expect(html.match(/theme-btn/g)).toHaveLength(1);
+    expect(html.indexOf('theme-btn')).toBeGreaterThan(html.indexOf('</nav>'));
+    expect(html).toMatch(/<button[^>]+aria-label="Dark mode"/);
+  });
 });

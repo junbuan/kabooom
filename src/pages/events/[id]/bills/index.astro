@@ -4,7 +4,8 @@ import AppLayout from '../../../../layouts/AppLayout.astro';
 import BillRow from '../../../../components/BillRow.astro';
 import Icon from '../../../../components/Icon.astro';
 import NetList from '../../../../components/NetList.astro';
-import { billCountText, billLine, billStatesLine, billStatusLine, debtLine, debtNote, settledNote, settleOffers, youOweNote } from '../../../../lib/bills/copy';
+import Notice from '../../../../components/Notice.astro';
+import { billCountText, billLine, billStatesLine, billStatusLine, debtLine, debtNote, settledKind, settledNote, settleOffers, youOweNote } from '../../../../lib/bills/copy';
 import { getBillsDashboard, type BillsDashboard } from '../../../../lib/bills/read';
 import { billsSummaryText } from '../../../../lib/bills/summary';
 import { getDb } from '../../../../lib/db/client';
@@ -30,6 +31,7 @@ if (settleResult && !settleResult.error) {
 const settleError = settleResult?.error ? actionErrorMessage(settleResult.error) : undefined;
 const settledCount = Number(Astro.url.searchParams.get('settled'));
 const settledAs = Astro.url.searchParams.get('as');
+const settledLook = settledKind(settledCount);
 const settledSaid = Astro.url.searchParams.has('settled') && Number.isInteger(settledCount) && settledCount >= 0 && (settledAs === 'paid' || settledAs === 'confirmed' || settledAs === 'marked')
   ? settledNote({ count: settledCount, totalSen: Math.max(0, Math.trunc(Number(Astro.url.searchParams.get('total')) || 0)), as: settledAs })
   : undefined;
@@ -60,8 +62,8 @@ const stats = [
       <a class="btn small" href={`${eventHref}/bills/new`} data-lift><Icon name="plus" /> Add a bill</a>
     </div>
 
-    {settledSaid && <p class="notice" role="status">{settledSaid}</p>}
-    {settleError && <p class="notice notice-error" role="alert">{settleError}</p>}
+    {settledSaid && <Notice kind={settledLook} role="status">{settledSaid}</Notice>}
+    {settleError && <Notice kind="error" role="alert">{settleError}</Notice>}
     {dash.bills.length === 0 ? (
       <p class="empty">No bills yet. Add one when someone pays.</p>
     ) : (
@@ -84,7 +86,7 @@ const stats = [
             <ul class="bill-list">
               {dash.toSort.map(bill => (
                 <li>
-                  <BillRow href={`${eventHref}/bills/${bill.id}`} title={billLine(bill)} status={billStatusLine(bill)} statusKind={bill.status} />
+                  <BillRow href={`${eventHref}/bills/${bill.id}`} title={billLine(bill)} status={billStatusLine(bill)} statusKind={bill.status} position={bill.position} />
                 </li>
               ))}
             </ul>
@@ -131,7 +133,7 @@ const stats = [
           <ul class="bill-list">
             {dash.bills.map(bill => (
               <li>
-                <BillRow href={`${eventHref}/bills/${bill.id}`} title={billLine(bill)} status={billStatusLine(bill)} statusKind={bill.status} />
+                <BillRow href={`${eventHref}/bills/${bill.id}`} title={billLine(bill)} status={billStatusLine(bill)} statusKind={bill.status} position={bill.position} />
               </li>
             ))}
           </ul>

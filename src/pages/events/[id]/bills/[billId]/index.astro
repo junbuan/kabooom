@@ -2,7 +2,9 @@
 import { actions } from 'astro:actions';
 import AppLayout from '../../../../../layouts/AppLayout.astro';
 import PaymentDetails from '../../../../../components/PaymentDetails.astro';
-import { billHeadline, billRateLine, claimantsText, closeHint, guestMessage, includesLine, itemsSummary, lockedLine, mealEstimateLine, mealHint, nextStepOf, personStatusLabel, portionLine, remindedLine, shareDetail, sharePartsText, shareStatusLine, UNCLAIMED_NOTE, yourStatusLine } from '../../../../../lib/bills/copy';
+import Icon from '../../../../../components/Icon.astro';
+import Notice from '../../../../../components/Notice.astro';
+import { billHeadline, billRateLine, claimantsText, closeHint, guestMessage, includesLine, itemsSummary, lockedLine, mealEstimateLine, mealHint, nextStepOf, personStatusIcon, personStatusLabel, portionLine, remindedKind, remindedLine, shareDetail, sharePartsText, shareStatusLine, UNCLAIMED_NOTE, yourStatusLine } from '../../../../../lib/bills/copy';
 import { estimateShare, type ShareParts } from '../../../../../lib/bills/breakdown';
 import { whatsappLink } from '../../../../../lib/share';
 import { getBillForUser, type BillPersonView, type BillView } from '../../../../../lib/bills/read';
@@ -35,8 +37,9 @@ if (acted && !acted.error) {
 const actError = acted?.error ? actionErrorMessage(acted.error) : undefined;
 // A reminder or a nudge sent lands on a fresh copy of the page, which says so.
 const count = (name: string) => Math.max(0, Math.floor(Number(Astro.url.searchParams.get(name))) || 0);
+const remindedOutcome = { reminded: count('reminded'), already: count('already'), failed: count('failed') };
 const reminded = !acted && Astro.url.searchParams.has('reminded')
-  ? remindedLine({ reminded: count('reminded'), already: count('already'), failed: count('failed') })
+  ? remindedLine(remindedOutcome)
   : undefined;
 const nudged = !acted && Astro.url.searchParams.get('nudged') === '1';
 // Items read off the receipt land on a fresh copy of the page, which says so and asks for them to be checked.
@@ -119,10 +122,10 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
   )}
   <div class="bill-page">
     <a class="back-link" href={`/events/${bill.eventId}`}>‹ {bill.eventTitle}</a>
-    {actError && <p class="notice notice-error" role="alert">{actError}</p>}
-    {reminded && <p class="notice" role="status">{reminded}</p>}
-    {nudged && <p class="notice" role="status">Nudge sent.</p>}
-    {itemsRead > 0 && <p class="notice" role="status">{`Read ${itemsRead === 1 ? '1 item' : `${itemsRead} items`} from the receipt. Check them against the photo, and change anything that's wrong under Edit items.`}</p>}
+    {actError && <Notice kind="error" role="alert">{actError}</Notice>}
+    {reminded && <Notice kind={remindedKind(remindedOutcome)} role="status">{reminded}</Notice>}
+    {nudged && <Notice role="status">Nudge sent.</Notice>}
+    {itemsRead > 0 && <Notice kind="warn" role="status">{`Read ${itemsRead === 1 ? '1 item' : `${itemsRead} items`} from the receipt. Check them against the photo, and change anything that's wrong under Edit items.`}</Notice>}
 
     <header class="bill-head">
       <div class="bill-title">
@@ -141,8 +144,8 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
               <summary class="btn secondary small" aria-label="More actions">⋯</summary>
               <div class="more-menu-body">
                 <a class="btn secondary small" href={`${here}/edit`}>Edit</a>
-                <details class="confirm">
-                  <summary class="btn secondary small">Delete</summary>
+                <details class="confirm confirm-danger">
+                  <summary class="btn secondary small"><Icon name="trash" />Delete</summary>
                   <div class="confirm-body">
                     <p>Delete this bill?</p>
                     <form method="POST" action={act}>
@@ -299,7 +302,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                     </div>
                     <div><button class="btn secondary small" type="submit">Add items</button></div>
                   </form>
-                  <details class="confirm confirm-again">
+                  <details class="confirm confirm-danger">
                     <summary class="btn secondary small">Stop splitting by item</summary>
                     <div class="confirm-body">
                       <p>Stop splitting by item? The items and ticks go. Every meal stays as it is, and from then on meals are typed in.</p>
@@ -330,12 +333,12 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
           </tr>
         </thead>
         <tbody>
-          {others.map(person => (
+          {others.map(person => { const statusIcon = personStatusIcon(person.status, bill.splitMode); return (
             <tr data-status={person.status}>
               <th scope="row">{person.name}</th>
               {byMeal && <td class="amount">{person.mealSen === null || person.status === 'not_on_bill' ? '—' : own(person.mealSen)}</td>}
               <td>
-                <span class="status">{personStatusLabel(person, bill.splitMode)}</span>
+                <span class="status">{statusIcon && <Icon name={statusIcon} />}{personStatusLabel(person, bill.splitMode)}</span>
                 {byMeal && person.status === 'sent_back' && person.note && <span class="note">{`“${person.note}”`}</span>}
                 {/* The payer's and organiser's buttons sit under the status, so a phone needs no extra column. */}
                 {manage && (
@@ -392,7 +395,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                         <input type="hidden" name="billId" value={bill.id} />
                         <input type="hidden" name="participantId" value={participantOf(person)} />
                         <input class="small-input amount-input" name="meal" inputmode="decimal" autocomplete="off" placeholder={mealPlaceholder} required aria-label={`Meal for ${person.name}`} />
-                        <button class="btn small" type="submit">Enter for them</button>
+                        <button class="btn secondary small" type="submit">Enter for them</button>
                       </form>}
                       {/* An email asking for their meal, once a day (review suggestion 3). */}
                       <form method="POST" action={act}>
@@ -413,7 +416,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                 )}
               </td>
             </tr>
-          ))}
+          ); })}
         </tbody>
       </table>}
       <PaymentDetails payer={bill.payer} here={here} startOpen={false} />

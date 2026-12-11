@@ -1,12 +1,20 @@
 ---
 import { ClientRouter } from 'astro:transitions';
 import '@fontsource/bree-serif/400.css';
+import '@fontsource-variable/atkinson-hyperlegible-next/index.css';
+// The two faces every page opens with, fetched at once instead of when the styles reach them.
+import breeLatin from '@fontsource/bree-serif/files/bree-serif-latin-400-normal.woff2?url';
+import atkinsonLatin from '@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2?url';
 import '../styles/tokens.css';
+import '../styles/scale.css';
 import '../styles/global.css';
 import '../styles/tiles.css';
+import '../styles/paper.css';
 import '../styles/pages.css';
+import '../styles/landing.css';
 import '../styles/transitions.css';
 import '../styles/print.css';
+import { THEME_COLORS, THEME_KEY } from '../lib/theme';
 
 interface Props {
   /** Page name; the tab shows "<title> · Kaboom". Omit on the landing page. */
@@ -30,6 +38,16 @@ const previewImage = new URL('/og.png', Astro.site ?? Astro.url).href;
 <meta name="color-scheme" content="light dark" />
 <meta name="theme-color" content="#FDF7EA" media="(prefers-color-scheme: light)" />
 <meta name="theme-color" content="#1B1D15" media="(prefers-color-scheme: dark)" />
+<!-- Light or dark, chosen before anything is painted so that nobody sees the wrong colours first: what was chosen with the button, or else
+     the device's setting. It must stay a plain inline script (a bundled one would be deferred), and it does what resolveTheme() in
+     src/lib/theme.ts does; src/scripts/theme.ts takes over once the page has loaded. Both browser-bar tags above are set to the one colour. -->
+<script is:inline define:vars={{ key: THEME_KEY, colors: THEME_COLORS }}>
+  let theme = null;
+  try { theme = localStorage.getItem(key); } catch {}
+  if (theme !== 'dark' && theme !== 'light') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.dataset.theme = theme;
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.setAttribute('content', colors[theme]);
+</script>
 <title>{fullTitle}</title>
 <meta name="description" content={description} />
 <!-- What WhatsApp, Telegram and other apps show when a link to the page is pasted in. -->
@@ -42,6 +60,8 @@ const previewImage = new URL('/og.png', Astro.site ?? Astro.url).href;
 <meta property="og:image:height" content="630" />
 <meta property="og:image:alt" content="Kaboom: Plan it · Split it · Settle it" />
 <meta name="twitter:card" content="summary_large_image" />
+<link rel="preload" href={breeLatin} as="font" type="font/woff2" crossorigin />
+<link rel="preload" href={atkinsonLatin} as="font" type="font/woff2" crossorigin />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 <!-- Installable: a phone can put Kaboom on its home screen (review #16). iPhones read the touch icon and the name below. -->
 <link rel="manifest" href="/manifest.webmanifest" />

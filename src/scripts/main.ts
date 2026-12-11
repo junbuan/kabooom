@@ -13,9 +13,11 @@ import { registerOfflinePage } from './offline';
 import { initRail } from './rail';
 import { initPhotoShrink, initReceiptForm } from './receipt';
 import { initShareLinks } from './share-link';
+import { initSplitDemo } from './split-demo';
 import { initSubmitOnce } from './submit-once';
 import { initContentSwap } from './swap';
 import { initCopyText } from './copy-text';
+import { initTheme } from './theme';
 
 const env = {
   canHover: matchMedia('(hover: hover)').matches,
@@ -40,6 +42,8 @@ initContentSwap(swapFunctions);
 initMorph(env);
 initSubmitOnce();
 registerOfflinePage();
+// Light or dark: the button, and keeping the choice across page changes. The page is already in its theme by now (BaseHead.astro).
+initTheme();
 
 // Runs on the first load and after every client-side navigation.
 document.addEventListener('astro:page-load', () => {
@@ -56,4 +60,5 @@ document.addEventListener('astro:page-load', () => {
   initPrint();
   initPlanDays();
   renderInstall();
+  initSplitDemo();
 });

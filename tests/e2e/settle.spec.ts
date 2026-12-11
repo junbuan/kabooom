@@ -129,10 +129,11 @@ test('the payer can nudge for a meal, remind everyone who owes, and message a gu
 
   // Remind everyone unpaid: Mei, once; the guest has no address here, and Aina paid.
   await aina.getByRole('button', { name: 'Remind everyone unpaid' }).click();
-  await expect(aina.getByText('Reminder sent.')).toBeVisible();
+  await expect(aina.locator('.notice-done', { hasText: 'Reminder sent.' })).toBeVisible();
   expect((await mailArrives(mei.email, 'Reminder: you owe')).text).toContain('Aina sent you a reminder.');
   await aina.getByRole('button', { name: 'Remind everyone unpaid' }).click();
-  await expect(aina.getByText('That person was already reminded today.')).toBeVisible();
+  // Nothing went out the second time, and nothing is wrong: that is information, not a tick.
+  await expect(aina.locator('.notice-info', { hasText: 'That person was already reminded today.' })).toBeVisible();
   expect(await mailsTo(mei.email, 'Reminder: you owe')).toHaveLength(1);
 
   // The guest gets a message to copy into a chat, with the amount and who to pay.

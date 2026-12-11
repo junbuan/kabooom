@@ -222,6 +222,18 @@ export function timeLabel(at: Date): string {
   return formatTime(at);
 }
 
+/** The icon before a to-do line: money you owe points out, a friend's payment or meal for you to look over is a ringed tick, a meal to enter a pencil, a bill to close a tick, a date vote a calendar. */
+export function todoIcon(kind: Exclude<TodoItem['kind'], 'invitation'>): IconName {
+  switch (kind) {
+    case 'owe': return 'arrow-up-right';
+    case 'confirm':
+    case 'approve': return 'check-circle';
+    case 'enter_meal': return 'pencil';
+    case 'close': return 'check';
+    case 'vote': return 'calendar';
+  }
+}
+
 /** What a to-do says (spec §6.5). Invitations show the event's own box instead. */
 export function todoText(item: TodoItem): string {
   switch (item.kind) {

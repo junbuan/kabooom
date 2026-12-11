@@ -1,6 +1,8 @@
 import { formatMinor, impliedRate, rateText, RINGGIT } from '../currency';
 import type { ShareParts } from './breakdown';
+import type { IconName } from '../icons';
 import { formatAmount } from '../money';
+import type { NoticeKind } from '../notice';
 import type { Netted } from './net';
 import type { BillItemView, BillPosition, BillSummary, BillView, CloseBlocker, OutstandingDebt, PaymentStatus, PersonStatus } from './read';
 
@@ -26,6 +28,27 @@ export function positionLine(position: BillPosition): string {
       if (position.toConfirm === 0) return `${owing} still to pay`;
       return owing > 0 ? `${position.toConfirm} to confirm · ${owing} still to pay` : `${position.toConfirm} to confirm`;
     }
+  }
+}
+
+/** How a position is coloured in a list: something for you to do (amber), waiting on someone (quiet icon), money you owe (red), done (green), or nothing to flag (no icon). */
+export type PositionTone = 'action' | 'wait' | 'bad' | 'good' | 'quiet';
+
+/** The tone of where you stand on a bill, so a list can mark what needs you without a word changing. */
+export function positionTone(position: BillPosition): PositionTone {
+  switch (position.kind) {
+    case 'owe': return 'bad';
+    case 'not_on_bill': return 'quiet';
+    case 'paid': return 'good';
+    case 'enter_meal':
+    case 'sent_back': return 'action';
+    // The payer's open bill: meals to approve, or ready to close, is theirs to do; otherwise they are waiting for meals.
+    case 'payer_open': return position.waiting > 0 || position.ready ? 'action' : 'wait';
+    // The payer's closed bill: everyone paid is done; a payment to confirm is theirs to do; otherwise they wait to be paid.
+    case 'payer_closed': return position.unpaid === 0 ? 'good' : position.toConfirm > 0 ? 'action' : 'wait';
+    case 'waiting':
+    case 'waiting_for_close':
+    case 'says_paid': return 'wait';
   }
 }
 
@@ -71,6 +94,18 @@ export function personStatusLabel(person: { status: PersonStatus; isGuest: boole
     ? (person.status === 'not_on_bill' ? 'Not on this bill' : 'On this bill')
     : STATUS[person.status];
   return person.isGuest ? `${label} · not on Kaboom` : label;
+}
+
+/** The icon before a person's status on a split by meal: still waiting on the payer, approved, or sent back. Nothing else is a step, and an equal split has none. */
+export function personStatusIcon(status: PersonStatus, splitMode: BillView['splitMode']): IconName | undefined {
+  if (splitMode === 'equal') return undefined;
+  switch (status) {
+    case 'waiting': return 'clock';
+    case 'approved': return 'check';
+    case 'sent_back': return 'alert';
+    case 'not_entered':
+    case 'not_on_bill': return undefined;
+  }
 }
 
 /** Why a bill can't close yet, as the bill page shows it and closing refuses with it; null when it can. */
@@ -199,6 +234,12 @@ export function remindedLine({ reminded, already, failed }: { reminded: number; 
   return parts.length > 0 ? parts.join(' ') : 'Nobody is left to remind.';
 }
 
+/** The kind of notice a round of Remind everyone makes: green if anyone was reminded; otherwise amber if an email could not be delivered, blue if there was nobody left to remind. */
+export function remindedKind({ reminded, failed }: { reminded: number; already: number; failed: number }): NoticeKind {
+  if (reminded > 0) return 'done';
+  return failed > 0 ? 'warn' : 'info';
+}
+
 /**
  * Why a closed bill can't be reopened any more, for the people who run it (review F1): who has paid, so its shares are
  * locked. Names more than two are cut to two and a count.
@@ -209,12 +250,18 @@ export function lockedLine(names: readonly string[]): string {
   return `${who} ${names.length === 1 ? 'has' : 'have'} already paid, so this bill is locked and its shares can't change.`;
 }
 
-/** The totals under a list of bills, showing only what isn't zero (spec §6.1); null when nothing is owed either way. */
+/** The two halves of the totals under a list of bills, each only when it isn't zero (spec §6.1), so a page can colour them apart. */
+export function totalsParts(youOweSen: number, owedToYouSen: number): { owe: string | null; owed: string | null } {
+  return {
+    owe: youOweSen > 0 ? `You owe ${formatAmount(youOweSen)}` : null,
+    owed: owedToYouSen > 0 ? `Owed to you ${formatAmount(owedToYouSen)}` : null,
+  };
+}
+
+/** The totals under a list of bills as one line; null when nothing is owed either way. */
 export function totalsLine(youOweSen: number, owedToYouSen: number): string | null {
-  const parts = [
-    youOweSen > 0 ? `You owe ${formatAmount(youOweSen)}` : null,
-    owedToYouSen > 0 ? `Owed to you ${formatAmount(owedToYouSen)}` : null,
-  ].filter(Boolean);
+  const { owe, owed } = totalsParts(youOweSen, owedToYouSen);
+  const parts = [owe, owed].filter(Boolean);
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
@@ -332,6 +379,9 @@ export function settleOffers(debt: Pick<OutstandingDebt, 'debtor' | 'debtorIsYou
   }
   return offers;
 }
+
+/** Green when something was settled, blue when there was nothing left to settle. */
+export const settledKind = (count: number): NoticeKind => (count === 0 ? 'info' : 'done');
 
 /** What the Bills page says once a "Settle with" tap has run: how many bills and how much, or that there was nothing left to do. */
 export function settledNote(outcome: { count: number; totalSen: number; as: 'paid' | 'confirmed' | 'marked' }): string {

@@ -5,6 +5,7 @@ import { conflict, notFound } from './errors';
 import { CANCELLED, requireOrganiser } from './events';
 import type { Mailer } from './mail/mailer';
 import { noticeEmail } from './mail/templates';
+import type { NoticeKind } from './notice';
 import type { SessionUser } from './session';
 
 /**
@@ -30,6 +31,9 @@ async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
     clearTimeout(timer);
   }
 }
+
+/** Green when someone was nudged, blue when there was nothing to do (everyone had voted, or had been nudged lately). */
+export const voteNudgeKind = ({ sent }: { sent: number }): NoticeKind => (sent > 0 ? 'done' : 'info');
 
 /** Says how a round of nudges went, in one line. */
 export function summariseVoteNudge({ sent, recent }: { sent: number; recent: number }): string {
