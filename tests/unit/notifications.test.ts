@@ -4,7 +4,7 @@ import { initNotifications } from '../../src/scripts/notifications';
 /** The page's own script marks what it showed as seen once it is really on screen, and the bell follows. */
 
 const page = (extra = '') => {
-  document.body.innerHTML = `<aside class="rail"><nav><a href="/notifications" data-nav="notifications" data-unread="3" aria-label="Notifications, 3 new"><span class="dot"></span><span class="badge">3</span></a></nav></aside>`
+  document.body.innerHTML = `<aside class="rail"><nav><a href="/notifications" data-nav="notifications" data-unread="3" aria-label="Alerts, 3 new"><span class="dot"></span><span class="badge">3</span></a></nav></aside>`
     + `<main data-todo="0" data-unread="3"><section data-mark-read-from="5" data-mark-read-to="9"><form action="/api/notifications/read"><button>Mark all as read</button></form></section>${extra}</main>`;
 };
 const bell = () => document.querySelector<HTMLElement>('[data-nav="notifications"]')!;
@@ -30,7 +30,7 @@ describe('initNotifications', () => {
     expect((init.body as FormData).get('to')).toBe('9');
     expect(bell().hasAttribute('data-unread')).toBe(false);
     expect(bell().querySelector('.badge')!.textContent).toBe('');
-    expect(bell().getAttribute('aria-label')).toBe('Notifications');
+    expect(bell().getAttribute('aria-label')).toBe('Alerts');
     expect(document.querySelector('main')!.dataset.unread).toBe('0');
     expect(document.querySelector('form')).toBeNull();
   });
@@ -41,7 +41,7 @@ describe('initNotifications', () => {
     initNotifications();
     await settle();
     expect(bell().dataset.unread).toBe('2');
-    expect(bell().getAttribute('aria-label')).toBe('Notifications, 2 new');
+    expect(bell().getAttribute('aria-label')).toBe('Alerts, 2 new');
   });
 
   it('does nothing on a page with nothing new', async () => {

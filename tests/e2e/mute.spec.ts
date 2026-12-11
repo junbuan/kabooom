@@ -4,7 +4,7 @@ import { expectAccessible, joinedFriend, newEventAsOrganiser } from './helpers';
 /** Mute one event: its emails and new-notification dots stop, for the one who asked; it still shows in Notifications. */
 
 const recent = (page: Page) => page.getByRole('region', { name: 'Recent' });
-const bell = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Notifications/ });
+const bell = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Alerts/ });
 
 async function changePlace(organiser: Page, eventUrl: string, place: string): Promise<void> {
   await organiser.goto(`${eventUrl}/edit`);

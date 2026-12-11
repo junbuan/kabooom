@@ -108,7 +108,7 @@ test.describe('signed in', () => {
     await expect.poll(() => background(page)).toBe(DARK_BG);
 
     // Client-side page changes: the nav stays, and so does the theme.
-    for (const name of ['Events', 'Activity', 'Account', 'Home']) {
+    for (const name of ['Events', 'Alerts', 'Account', 'Home']) {
       await page.locator('.rail nav').getByRole('link', { name }).click();
       await expect(page.locator('.rail nav').getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');

@@ -173,8 +173,6 @@ const index = NAV_ITEMS.findIndex(item => item.key === current);
       /* Darker than --muted: the pill is see-through, and a dark button scrolling under it must not drop the name below 4.5:1. */
       color: var(--body-text);
     }
-    /* "Notifications" is the longest name in the nav, a third as long again as the next: a smaller cap keeps it inside its item and off the names beside it. */
-    a[data-nav="notifications"] .label { font-size: min(0.625rem, calc(var(--item-w) * 0.14)); }
     a[aria-current="page"] .label { color: var(--ink); }
     a:focus-visible .label { translate: none; }
     @media (hover: hover) {

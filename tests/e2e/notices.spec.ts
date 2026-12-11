@@ -26,7 +26,7 @@ test('a change to the place reaches a friend in Notifications and by email, and 
   await friend.goto('/notifications');
   await expect(log(friend)).toContainText('Aina changed Steamboat Night: place Haidilao SS15 → Sunway Pyramid.');
   // Looked at, so no longer new.
-  await expect(friend.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Notifications/ })).not.toHaveAttribute('data-unread');
+  await expect(friend.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Alerts/ })).not.toHaveAttribute('data-unread');
 
   const mail = await mailArrives(email, 'Steamboat Night changed');
   expect(mail.text).toContain('Aina changed Steamboat Night.');

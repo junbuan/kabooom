@@ -158,7 +158,7 @@ test.describe('page changes', () => {
     page.on('console', message => { if (message.type() === 'error') problems.push(`console: ${message.text()}`); });
     await signIn(page, uniqueEmail('nav'), 'Aina');
     const nav = page.getByRole('navigation', { name: 'Main' });
-    for (const name of ['Events', 'Notifications', 'Account', 'Home', 'Events']) {
+    for (const name of ['Events', 'Alerts', 'Account', 'Home', 'Events']) {
       await nav.getByRole('link', { name }).click();
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     }

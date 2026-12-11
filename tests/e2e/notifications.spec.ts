@@ -5,7 +5,7 @@ import { expectAccessible, joinedFriend, newEventAsOrganiser, seedActivityLines,
 
 const todo = (page: Page) => page.getByRole('region', { name: 'To do' });
 const recent = (page: Page) => page.getByRole('region', { name: 'Recent' });
-const bell = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Notifications/ });
+const bell = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Alerts/ });
 
 test('an invitation can be answered from Notifications, and both sides see it', async ({ browser }) => {
   const fariq = await (await browser.newContext()).newPage();
@@ -17,7 +17,7 @@ test('an invitation can be answered from Notifications, and both sides see it', 
   await host.getByRole('button', { name: 'Send invitations' }).click();
   await expect(host.getByRole('status')).toHaveText('1 invited');
 
-  await fariq.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Notifications/ }).click();
+  await fariq.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Alerts/ }).click();
   await expect(fariq.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
   await expect(todo(fariq).getByRole('link', { name: /Steamboat Night/ })).toBeVisible();
   await expect(recent(fariq)).toContainText('invited you to Steamboat Night.');
@@ -51,7 +51,7 @@ test("the bell counts what is new and wears a dot while something waits, and bot
   // Nothing yet: no dot, no count.
   await expect(bell(friend)).not.toHaveAttribute('data-todo');
   await expect(bell(friend)).not.toHaveAttribute('data-unread');
-  await expect(bell(friend)).toHaveAccessibleName('Notifications');
+  await expect(bell(friend)).toHaveAccessibleName('Alerts');
   await expect(bell(friend).locator('.dot')).toBeHidden();
   await expect(bell(friend).locator('.badge')).toBeHidden();
 
@@ -66,7 +66,7 @@ test("the bell counts what is new and wears a dot while something waits, and bot
   await expect(friend.getByRole('heading', { level: 1, name: 'Events' })).toBeVisible();
   await expect(bell(friend)).toHaveAttribute('data-unread', '1');
   await expect(bell(friend)).toHaveAttribute('data-todo', '');
-  await expect(bell(friend)).toHaveAccessibleName('Notifications, 1 new, something is waiting for you');
+  await expect(bell(friend)).toHaveAccessibleName('Alerts, 1 new, something is waiting for you');
   await expect(bell(friend).locator('.badge')).toBeVisible();
   await expect(bell(friend).locator('.badge')).toHaveText('1');
   await expect(bell(friend).locator('.dot')).toBeHidden();
@@ -76,7 +76,7 @@ test("the bell counts what is new and wears a dot while something waits, and bot
   await bell(friend).click();
   await expect(recent(friend).locator('.notif[data-unread]')).toHaveCount(1);
   await expect(bell(friend)).not.toHaveAttribute('data-unread');
-  await expect(bell(friend)).toHaveAccessibleName('Notifications, something is waiting for you');
+  await expect(bell(friend)).toHaveAccessibleName('Alerts, something is waiting for you');
   await expect(bell(friend).locator('.dot')).toBeVisible();
   await expect(bell(friend).locator('.badge')).toBeHidden();
 
@@ -84,7 +84,7 @@ test("the bell counts what is new and wears a dot while something waits, and bot
   await todo(friend).getByRole('button', { name: 'Going' }).click();
   await expect(todo(friend)).toHaveCount(0);
   await expect(bell(friend)).not.toHaveAttribute('data-todo');
-  await expect(bell(friend)).toHaveAccessibleName('Notifications');
+  await expect(bell(friend)).toHaveAccessibleName('Alerts');
   await expect(bell(friend).locator('.dot')).toBeHidden();
 
   // Seen is seen: the next visit shows them as ordinary.

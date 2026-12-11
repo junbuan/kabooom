@@ -79,7 +79,7 @@ test.describe('signed in', () => {
   test('on a phone each nav icon has its name under it', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'phones only');
     const nav = (await page.locator('.rail nav').boundingBox())!;
-    for (const name of ['Home', 'Events', 'Notifications', 'Account']) {
+    for (const name of ['Home', 'Events', 'Alerts', 'Account']) {
       const link = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name });
       const label = link.locator('.label');
       await expect(label).toBeVisible();

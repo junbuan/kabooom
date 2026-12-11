@@ -146,7 +146,7 @@ describe('rail icon hover animation', () => {
 // <main> whether something waits and how many are new.
 describe('syncTodo', () => {
   const page = (todo: string | null, unread?: string) => {
-    document.body.innerHTML = `<aside class="rail"><nav aria-label="Main"><a href="/notifications" data-nav="notifications" aria-label="Notifications"><span class="dot"></span><span class="badge"></span></a><a href="/events" data-nav="events" aria-label="Events"></a></nav></aside>`
+    document.body.innerHTML = `<aside class="rail"><nav aria-label="Main"><a href="/notifications" data-nav="notifications" aria-label="Alerts"><span class="dot"></span><span class="badge"></span></a><a href="/events" data-nav="events" aria-label="Events"></a></nav></aside>`
       + `<main${todo === null ? '' : ` data-todo="${todo}"`}${unread === undefined ? '' : ` data-unread="${unread}"`}></main>`;
     return document.querySelector('nav')!;
   };
@@ -155,7 +155,7 @@ describe('syncTodo', () => {
   it('puts the dot on while the page says something is waiting, and says so to screen readers', () => {
     syncTodo(page('1'));
     expect(bell().hasAttribute('data-todo')).toBe(true);
-    expect(bell().getAttribute('aria-label')).toBe('Notifications, something is waiting for you');
+    expect(bell().getAttribute('aria-label')).toBe('Alerts, something is waiting for you');
     expect(document.querySelector('[data-nav="events"]')!.hasAttribute('data-todo')).toBe(false);
   });
 
@@ -165,7 +165,7 @@ describe('syncTodo', () => {
     document.querySelector('main')!.dataset.todo = '0';
     syncTodo(nav);
     expect(bell().hasAttribute('data-todo')).toBe(false);
-    expect(bell().getAttribute('aria-label')).toBe('Notifications');
+    expect(bell().getAttribute('aria-label')).toBe('Alerts');
   });
 
   it('leaves the bell alone on a page that says nothing about it', () => {
@@ -181,7 +181,7 @@ describe('syncTodo', () => {
     syncTodo(nav);
     expect(bell().dataset.unread).toBe('3');
     expect(bell().querySelector('.badge')!.textContent).toBe('3');
-    expect(bell().getAttribute('aria-label')).toBe('Notifications, 3 new');
+    expect(bell().getAttribute('aria-label')).toBe('Alerts, 3 new');
     const main = document.querySelector('main')!;
     main.dataset.unread = '14';
     syncTodo(nav);
