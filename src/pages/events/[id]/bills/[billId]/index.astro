@@ -2,6 +2,7 @@
 import { actions } from 'astro:actions';
 import AppLayout from '../../../../../layouts/AppLayout.astro';
 import PaymentDetails from '../../../../../components/PaymentDetails.astro';
+import PhotoViewer from '../../../../../components/PhotoViewer.astro';
 import Icon from '../../../../../components/Icon.astro';
 import Notice from '../../../../../components/Notice.astro';
 import { billHeadline, billRateLine, claimantsText, closeHint, guestMessage, includesLine, itemsSummary, lockedLine, mealEstimateLine, mealHint, nextStepOf, personStatusIcon, personStatusLabel, portionLine, remindedKind, remindedLine, shareDetail, sharePartsText, shareStatusLine, UNCLAIMED_NOTE, yourStatusLine } from '../../../../../lib/bills/copy';
@@ -137,7 +138,13 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
       <p class="bill-meta">{meta}</p>
       {(bill.hasPhoto || manage) && (
         <div class="bill-tools">
-          {bill.hasPhoto && <a class="btn secondary small" href={`${here}/photo`} data-astro-reload>Receipt photo</a>}
+          {/* The photo opens over the bill, with an X (scripts/photo-viewer.ts); without scripts this is still a link to the photo itself. */}
+          {bill.hasPhoto && (
+            <>
+              <a class="btn secondary small" href={`${here}/photo`} data-astro-reload data-photo-viewer="receipt-viewer" aria-haspopup="dialog">Receipt photo</a>
+              <PhotoViewer id="receipt-viewer" src={`${here}/photo`} label="Receipt photo" alt={`Receipt photo for ${bill.description}`} />
+            </>
+          )}
           {/* Editing and deleting are rare: tucked into one button, so the page is mostly what people came to do (review #7). */}
           {manage && (
             <details class="more-menu">
