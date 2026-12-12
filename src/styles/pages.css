@@ -191,6 +191,8 @@
 /* An event's page. */
 .event-page { display: grid; gap: 44px; max-width: 640px; }
 .event-head { display: grid; gap: 10px; }
+/* The grid's 44px gap would leave a hole under the back link: most of it is cancelled (16px stay), and the link only takes the room its words need, not the whole row to tap. */
+.event-page > .back-link { justify-self: start; margin-bottom: -28px; }
 .event-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
 .event-when { color: var(--body-text); }
 /* The place opens a map search; it reads as a link. */
