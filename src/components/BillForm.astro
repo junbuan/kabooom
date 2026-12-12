@@ -46,7 +46,15 @@ const photoHelp = [scanUrl ? 'photo-hint' : null, errors.photo ? 'field-photo-er
   <p class="auth-error" role="alert">{formError}</p>
   <div class="field">
     <label for="field-photo">Receipt photo</label>
+    {/* Shown by scripts/receipt.ts, which then hides the plain picker below: both buttons open that same picker, one of them asking for the
+         camera. A laptop has no camera to ask for, so it is shown one button, "Choose a photo" (pages.css). */}
+    <div class="photo-pick" data-photo-pick hidden>
+      <button class="btn secondary small pick-camera" type="button" data-pick="camera" aria-describedby={photoHelp}>Take a photo</button>
+      <button class="btn secondary small" type="button" data-pick="gallery" aria-describedby={photoHelp}><span class="when-touch">Choose from gallery</span><span class="when-mouse">Choose a photo</span></button>
+    </div>
     <input id="field-photo" class="file-input" name="photo" type="file" accept="image/*" aria-invalid={errors.photo ? 'true' : undefined} aria-describedby={photoHelp} />
+    {/* Which photo is in the form, once there is one (scripts/receipt.ts): the plain picker said so itself, and is hidden when the buttons show. */}
+    <p class="photo-attached" data-photo-attached aria-live="polite"></p>
     {scanUrl && <p class="field-hint" id="photo-hint">Receipt photos are read by Google Gemini. On Google's free tier, Google may use them to improve its products, so don't photograph anything private. <a href="/privacy#receipts">How Kaboom handles photos</a></p>}
     <p class="field-error" id="field-photo-error">{errors.photo}</p>
     {hasPhoto && <label class="check"><input type="checkbox" name="removePhoto" /> Remove photo</label>}

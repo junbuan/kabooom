@@ -275,6 +275,19 @@
 .choice label, .check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 1rem; }
 .choice input, .check input { width: 20px; height: 20px; accent-color: var(--strong); }
 .receipt-status { font-size: 0.9375rem; color: var(--body-text); }
+/* The two photo buttons (BillForm.astro), which scripts show in place of the plain picker: the box starts `hidden`, which global.css makes final. */
+.photo-pick { display: flex; flex-wrap: wrap; gap: 10px; }
+/* A laptop has no camera to ask for: it is shown one button, "Choose a photo". Anything with a touch screen is shown both, the library one
+   as "Choose from gallery". */
+.pick-camera, .when-touch { display: none; }
+@media (any-pointer: coarse) {
+  .pick-camera { display: inline-flex; }
+  .when-touch { display: inline; }
+  .when-mouse { display: none; }
+}
+/* Which photo is in the form. A camera's file name is one long word: it wraps rather than widening the page. */
+.photo-attached { font-size: 0.9375rem; color: var(--body-text); overflow-wrap: anywhere; }
+.photo-attached:empty { display: none; }
 
 /* An event's bills. */
 .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }

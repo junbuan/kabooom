@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 import { expectAccessible, newEventAsOrganiser } from './helpers';
 
@@ -76,4 +77,70 @@ test('without scripts "Receipt photo" is still a link to the photo itself', asyn
   await plain.goto(bill);
   await expect(opener(plain)).toHaveAttribute('href', `${new URL(bill).pathname}/photo`);
   await expect(viewerOf(plain)).toBeHidden();
+});
+
+const NOT_A_PHOTO = "That photo can't be used. Try another.";
+const attached = (page: Page) => page.locator('[data-photo-attached]');
+
+/** Opens Add a bill on a fresh event. */
+async function addBillPage(page: Page): Promise<void> {
+  await newEventAsOrganiser(page);
+  await page.getByRole('link', { name: 'Add a bill' }).click();
+}
+
+test('on a phone, Take a photo opens the camera and Choose from gallery the library, and the photo is saved with the bill', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'These two buttons are for touch screens');
+  await addBillPage(page);
+  await expect(page.getByLabel('Receipt photo')).toBeHidden();
+  const [camera] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Take a photo' }).click()]);
+  expect(await camera.element().getAttribute('capture')).toBe('environment');
+  await camera.setFiles(RECEIPT);
+  await expect(attached(page)).toHaveText('Photo attached: receipt.jpg');
+  await expect(page.getByRole('status')).toHaveText('Read RM 275.50 at Test Restaurant. Check it before saving.');
+  await expectAccessible(page);
+  const [library] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Choose from gallery' }).click()]);
+  expect(await library.element().getAttribute('capture')).toBeNull();
+  await library.setFiles(RECEIPT);
+  await expect(attached(page)).toHaveText('Photo attached: receipt.jpg');
+  await page.getByRole('button', { name: 'Save bill' }).click();
+  await expect(page.getByRole('link', { name: 'Receipt photo' })).toBeVisible();
+});
+
+test('on a laptop there is one Choose a photo button and no camera button', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'A laptop has no touch screen');
+  await addBillPage(page);
+  await expect(page.getByRole('button', { name: 'Take a photo' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Choose from gallery' })).toHaveCount(0);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Choose a photo' }).click()]);
+  expect(await chooser.element().getAttribute('capture')).toBeNull();
+  await chooser.setFiles(RECEIPT);
+  await expect(attached(page)).toHaveText('Photo attached: receipt.jpg');
+});
+
+test('without scripts the plain picker shows and the buttons do not', async ({ browser, page }) => {
+  const eventUrl = await newEventAsOrganiser(page);
+  const plain = await (await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() })).newPage();
+  await plain.goto(`${eventUrl}/bills/new`);
+  await expect(plain.getByLabel('Receipt photo')).toBeVisible();
+  await expect(plain.getByRole('button', { name: /Take a photo|Choose/ })).toHaveCount(0);
+});
+
+// Review Focus 2: a camera's file name is one long word.
+test('a long file name wraps instead of widening the page', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'The phone is where a page can be too wide');
+  await addBillPage(page);
+  const name = `PXL_${'20261212_134455123_'.repeat(8)}MP.jpg`;
+  const [library] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Choose from gallery' }).click()]);
+  await library.setFiles({ name, mimeType: 'image/jpeg', buffer: readFileSync(RECEIPT) });
+  await expect(attached(page)).toContainText('Photo attached: PXL_');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+});
+
+// Review Focus 1: nothing is shown as attached when the form holds no photo.
+test('a file that is not a photo is refused, and nothing is shown as attached', async ({ page }) => {
+  await addBillPage(page);
+  await page.getByLabel('Receipt photo').setInputFiles({ name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('<!doctype html><title>Not a receipt</title>') });
+  await expect(page.getByRole('status')).toHaveText(NOT_A_PHOTO);
+  await expect(attached(page)).toHaveText('');
+  await expect(page.getByLabel('Receipt photo')).toHaveValue('');
 });
