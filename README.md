@@ -153,6 +153,9 @@ Google sign-in cannot be tested automatically, so try these once on the live sit
 - [ ] With a throwaway account, **Delete account** on the Account page: it asks twice, you land on the home page signed out, and signing in with the same address starts from nothing.
 - [ ] On a bill with a receipt photo, tap **Split by item**, then **Read the items from the receipt photo**. The items come out close to the receipt: they are only a list to check. Fix a price under **Edit items**, tick items from another phone, approve the meal, and close the bill.
 - [ ] Add a bill with a photo of a real receipt. After a few seconds the total fills in (if it says "Couldn't read this receipt", see Good to know).
+- [ ] On your phone, in the installed app, open an event from **Events** and tap **‹ Events** at the top: you are back on the Events page.
+- [ ] On a bill with a receipt photo, tap **Receipt photo**. The photo opens over the bill: scroll it, pinch to zoom, then tap the **X**. You are back on the bill where you were.
+- [ ] Add a bill, tap **Take a photo** and take one (the camera opens), then tap **Choose from gallery** (your photo library opens). The photo's name shows under the buttons and the total fills in.
 
 If a page shows "Something went wrong", open the Vercel project's **Logs** tab. A missing setting is named there, for example `Email is not configured. Missing: SMTP_PASS`.
 
