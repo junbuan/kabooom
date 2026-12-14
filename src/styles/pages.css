@@ -287,7 +287,9 @@
 }
 /* Which photo is in the form. A camera's file name is one long word: it wraps rather than widening the page. */
 .photo-attached { font-size: 0.9375rem; color: var(--body-text); overflow-wrap: anywhere; }
-.photo-attached:empty { display: none; }
+/* Empty, it takes no room (and no gap in its field), but it stays in the page, so a screen reader is already listening when "Photo attached" arrives:
+   a live region that only appears with its text is often not read out (as .link-status below). */
+.photo-attached:empty { position: absolute; }
 
 /* An event's bills. */
 .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
@@ -385,8 +387,10 @@
 /* No touch-action here: the browser's own pinch-zoom is how a receipt's small print is read. */
 .photo-viewer-img { width: min(100%, 760px); height: auto; border-radius: 6px; background: #fff; }
 .photo-viewer-note { margin: 0; text-align: center; }
-.photo-viewer-note:empty { display: none; }
-.photo-viewer-close { position: absolute; z-index: 1; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: rgb(255 255 255 / .18); color: #fff; cursor: pointer; }
+/* Empty, it takes no room, but it stays in the page for a screen reader to hear "Couldn't load the photo" arrive (see .photo-attached). */
+.photo-viewer-note:empty { position: absolute; }
+/* A dark disc with a light ring, so the X shows on the scrim and on a white receipt scrolled under it: on a phone it is the only way out. */
+.photo-viewer-close { position: absolute; z-index: 1; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: rgb(0 0 0 / .72); box-shadow: 0 0 0 1.5px rgb(255 255 255 / .7); color: #fff; cursor: pointer; }
 .photo-viewer-close svg { width: 24px; height: 24px; }
 .photo-viewer-close:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 /* The bill behind does not scroll while the photo is open. */

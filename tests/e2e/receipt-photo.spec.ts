@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
+import { contrastRatio } from '../../src/lib/color';
 import { expectAccessible, newEventAsOrganiser } from './helpers';
 
 const RECEIPT = 'tests/fixtures/receipt.jpg';
@@ -136,11 +137,56 @@ test('a long file name wraps instead of widening the page', async ({ page, isMob
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
-// Review Focus 1: nothing is shown as attached when the form holds no photo.
+// Review Focus 1: nothing is shown as attached when the form holds no photo. A good photo is attached first, so the line has something to go
+// stale with: a refusal that left it standing would show here.
 test('a file that is not a photo is refused, and nothing is shown as attached', async ({ page }) => {
   await addBillPage(page);
+  await page.getByLabel('Receipt photo').setInputFiles(RECEIPT);
+  await expect(attached(page)).toHaveText('Photo attached: receipt.jpg');
   await page.getByLabel('Receipt photo').setInputFiles({ name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('<!doctype html><title>Not a receipt</title>') });
   await expect(page.getByRole('status')).toHaveText(NOT_A_PHOTO);
   await expect(attached(page)).toHaveText('');
   await expect(page.getByLabel('Receipt photo')).toHaveValue('');
+});
+
+/** A computed colour such as "rgba(0, 0, 0, 0.72)" as [red, green, blue, alpha]. */
+function parseRgba(css: string): [number, number, number, number] {
+  const [red, green, blue, alpha = 1] = (css.match(/[\d.]+/g) ?? []).map(Number);
+  return [red, green, blue, alpha];
+}
+const hex = (channels: number[]) => '#' + channels.map(value => Math.round(value).toString(16).padStart(2, '0')).join('');
+
+// Review finding: on a phone the X is the only way out (no Esc, no back gesture in the home-screen app), and a see-through white disc on a
+// white receipt scrolled under it was white on white.
+test('the X is still seen when a white receipt is scrolled under it', async ({ page }) => {
+  await billWithPhoto(page);
+  const white = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="6000" viewBox="0 0 600 6000"><rect width="600" height="6000" fill="#fff"/></svg>';
+  await page.route('**/bills/*/photo', route => route.fulfill({ contentType: 'image/svg+xml', body: white }));
+  await opener(page).click();
+  const scroller = viewerOf(page).locator('.photo-viewer-scroll');
+  await expect.poll(() => scroller.evaluate(el => el.scrollHeight > el.clientHeight + 500)).toBe(true);
+  await scroller.evaluate(el => { el.scrollTop = 300; });
+  const [iconColor, discColor] = await closeOf(page).evaluate(button => [getComputedStyle(button).color, getComputedStyle(button).backgroundColor]);
+  const [red, green, blue, alpha] = parseRgba(discColor);
+  // What the disc looks like where the white paper is under it.
+  const disc = hex([red, green, blue].map(channel => channel * alpha + 255 * (1 - alpha)));
+  expect(contrastRatio(hex(parseRgba(iconColor).slice(0, 3)), disc)).toBeGreaterThanOrEqual(3);
+  expect(contrastRatio(disc, '#ffffff')).toBeGreaterThanOrEqual(3);
+});
+
+// Review finding: a live region that is display:none while empty is often not read out when it fills (see .link-status in pages.css). Where no
+// receipt reader is set up, the line under the photo buttons is the only word that a pick worked.
+test('the line under the photo buttons stays in the page while empty, so a screen reader hears it fill', async ({ page }) => {
+  await addBillPage(page);
+  await expect(attached(page)).toHaveText('');
+  await expect(attached(page)).not.toHaveCSS('display', 'none');
+});
+
+test("the viewer's note stays in the page while empty, so a screen reader hears it fill", async ({ page }) => {
+  await billWithPhoto(page);
+  await opener(page).click();
+  await expect.poll(() => photoWidth(page)).toBeGreaterThan(0);
+  const note = viewerOf(page).locator('.photo-viewer-note');
+  await expect(note).toHaveText('');
+  await expect(note).not.toHaveCSS('display', 'none');
 });
