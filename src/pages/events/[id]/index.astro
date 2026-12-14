@@ -241,6 +241,7 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
 ---
 <AppLayout title={event.title}>
   <div class="event-page">
+    <a class="back-link" href="/events">‹ Events</a>
     <header class="event-head" data-morph-dest={`event-${event.id}`}>
       <h1 class="page-title" data-morph-title>{event.title}</h1>
       {(event.cancelled || event.ended || event.you.muted) && (

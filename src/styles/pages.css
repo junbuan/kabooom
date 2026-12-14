@@ -191,6 +191,8 @@
 /* An event's page. */
 .event-page { display: grid; gap: 44px; max-width: 640px; }
 .event-head { display: grid; gap: 10px; }
+/* The grid's 44px gap would leave a hole under the back link: most of it is cancelled (16px stay), and the link only takes the room its words need, not the whole row to tap. */
+.event-page > .back-link { justify-self: start; margin-bottom: -28px; }
 .event-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
 .event-when { color: var(--body-text); }
 /* The place opens a map search; it reads as a link. */
@@ -273,6 +275,21 @@
 .choice label, .check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 1rem; }
 .choice input, .check input { width: 20px; height: 20px; accent-color: var(--strong); }
 .receipt-status { font-size: 0.9375rem; color: var(--body-text); }
+/* The two photo buttons (BillForm.astro), which scripts show in place of the plain picker: the box starts `hidden`, which global.css makes final. */
+.photo-pick { display: flex; flex-wrap: wrap; gap: 10px; }
+/* A laptop has no camera to ask for: it is shown one button, "Choose a photo". Anything with a touch screen is shown both, the library one
+   as "Choose from gallery". */
+.pick-camera, .when-touch { display: none; }
+@media (any-pointer: coarse) {
+  .pick-camera { display: inline-flex; }
+  .when-touch { display: inline; }
+  .when-mouse { display: none; }
+}
+/* Which photo is in the form. A camera's file name is one long word: it wraps rather than widening the page. */
+.photo-attached { font-size: 0.9375rem; color: var(--body-text); overflow-wrap: anywhere; }
+/* Empty, it takes no room (and no gap in its field), but it stays in the page, so a screen reader is already listening when "Photo attached" arrives:
+   a live region that only appears with its text is often not read out (as .link-status below). */
+.photo-attached:empty { position: absolute; }
 
 /* An event's bills. */
 .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
@@ -362,6 +379,22 @@
 .bill-includes { color: var(--body-text); font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
 .rate-line { color: var(--body-text); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
 .bill-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; margin-top: 6px; }
+/* A picture over the page (components/PhotoViewer.astro): full-screen on a dark scrim in both themes. The photo scrolls in its own area, under
+   an X that is a sibling of it, so a long receipt moves and the X stays. No `display` on the dialog itself: that would keep it open while closed. */
+.photo-viewer { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: rgb(0 0 0 / .92); color: #fff; overscroll-behavior: contain; }
+.photo-viewer-scroll { height: 100%; overflow-y: auto; overscroll-behavior: contain; display: grid; justify-items: center; align-content: start; gap: 12px; padding: calc(64px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom)); }
+.photo-viewer-scroll:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+/* No touch-action here: the browser's own pinch-zoom is how a receipt's small print is read. */
+.photo-viewer-img { width: min(100%, 760px); height: auto; border-radius: 6px; background: #fff; }
+.photo-viewer-note { margin: 0; text-align: center; }
+/* Empty, it takes no room, but it stays in the page for a screen reader to hear "Couldn't load the photo" arrive (see .photo-attached). */
+.photo-viewer-note:empty { position: absolute; }
+/* A dark disc with a light ring, so the X shows on the scrim and on a white receipt scrolled under it: on a phone it is the only way out. */
+.photo-viewer-close { position: absolute; z-index: 1; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: rgb(0 0 0 / .72); box-shadow: 0 0 0 1.5px rgb(255 255 255 / .7); color: #fff; cursor: pointer; }
+.photo-viewer-close svg { width: 24px; height: 24px; }
+.photo-viewer-close:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+/* The bill behind does not scroll while the photo is open. */
+html:has(.photo-viewer[open]) { overflow: hidden; }
 .confirm summary { list-style: none; cursor: pointer; }
 .confirm summary::-webkit-details-marker { display: none; }
 .confirm[open] summary { background: var(--tile-hover); }

@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
-import { ageInvitations, joinedFriend, mailArrives, mailsTo, seedMember, seedPastEvents, signIn, uniqueEmail, inviteLinkFor, expectAccessible, daysAhead, EVENT_DATE, writtenWhen } from './helpers';
+import { ageInvitations, invitedFriend, joinedFriend, mailArrives, mailsTo, newEventAsOrganiser, seedMember, seedPastEvents, signIn, uniqueEmail, inviteLinkFor, expectAccessible, daysAhead, EVENT_DATE, writtenWhen } from './helpers';
 
 async function organiserWithEvent(browser: Browser, title = 'Steamboat Night') {
   const context = await browser.newContext();
@@ -270,6 +270,29 @@ test("Events shows what's coming up, and History is a page of its own", async ({
   await page.mouse.click(card.x + card.width * 0.9, card.y + card.height * 0.6);
   await expect(page).toHaveURL(/\/events\/[A-Za-z0-9]{12}$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Bubble tea run' })).toBeVisible();
+});
+
+// The event page was the one page of its group with no "‹" link back up.
+test('an event opened from Events has a link back to Events, for a member and for someone only invited', async ({ browser, page }) => {
+  const eventUrl = await newEventAsOrganiser(page);
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Events' }).click();
+  await page.getByRole('region', { name: 'Coming up' }).getByRole('link', { name: /Steamboat Night/ }).click();
+  await expect(page).toHaveURL(eventUrl);
+  const back = page.getByRole('link', { name: '‹ Events' });
+  await expect(back).toHaveAttribute('href', '/events');
+  await expectAccessible(page);
+  // The page is a grid with a 44px gap: the link must sit close above the title, not leave a hole under it.
+  const linkBox = (await back.boundingBox())!;
+  const titleBox = (await page.getByRole('heading', { level: 1, name: 'Steamboat Night' }).boundingBox())!;
+  const gap = titleBox.y - (linkBox.y + linkBox.height);
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThan(32);
+  await back.click();
+  await expect(page).toHaveURL(/\/events$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Events' })).toBeVisible();
+
+  const friend = await invitedFriend(browser, page, eventUrl, 'Fariq');
+  await expect(friend.getByRole('link', { name: '‹ Events' })).toHaveAttribute('href', '/events');
 });
 
 // Review F11: History stopped at 30 events and could not be taken further.

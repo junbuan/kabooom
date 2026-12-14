@@ -48,6 +48,24 @@ function replaceFile(input: HTMLInputElement, file: File): void {
   }
 }
 
+/** Which way the photo picker is opened: the phone's camera app, or its photo library. */
+export type PickMode = 'camera' | 'gallery';
+
+/**
+ * Opens the form's photo picker the way a button asked for. `capture` is the browser's hint to go straight to the camera, the rear lens;
+ * taking it away again gives the photo library. A laptop ignores the hint and shows its usual file dialog.
+ */
+export function pickPhoto(input: HTMLInputElement, mode: PickMode): void {
+  if (mode === 'camera') input.setAttribute('capture', 'environment');
+  else input.removeAttribute('capture');
+  input.click();
+}
+
+/** What is said under the buttons about the photo in the form: "Photo attached: IMG_2041.jpg", or nothing while there is none. */
+export function attachedLine(file: { name: string } | null): string {
+  return file ? `Photo attached: ${file.name}` : '';
+}
+
 /** What the scan route answers (see `ScanAnswer` in lib/receipts/answer.ts); every part is optional here, because a reply can't be trusted. */
 interface ScanAnswer {
   total?: string;
@@ -62,7 +80,7 @@ interface ScanAnswer {
 /** Wires up every `form[data-receipt]` under `root`. Safe to call on each page load. */
 export function initReceiptForm(root: ParentNode = document): void {
   root.querySelectorAll<HTMLFormElement>('form[data-receipt]').forEach(form => {
-    if (form.dataset.receiptReady) return;
+    if (form.dataset.receiptReady !== undefined) return;
     form.dataset.receiptReady = '';
     const input = form.querySelector<HTMLInputElement>('input[type="file"][name="photo"]');
     const status = form.querySelector<HTMLElement>('[data-receipt-status]');
@@ -75,6 +93,16 @@ export function initReceiptForm(root: ParentNode = document): void {
     const tax = form.querySelector<HTMLInputElement>('input[name="tax"]');
     const extras = form.querySelector<HTMLDetailsElement>('details[data-extras]');
     if (!input || !status) return;
+    // Where scripts run, two buttons take the plain picker's place: one opens the camera, one the photo library (BillForm.astro, pages.css).
+    const pick = form.querySelector<HTMLElement>('[data-photo-pick]');
+    const attached = form.querySelector<HTMLElement>('[data-photo-attached]');
+    if (pick) {
+      pick.hidden = false;
+      input.hidden = true;
+      for (const button of pick.querySelectorAll<HTMLButtonElement>('button[data-pick]')) {
+        button.addEventListener('click', () => pickPhoto(input, button.dataset.pick === 'camera' ? 'camera' : 'gallery'));
+      }
+    }
     // The shop name, the total, the service charge and the tax we filled in, so a later photo may replace them but never something the person typed.
     let filledDescription: string | null = null;
     let filledTotal: string | null = null;
@@ -86,6 +114,8 @@ export function initReceiptForm(root: ParentNode = document): void {
       const run = ++latest;
       const original = input.files?.[0];
       status.textContent = '';
+      // Nothing is attached until this photo is ready: a picker that came back empty, or a photo that is refused, leaves it so.
+      if (attached) attached.textContent = '';
       if (!original) return;
       let photo: File;
       try {
@@ -98,6 +128,7 @@ export function initReceiptForm(root: ParentNode = document): void {
       }
       if (run !== latest) return;
       replaceFile(input, photo);
+      if (attached) attached.textContent = attachedLine(photo);
 
       const scanUrl = form.dataset.scanUrl;
       if (!scanUrl) return;

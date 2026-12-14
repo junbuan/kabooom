@@ -11,6 +11,7 @@ import { listenForInstall, renderInstall } from './install';
 import { initProgress } from './progress';
 import { registerOfflinePage } from './offline';
 import { initRail } from './rail';
+import { initPhotoViewer } from './photo-viewer';
 import { initPhotoShrink, initReceiptForm } from './receipt';
 import { initShareLinks } from './share-link';
 import { initSplitDemo } from './split-demo';
@@ -53,6 +54,7 @@ document.addEventListener('astro:page-load', () => {
   initReceiptForm();
   initCurrencyForm();
   initPhotoShrink();
+  initPhotoViewer();
   initShareLinks();
   initNotifications();
   initPendingAnswers();

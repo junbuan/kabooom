@@ -1,0 +1,25 @@
+---
+import Icon from './Icon.astro';
+
+// A picture over the page, full-screen, with an X. A link carrying `data-photo-viewer="<id>"` opens it (scripts/photo-viewer.ts); without
+// scripts nothing opens it, and that link is still a link to the picture itself. The picture's address waits in `data-src` until the
+// viewer is opened, so a page does not download it until someone asks to see it.
+interface Props {
+  id: string;
+  /** Where the picture is. */
+  src: string;
+  /** What the viewer is, as its name: "Receipt photo". Its X is then "Close receipt photo". */
+  label: string;
+  alt: string;
+}
+
+const { id, src, label, alt } = Astro.props;
+---
+<dialog class="photo-viewer" id={id} aria-label={label}>
+  <button class="photo-viewer-close" type="button" data-photo-viewer-close aria-label={`Close ${label.toLowerCase()}`}><Icon name="x" /></button>
+  {/* Scrolls on its own, so a long receipt moves under the X. It takes focus with the keyboard, which is how its arrow keys scroll it. */}
+  <div class="photo-viewer-scroll" tabindex="0">
+    <p class="photo-viewer-note" data-photo-viewer-note aria-live="polite"></p>
+    <img class="photo-viewer-img" data-src={src} alt={alt} decoding="async" />
+  </div>
+</dialog>
