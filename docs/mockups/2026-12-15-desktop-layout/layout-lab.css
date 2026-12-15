@@ -141,3 +141,11 @@
   .event-page .lab-pin > .back-link { justify-self: start; margin-bottom: -28px; }
   .lab-pin.slip::after { content: none; }
 }
+
+/* ---- run live: no jump from one column into columns ----
+   Until the script has laid the page out, a desktop page stays faint. If the script never runs (blocked, or an old browser),
+   the animation brings the page back after a second and a half, so the page can never be left blank. */
+@media (min-width: 1150px) {
+  html[data-lab]:not([data-lab-ready]) .page-body { opacity: 0; animation: lab-reveal .01s 1.5s forwards; }
+}
+@keyframes lab-reveal { to { opacity: 1; } }

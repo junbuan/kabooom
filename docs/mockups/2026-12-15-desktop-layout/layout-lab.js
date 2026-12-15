@@ -1,6 +1,8 @@
 /*
  * PROTOTYPE, throwaway: three ways to spread Kaboom's desktop pages across the width.
- * Injected over the real, server-rendered pages (nothing in src/ changes). Set <html data-lab="A|B|C"> first.
+ * Runs over the real, server-rendered pages (nothing in src/ changes). Set <html data-lab="A|B|C"> first.
+ * It applies once the fonts have loaded (the cuts depend on real text heights), puts the page back as the server sent
+ * it and applies again when the window crosses 1150 or 1440px, and adds nothing at all below 1150px.
  *
  *   A  Main + side   two columns, about 7 : 5, a hairline between them
  *   B  Pinned + list the page's object (ticket or slip) pinned on the left, the content scrolls on the right
@@ -10,8 +12,9 @@
  * order, the reading order and the focus order never change. The wrappers are `display: contents` below 1150px.
  */
 (() => {
-  const V = document.documentElement.dataset.lab;
-  if (!V) return;
+  if (window.__kaboomLab) return;
+  const html = document.documentElement;
+  let V; // the style being applied: A, B or C
   const $ = (s, r = document) => r.querySelector(s);
   const wrap = (nodes, cls) => {
     nodes = nodes.filter(Boolean);
@@ -169,6 +172,40 @@
     return true;
   };
 
-  const done = eventPage() || billPage() || homePage() || eventsPage();
-  document.documentElement.dataset.labDone = done ? '1' : '0';
+  const apply = () => {
+    const done = eventPage() || billPage() || homePage() || eventsPage();
+    html.dataset.labDone = done ? '1' : '0';
+  };
+
+  /* ---------- running it live ---------- */
+  const unwrap = el => {
+    while (el.firstChild) el.before(el.firstChild);
+    el.remove();
+  };
+  // Each wrapper holds a contiguous run, so unwrapping them all puts the page back exactly as the server sent it.
+  const reset = () => {
+    document.querySelectorAll('.lab-stub').forEach(n => n.remove());
+    document.querySelectorAll('.lab-cols, .lab-col, .lab-pin, .lab-scroll, .lab-ticket, .lab-toolbar').forEach(unwrap);
+    document.querySelectorAll('[data-lab-state], [data-lab-cuts]').forEach(n => { delete n.dataset.labState; delete n.dataset.labCuts; });
+    html.dataset.labDone = '0';
+  };
+  let applied = '';
+  const sync = force => {
+    const w = window.innerWidth;
+    const mode = w >= 1440 ? 'wide' : w >= 1150 ? 'desktop' : 'phone';
+    const key = `${html.dataset.lab ?? ''}|${mode}`;
+    if (!force && key === applied) return;
+    reset();
+    V = html.dataset.lab;
+    if (V && mode !== 'phone') apply();
+    applied = key;
+    html.dataset.labReady = '1';
+  };
+  window.__kaboomLab = { sync, reset, apply };
+  const start = () => sync(true);
+  // Injected after load (the capture tooling) the fonts are already in, so it applies at once; on a fresh page it waits for them.
+  if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(start); else start();
+  let timer;
+  window.addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => sync(false), 120); });
+  document.addEventListener('astro:page-load', () => sync(true)); // when the app changes page without reloading
 })();

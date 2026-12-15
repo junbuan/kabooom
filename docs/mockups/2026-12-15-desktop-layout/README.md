@@ -14,6 +14,29 @@
 
 **Home** is the same in all three: its two columns stay, and Invitations moves under the bills (the second grid row takes the spare height, `grid-template-rows: auto 1fr`).
 
+## Click through it, with no app and no database
+
+`site/` is a clickable copy of eight real pages (Home, Events, the event as organiser, as a friend, brand new and at its busiest, and the bill as the person who paid and as a friend), each in four versions: today (`before`) and the three directions (`a`, `b`, `c`). The pages are the HTML the server sent, with the demo data from the seeding scripts. The layout script runs live in them, so each page is laid out for the window it is really in, and resizing across 1150 or 1440px re-lays it out.
+
+From a checkout of this branch, with Node and nothing else:
+
+```bash
+node docs/mockups/2026-12-15-desktop-layout/tools/serve-site.mjs
+```
+
+| Address | Opens on |
+|---|---|
+| http://localhost:4330 | today (before) |
+| http://localhost:4331 | A, main + side |
+| http://localhost:4332 | B, pinned + list |
+| http://localhost:4333 | C, even lanes |
+
+Every port serves the whole site; the port only chooses where `/` starts. A small bar at the bottom right switches style and page, and the left and right arrow keys cycle the style. `/index.html` on any port is a preview shell with the same controls plus a window width (390, 1150, 1280, 1440, 1920) that it scales to fit its panel, so a narrow side panel still shows the desktop layout; its address takes a plain `#a-event` or `#c-bill-friend`.
+
+What works: the layout at the window width you have, moving between the eight pages, and opening folds (Post an update, Vote on the date, Remove). What does not: anything that saves or sends (it says so), copy and share buttons, and the light and dark button. Every other link says it is not part of the preview.
+
+`site/` is generated: do not edit it by hand. Rebuild it from a fresh seed with `tools/snapshot.mjs` (needs the app running on :4329 against the seeded database, started with `node dist/server/entry.mjs` and the same settings as `tests/e2e/server.mjs`, not through that script, which would wipe the seed) and then `tools/build-site.mjs`; both read and write under `LAB_OUT` and `site/`.
+
 ## What the checks found (1440px wide, the app's real pages and data)
 
 | Page | Before | A | B | C |
