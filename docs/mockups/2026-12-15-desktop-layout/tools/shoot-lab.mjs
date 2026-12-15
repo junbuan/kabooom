@@ -64,7 +64,9 @@ for (const w of widths) {
         return {
           done: document.documentElement.dataset.labDone,
           state: document.querySelector('[data-lab-state]')?.dataset.labState,
-          cuts: document.querySelector('[data-lab-cuts]')?.dataset.labCuts,
+          cuts: document.querySelector('[data-lab-cuts]')?.dataset.labCuts, // the estimates the script cut by (measured in today's single column)
+          // what each column really takes up once laid out: first child's top to last child's bottom
+          natural: [...document.querySelectorAll('.lab-cols')].flatMap(row => [...row.children].filter(c => c.matches('.lab-col, .lab-pin, .lab-scroll')).map(c => { const k = [...c.children]; return k.length ? Math.round(k.at(-1).getBoundingClientRect().bottom - k[0].getBoundingClientRect().top) : 0; })),
           pageH: document.documentElement.scrollHeight,
           overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           cols: hts('.lab-cols > .lab-col, .lab-cols > .lab-pair, .lab-cols > .lab-pin, .lab-cols > .lab-scroll'),

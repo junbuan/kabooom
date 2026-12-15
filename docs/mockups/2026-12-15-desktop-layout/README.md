@@ -23,18 +23,22 @@
 | Events list | 1,643 px | 1,185 | 1,297 | 1,133 |
 | Home | 1,713 px | 1,376 | 1,376 | 1,376 |
 
-Column content heights (px), from the cut the script chose:
+How even the columns come out, measured after layout (px: each column's first child's top to its last child's bottom; the percentage is shortest ÷ tallest):
 
-| Event page state | A | C |
+| Page state | A | C |
 |---|---|---|
-| Organiser, 3 bills, 9 people | 1,315 / 950 | 722 / 844 / 655 |
-| Friend (not the organiser) | 558 / 674 | same, two lanes |
-| New event, organiser alone | 871 / 617 | same, two lanes |
-| Busiest: date vote, updates, plan | 1,674 / 1,760 | 1,165 / 1,321 / 904 |
+| Event, organiser (3 bills, 9 people) | 1,287 / 1,144 (89%) | 742 / 920 / 756 (81%) |
+| Event, a friend | 558 / 674 (83%) | same, two lanes |
+| Event, new, organiser alone | 894 / 617 (69%) | same, two lanes |
+| Event, busiest (date vote, updates, plan) | 1,674 / 1,906 (88%) | 1,212 / 1,445 / 1,052 (73%) |
+| Bill, the person who paid | 807 / 1,088 (74%) | 854 / 614 / 473 (55%) |
+| Bill, a friend | 518 / 334 (64%) | 751 / 334 (44%) |
+
+B is not meant to be even in height: its left column is pinned and stays on screen while the right one scrolls.
 
 No sideways overflow where I looked: 1440 on every page and state above, 1150, 1280 and 1920 on the event, bill and friend pages, and 390 on six pages.
 
-**The lesson:** a fixed cut cannot balance every state (the date-vote section alone is 965px tall; a friend's page has no tools at all). The columns are cut by an estimate of each section's height, computed from the page's own data (people, bills, updates, date options), choosing the cut that makes the tallest column shortest. In the prototype the heights are measured; the real thing would estimate them on the server, as a small pure function with a unit test.
+**The lesson:** a fixed cut cannot balance every state (the date-vote section alone is 965px tall; a friend's page has no tools at all). The columns are cut by an estimate of each section's height, computed from the page's own data (people, bills, updates, date options), choosing the cut that makes the tallest column shortest. In the prototype the heights are measured in today's single column (printed as `cuts`); narrower columns wrap more, so the rendered heights differ a little from those estimates, as the table shows. The real thing would estimate on the server, as a small pure function with a unit test.
 
 ## Things the real implementation has to handle
 
