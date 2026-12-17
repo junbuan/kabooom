@@ -1,5 +1,25 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { AINA, expectAccessible, signIn, uniqueEmail } from './helpers';
+
+/**
+ * Whether a floating pill is really frosted, so that what scrolls under it blurs instead of showing through sharp behind its names.
+ * It needs its own blur: the build's CSS minifier once kept only a -webkit- copy of it, which Chrome ignores. And nothing between it
+ * and the page may be a backdrop root (a view-transition-name, a filter, an opacity under 1, a mask, a clip-path, a blend mode or a blur
+ * of its own): a pill inside one blurs only what is inside that too, which is nothing.
+ */
+async function frost(pill: Locator) {
+  return pill.evaluate(el => {
+    const stops: string[] = [];
+    for (let up = el.parentElement; up && up !== document.documentElement; up = up.parentElement) {
+      const style = getComputedStyle(up);
+      const value = (property: string) => style.getPropertyValue(property);
+      if (value('view-transition-name') !== 'none' || value('filter') !== 'none' || Number(value('opacity')) < 1
+        || value('mask-image') !== 'none' || value('clip-path') !== 'none' || value('mix-blend-mode') !== 'normal'
+        || value('backdrop-filter') !== 'none') stops.push(up.className || up.localName);
+    }
+    return { blur: getComputedStyle(el).getPropertyValue('backdrop-filter'), stops };
+  });
+}
 
 test.describe('signed out', () => {
   test('there is no nav', async ({ page }) => {
@@ -7,6 +27,13 @@ test.describe('signed out', () => {
       await page.goto(path);
       await expect(page.locator('.rail')).toHaveCount(0);
     }
+  });
+
+  test('the light and dark button floats in a frosted pill', async ({ page }) => {
+    await page.goto('/');
+    const { blur, stops } = await frost(page.locator('.theme-corner'));
+    expect(blur).toContain('blur(');
+    expect(stops).toEqual([]);
   });
 });
 
@@ -33,6 +60,15 @@ test.describe('signed in', () => {
     expect(box.width).toBeGreaterThan(box.height);
     if (isMobile) expect(height - (box.y + box.height)).toBeLessThan(60);
     else expect(box.y).toBeLessThan(40);
+  });
+
+  // On PC the page's headings and amounts scroll under the nav's names, so the frost matters as much as on a phone.
+  test('the nav and the light and dark button are frosted pills', async ({ page }) => {
+    for (const pill of [page.locator('.rail nav'), page.locator('.rail .theme-wrap')]) {
+      const { blur, stops } = await frost(pill);
+      expect(blur).toContain('blur(');
+      expect(stops).toEqual([]);
+    }
   });
 
   test('the bottom pill never covers the end of the page', async ({ page, isMobile }) => {
