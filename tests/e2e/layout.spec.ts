@@ -134,21 +134,44 @@ test.describe('an open bill', () => {
 });
 
 test.describe('wide screens', () => {
-  // U12: at 1920px the nav sat at the edge of the screen, about 360px from the page. It follows the page's own box (centred, 1376px at
-  // most) instead, so on a wide screen it stays in from the edge. The content is a narrow column centred inside that box, so it is
-  // clear of the nav but no longer next to it (tests/e2e/centred-column.spec.ts has the column's own measurements).
-  test('the nav follows the page box on a wide screen', async ({ page }) => {
-    await page.setViewportSize({ width: 1920, height: 1000 });
+  // U12: at 1920px the nav sat at the edge of the screen, about 360px from the page. It is now a pill at the top, centred like the page's
+  // column, so at any width it sits over the column (tests/e2e/centred-column.spec.ts has the column's own measurements).
+  test('the nav sits over the page, not at the edge of a wide screen', async ({ page }) => {
     await signIn(page, uniqueEmail('wide'), 'Aina');
-    await page.goto('/');
-    const rail = await box(page, '.rail nav');
-    const title = await box(page, 'h1.page-title');
-    expect(rail.x).toBeCloseTo((1920 - 1376) / 2 + 0.03 * 1920, 0);
-    expect(title.x - (rail.x + rail.width)).toBeGreaterThan(40);
-    // At 1280px nothing moved from where it was.
-    await page.setViewportSize({ width: 1280, height: 900 });
-    const narrow = await box(page, '.rail nav');
-    expect(narrow.x).toBeCloseTo(0.03 * 1280, 0);
+    for (const width of [1920, 1280]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.goto('/');
+      const rail = await box(page, '.rail');
+      const column = await box(page, '.page-body');
+      expect(rail.x, `the nav's left edge at ${width}px`).toBeGreaterThanOrEqual(column.x);
+      expect(rail.x + rail.width, `the nav's right edge at ${width}px`).toBeLessThanOrEqual(column.x + column.width);
+    }
+  });
+});
+
+test.describe('the Events header', () => {
+  // The owner's sketch: no Search button (Enter searches), New event at the end of the search box's row where that button was, and
+  // History at the end of the Coming up heading's row. Both rows end where the tickets under them end.
+  test('New event ends the search row and History ends the Coming up row', async ({ page, isMobile }) => {
+    await newEventAsOrganiser(page);
+    await page.goto('/events');
+    const middle = (b: { y: number; height: number }) => b.y + b.height / 2;
+    const end = (b: { x: number; width: number }) => b.x + b.width;
+    const search = await box(page, '#events-search');
+    const newEvent = (await page.getByRole('link', { name: 'New event' }).boundingBox())!;
+    const heading = await box(page, '#events-coming-up');
+    const history = (await page.getByRole('link', { name: 'History' }).boundingBox())!;
+    const tickets = await box(page, '.event-list');
+    await expect(page.getByRole('search').getByRole('button')).toHaveCount(0);
+    expect(newEvent.x).toBeGreaterThan(end(search));
+    expect(Math.abs(middle(newEvent) - middle(search))).toBeLessThanOrEqual(1);
+    expect(Math.abs(newEvent.height - search.height)).toBeLessThanOrEqual(1);
+    expect(Math.abs(end(newEvent) - end(tickets))).toBeLessThanOrEqual(1);
+    expect(history.x).toBeGreaterThan(end(heading));
+    expect(Math.abs(middle(history) - middle(heading))).toBeLessThanOrEqual(1);
+    expect(Math.abs(end(history) - end(tickets))).toBeLessThanOrEqual(1);
+    // On a phone (390px) the box keeps the room for its placeholder: New event is its plus alone, a square still big enough to tap.
+    if (isMobile) expect(newEvent.width).toBeCloseTo(48, 0);
   });
 });
 

@@ -26,7 +26,7 @@ export function setBell(link: HTMLElement, unread: number, waiting: boolean): vo
 }
 
 /**
- * The left rail. Hovering an item plays its icon's animation, cut short when the pointer leaves; the highlight
+ * The nav pill. Hovering an item plays its icon's animation, cut short when the pointer leaves; the highlight
  * stays on the current page and only springs across when you pick another one. X and Y are separate springs so diagonal moves stay in sync.
  */
 export function initRail(nav: HTMLElement, env: { canHover: boolean; reduce: boolean }): { setCurrent(section: Section | null): void } {

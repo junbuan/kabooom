@@ -45,60 +45,67 @@ const index = NAV_ITEMS.findIndex(item => item.key === current);
 </aside>
 
 <style>
-  /* Wide screens: a rail on the left. */
+  /* A floating frosted pill, each icon with its name under it (review U15), and the light and dark button in a pill of its own beside
+     it, the pair centred on the screen. On a phone it sits at the bottom, within thumb reach and clear of the home indicator; on PC
+     (1150px and wider) at the top, as on the personal site it came from. */
   .rail {
-    --item: 52px;
+    --item-w: 72px;
+    --item-h: 58px;
     position: fixed;
     z-index: 40;
-    /* Beside the content column, which is centred and no wider than 1376px: on a wide screen the nav follows it (review U12). */
-    left: calc(max(0px, 50vw - 688px) + 3vw);
-    top: 9.5rem;
+    left: 50%;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    translate: -50% 0;
     display: flex;
-    flex-direction: column;
     align-items: center;
-    gap: 16px;
+    gap: 8px;
+  }
+  /* PC: above the page's centred column, which starts below it (.page's top padding in global.css; --nav-clear there is its bottom edge). */
+  @media (min-width: 1150px) {
+    .rail { top: 20px; bottom: auto; }
+  }
+  nav, .theme-wrap {
+    background: var(--frost);
+    backdrop-filter: blur(16px) saturate(180%);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
+    border: 1px solid var(--line);
+    border-radius: 26px;
+    box-shadow: 0 10px 24px -8px rgb(var(--shadow-rgb) / .28);
   }
   nav {
     position: relative;
     display: flex;
-    flex-direction: column;
     padding: 4px;
-    border-radius: 26px;
-    border: 1px solid transparent;
-    transition: background-color .5s var(--ease-out);
   }
-  /* Under the nav, lined up with it: the same inset either side, so the button sits under the icons. */
   .theme-wrap {
-    --btn-w: var(--item);
-    --btn-h: var(--item);
-    padding: 0 4px;
-    border: 1px solid transparent;
-    border-radius: 26px;
+    --btn-w: 48px;
+    --btn-h: var(--item-h);
+    padding: 4px;
   }
   .indicator {
     position: absolute;
     left: 4px;
     top: 4px;
-    width: var(--item);
-    height: var(--item);
-    /* A disc on the side rail, like the logo's; a rounded pill behind each label on a phone. */
-    border-radius: 50%;
+    width: var(--item-w);
+    height: var(--item-h);
+    border-radius: 18px;
     background: var(--indicator);
-    box-shadow: var(--indicator-shadow);
     /* Server-rendered position; the script takes over with an inline transform. */
-    transform: translate(0, calc(var(--i, 0) * var(--item)));
+    transform: translate(calc(var(--i, 0) * var(--item-w)), 0);
     will-change: transform;
     transition: opacity .2s var(--ease-out), scale .3s var(--ease-out);
   }
-  /* Coming back from a page with no rail item, it grows in where it lands. */
+  /* Coming back from a page with no nav item, it grows in where it lands. */
   .indicator[data-hidden] { opacity: 0; scale: .85; }
   a {
     position: relative;
     z-index: 1;
     display: grid;
     place-items: center;
-    width: var(--item);
-    height: var(--item);
+    align-content: center;
+    gap: 4px;
+    width: var(--item-w);
+    height: var(--item-h);
     border-radius: 18px;
     color: var(--rail-icon);
     transition: color .3s var(--ease-out), background-color .3s var(--ease-out);
@@ -108,78 +115,35 @@ const index = NAV_ITEMS.findIndex(item => item.key === current);
   /* The dot on the bell while something is waiting on you (review #1), or the count of new notifications instead of it: drawn in the
      danger colour, which stands out from the pill at 3:1 or better where the accent colour would not, and ringed in the page colour
      to lift it off the icon. The count's writing is the page colour, which reads on that red in light and in dark. */
-  .dot, .badge { display: none; position: absolute; top: 11px; right: 12px; border-radius: 999px; background: var(--danger); box-shadow: 0 0 0 2px var(--bg); }
-  .dot { width: 10px; height: 10px; }
+  .dot, .badge { display: none; position: absolute; border-radius: 999px; background: var(--danger); box-shadow: 0 0 0 2px var(--bg); }
+  .dot { top: 8px; right: calc(50% - 22px); width: 10px; height: 10px; }
   .badge { min-width: 18px; height: 18px; padding: 0 5px; place-items: center; color: var(--bg); font-size: 0.6875rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
   a[data-todo]:not([data-unread]) .dot { display: block; }
-  a[data-unread] .badge { display: grid; top: 8px; right: 8px; }
+  a[data-unread] .badge { display: grid; top: 5px; right: calc(50% - 28px); }
   a :global(svg) { width: 24px; height: 24px; scale: .85; transition: scale .3s var(--ease-out); }
   /* Hover animations (icon-motion.ts) give their origins in the icon's 24×24 grid. */
   a :global(svg *) { transform-box: view-box; }
   a:active :global(svg) { scale: .8; transition-duration: .08s; }
+  /* Under the icon, always: a row of unlabelled icons leaves people guessing. */
   .label {
-    position: absolute;
-    left: 4.5rem;
-    top: 50%;
-    translate: 5px -50%;
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
     white-space: nowrap;
-    font-size: 0.9375rem;
-    font-weight: 500;
-    color: var(--ink);
-    transition: translate .3s var(--ease-out), opacity .3s var(--ease-out), visibility .3s;
+    /* 11px at the normal text size, and it grows with a larger one, but the items are a fixed width: past about a quarter of its item's
+       width a name leaves the item or runs into the one beside it, in the site's own font (Atkinson). So it stops there: 14.6px in a
+       56px item, 17.2px in 66 and 18.7px in 72. That is past 130% text at every width, so at 130% the names are their full size. */
+    font-size: min(0.6875rem, calc(var(--item-w) * 0.26));
+    font-weight: 600;
+    line-height: 1;
+    /* Darker than --muted: the pill is see-through, and a dark button scrolling under it must not drop the name below 4.5:1. */
+    color: var(--body-text);
   }
-  a:focus-visible .label { translate: 0 -50%; opacity: 1; visibility: visible; }
+  a[aria-current="page"] .label { color: var(--ink); }
 
   @media (hover: hover) {
-    nav:hover { background: var(--nav-hover-bg); }
     a:hover { color: var(--ink); }
     a:hover :global(svg) { scale: .95; }
-    a:hover .label { translate: 0 -50%; opacity: 1; visibility: visible; }
+    a:hover .label { color: var(--ink); }
   }
 
-  /* Narrower screens: a floating frosted pill at the bottom, within thumb reach and clear of a
-     phone's home indicator, each icon with its name under it (review U15), and the light and dark button in a pill of its own beside it.
-     (The personal site this came from puts them at the top.) */
-  @media (max-width: 1149px) {
-    .rail { --item-w: 72px; --item-h: 58px; left: 50%; top: auto; bottom: max(14px, env(safe-area-inset-bottom)); translate: -50% 0; flex-direction: row; gap: 8px; }
-    nav, .theme-wrap {
-      background: var(--frost);
-      backdrop-filter: blur(16px) saturate(180%);
-      -webkit-backdrop-filter: blur(16px) saturate(180%);
-      border-color: var(--line);
-      box-shadow: 0 10px 24px -8px rgb(var(--shadow-rgb) / .28);
-    }
-    nav { flex-direction: row; }
-    .theme-wrap { --btn-w: 48px; --btn-h: var(--item-h); padding: 4px; }
-    .indicator { width: var(--item-w); height: var(--item-h); border-radius: 18px; box-shadow: none; transform: translate(calc(var(--i, 0) * var(--item-w)), 0); }
-    a { width: var(--item-w); height: var(--item-h); align-content: center; gap: 4px; }
-    .dot { top: 8px; right: calc(50% - 22px); }
-    a[data-unread] .badge { top: 5px; right: calc(50% - 28px); }
-    /* Under the icon, always: a row of unlabelled icons leaves people guessing. */
-    .label {
-      position: static;
-      translate: none;
-      opacity: 1;
-      visibility: visible;
-      /* 11px at the normal text size, and it grows with a larger one, but the items are a fixed width: past about a quarter of its item's
-         width a name leaves the item or runs into the one beside it, in the site's own font (Atkinson). So it stops there: 14.6px in a
-         56px item, 17.2px in 66 and 18.7px in 72. That is past 130% text at every width, so at 130% the names are their full size. */
-      font-size: min(0.6875rem, calc(var(--item-w) * 0.26));
-      font-weight: 600;
-      line-height: 1;
-      /* Darker than --muted: the pill is see-through, and a dark button scrolling under it must not drop the name below 4.5:1. */
-      color: var(--body-text);
-    }
-    a[aria-current="page"] .label { color: var(--ink); }
-    a:focus-visible .label { translate: none; }
-    @media (hover: hover) {
-      nav:hover { background: var(--frost); }
-      a:hover .label { translate: none; color: var(--ink); }
-    }
-  }
   /* Smaller phones: the two pills side by side have to fit with room either side, so the items give a little. Still at least 44px to tap. */
   @media (max-width: 379px) {
     .rail { --item-w: 66px; gap: 6px; }
@@ -187,8 +151,8 @@ const index = NAV_ITEMS.findIndex(item => item.key === current);
   @media (max-width: 349px) {
     .rail { --item-w: 56px; }
   }
-  @media (max-width: 1149px) and (prefers-reduced-transparency: reduce) {
-    nav, nav:hover, .theme-wrap { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  @media (prefers-reduced-transparency: reduce) {
+    nav, .theme-wrap { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
   }
   @media (prefers-contrast: more) {
     nav, .theme-wrap { border-color: color-mix(in srgb, var(--ink) 45%, transparent); }

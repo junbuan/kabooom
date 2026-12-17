@@ -26,17 +26,13 @@ test.describe('signed in', () => {
     await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
   });
 
-  test('the nav is a rail on the left on wide screens and a pill at the bottom on phones', async ({ page, isMobile }) => {
+  test('the nav is a pill centred on the screen: at the bottom on phones, at the top on wide screens', async ({ page, isMobile }) => {
     const box = (await page.locator('.rail nav').boundingBox())!;
     const { width, height } = page.viewportSize()!;
-    if (isMobile) {
-      expect(height - (box.y + box.height)).toBeLessThan(60);
-      expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThan(40);
-      expect(box.width).toBeGreaterThan(box.height);
-    } else {
-      expect(box.x).toBeLessThan(120);
-      expect(box.height).toBeGreaterThan(box.width);
-    }
+    expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThan(40);
+    expect(box.width).toBeGreaterThan(box.height);
+    if (isMobile) expect(height - (box.y + box.height)).toBeLessThan(60);
+    else expect(box.y).toBeLessThan(40);
   });
 
   test('the bottom pill never covers the end of the page', async ({ page, isMobile }) => {
@@ -75,9 +71,8 @@ test.describe('signed in', () => {
     expect((await skip.boundingBox())!.y + (await skip.boundingBox())!.height).toBeLessThanOrEqual(0);
   });
 
-  // Review U15, and suggestion 17: on a phone the icons carry their names.
-  test('on a phone each nav icon has its name under it', async ({ page, isMobile }) => {
-    test.skip(!isMobile, 'phones only');
+  // Review U15, and suggestion 17: the icons carry their names, on a phone and, now that the pill is the nav at every width, on PC too.
+  test('each nav icon has its name under it', async ({ page }) => {
     const nav = (await page.locator('.rail nav').boundingBox())!;
     for (const name of ['Home', 'Events', 'Alerts', 'Account']) {
       const link = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name });
@@ -90,11 +85,6 @@ test.describe('signed in', () => {
       expect(text.x).toBeGreaterThanOrEqual(nav.x);
       expect(text.x + text.width).toBeLessThanOrEqual(nav.x + nav.width);
     }
-  });
-
-  test('on a wide screen the names show only when pointed at', async ({ page, isMobile }) => {
-    test.skip(isMobile, 'wide screens only');
-    await expect(page.locator('.rail .label').first()).toBeHidden();
   });
 });
 
