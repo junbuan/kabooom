@@ -179,14 +179,6 @@
 /* A fact for your information: its icon is pen blue, its words stay quiet. The icon lines up with the first line when the words wrap. */
 .fact { display: flex; align-items: flex-start; gap: 6px; }
 .fact svg { width: 16px; height: 16px; flex: none; margin-top: .2em; color: var(--info); }
-/* Home, wide: what is coming up on the left, the money to sort out beside it. */
-@media (min-width: 1150px) {
-  .home-groups { grid-template-columns: minmax(0, 1fr) minmax(0, 26rem); column-gap: 72px; row-gap: 56px; align-items: start; }
-  .home-groups > .event-group { grid-column: 1; }
-  .home-groups > .event-group[aria-labelledby="home-bills"] { grid-column: 2; grid-row: 1 / span 3; }
-  /* Coming up has a link beside it that is 44px tall; the bills heading gets the same height so the two titles share a line. */
-  .home-groups > .event-group > h2 { display: flex; align-items: center; min-height: 44px; }
-}
 
 /* An event's page. */
 .event-page { display: grid; gap: 44px; max-width: 640px; }

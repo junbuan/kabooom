@@ -76,17 +76,22 @@ test.describe('centred column on PC', () => {
   });
 });
 
-test.describe('bills on PC', () => {
+/** Signs in as a new organiser, plans an event and adds a bill to it. Returns the bill's address. */
+async function eventWithBill(page: Page): Promise<string> {
+  await newEventAsOrganiser(page, 'Aina');
+  await page.getByRole('link', { name: 'Add a bill' }).click();
+  await page.getByLabel('What it was').fill('Boba run');
+  await page.getByLabel('Total').fill('20.00');
+  await page.getByRole('button', { name: 'Save bill' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Boba run' })).toBeVisible();
+  return page.url();
+}
+
+test.describe('an event with a bill on PC', () => {
   test.skip(({ isMobile }) => isMobile, 'the PC layout only');
 
   test('a bill and the Bills dashboard are 760px columns, and the next-step bar stays inside the bill', async ({ page }) => {
-    await newEventAsOrganiser(page, 'Aina');
-    await page.getByRole('link', { name: 'Add a bill' }).click();
-    await page.getByLabel('What it was').fill('Boba run');
-    await page.getByLabel('Total').fill('20.00');
-    await page.getByRole('button', { name: 'Save bill' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Boba run' })).toBeVisible();
-    const billUrl = page.url();
+    const billUrl = await eventWithBill(page);
     const dashboardUrl = billUrl.replace(/\/bills\/[^/]+$/, '/bills');
     for (const width of WIDTHS) {
       for (const url of [billUrl, dashboardUrl]) {
@@ -99,6 +104,19 @@ test.describe('bills on PC', () => {
       const bar = (await page.locator('.next-step').boundingBox())!;
       expect(bar.x, `next-step bar's left edge at ${width}px`).toBeGreaterThanOrEqual(body.x - 1);
       expect(bar.x + bar.width, `next-step bar's right edge at ${width}px`).toBeLessThanOrEqual(body.x + body.width + 1);
+    }
+  });
+
+  test("Home's groups are stacked in one column", async ({ page }) => {
+    await eventWithBill(page);
+    for (const width of WIDTHS) {
+      await columnAt(page, width, '/');
+      const tracks = await page.locator('.home-groups').evaluate(el => getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length);
+      expect(tracks, `columns of Home's groups at ${width}px`).toBe(1);
+      const comingUp = (await page.locator('section[aria-labelledby="home-coming-up"]').boundingBox())!;
+      const bills = (await page.locator('section[aria-labelledby="home-bills"]').boundingBox())!;
+      expect(Math.abs(bills.x - comingUp.x), `bills group's left edge at ${width}px`).toBeLessThanOrEqual(1);
+      expect(bills.y, `bills group's top at ${width}px`).toBeGreaterThanOrEqual(comingUp.y + comingUp.height);
     }
   });
 });
