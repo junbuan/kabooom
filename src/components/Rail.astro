@@ -64,15 +64,20 @@ const index = NAV_ITEMS.findIndex(item => item.key === current);
   @media (min-width: 1150px) {
     .rail { top: 20px; bottom: auto; }
   }
-  /* The blur under its standard name only. Given the -webkit- name too, the build's CSS minifier keeps whichever comes last, and Chrome
-     ignores the -webkit- one; Safari before 18, which knows only that one, shows the pill unblurred. It blurs the page because nothing
-     above it is a backdrop root: the names that keep the nav still while pages change sit on the pills, not on .rail (transitions.css). */
+  /* The blur under its standard name here: given the -webkit- name in the same rule, the build's CSS minifier keeps whichever comes last,
+     and Chrome ignores the -webkit- one. It blurs the page because nothing above it is a backdrop root: the names that keep the nav still
+     while pages change sit on the pills, not on .rail (transitions.css). */
   nav, .theme-wrap {
     background: var(--frost);
     backdrop-filter: blur(16px) saturate(180%);
     border: 1px solid var(--line);
     border-radius: 26px;
     box-shadow: 0 10px 24px -8px rgb(var(--shadow-rgb) / .28);
+  }
+  /* Safari before 18 knows the blur only by its -webkit- name, so it gets that in a block of its own, which the minifier leaves alone.
+     Less transparency needs nothing here: the solid background it brings hides any blur. */
+  @supports not (backdrop-filter: none) {
+    nav, .theme-wrap { -webkit-backdrop-filter: blur(16px) saturate(180%); }
   }
   nav {
     position: relative;

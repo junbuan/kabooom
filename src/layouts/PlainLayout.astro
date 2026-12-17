@@ -44,9 +44,13 @@ const { title, description, wide = false } = Astro.props;
     border: 1px solid var(--line);
     border-radius: 26px;
     background: var(--frost);
-    /* The standard name only, as in Rail.astro: given the -webkit- name too, the build's minifier keeps whichever comes last. */
+    /* The standard name here and the -webkit- one for Safari before 18 in a block of its own, as in Rail.astro: given both in one rule,
+       the build's minifier keeps whichever comes last. */
     backdrop-filter: blur(16px) saturate(180%);
     box-shadow: 0 10px 24px -8px rgb(var(--shadow-rgb) / .28);
+  }
+  @supports not (backdrop-filter: none) {
+    .theme-corner { -webkit-backdrop-filter: blur(16px) saturate(180%); }
   }
   @media (prefers-reduced-transparency: reduce) {
     .theme-corner { background: var(--bg); backdrop-filter: none; }
