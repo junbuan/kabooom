@@ -120,3 +120,30 @@ test.describe('an event with a bill on PC', () => {
     }
   });
 });
+
+test.describe('pages without the nav on PC', () => {
+  test.skip(({ isMobile }) => isMobile, 'the PC layout only');
+
+  // The centred column belongs to the pages with the nav. The landing page, sign-in and the pages of words for someone signed out
+  // keep their own width, footer included: the page's body and its footer fill what the page leaves them.
+  test('the landing page, sign-in and Help keep their own width and footer', async ({ page }) => {
+    for (const width of WIDTHS) {
+      for (const path of ['/', '/signin', '/help']) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto(path);
+        await settled(page);
+        const room = await page.locator('main.plain').evaluate(el => {
+          const box = el.getBoundingClientRect();
+          const { paddingLeft, paddingRight } = getComputedStyle(el);
+          return { x: box.x + parseFloat(paddingLeft), width: box.width - parseFloat(paddingLeft) - parseFloat(paddingRight) };
+        });
+        const body = (await page.locator('.page-body').boundingBox())!;
+        const footer = (await page.locator('.site-footer').boundingBox())!;
+        for (const [name, box] of [['body', body], ['footer', footer]] as const) {
+          expect(Math.abs(box.x - room.x), `${name}'s left edge on ${path} at ${width}px`).toBeLessThanOrEqual(1);
+          expect(Math.abs(box.width - room.width), `${name}'s width on ${path} at ${width}px`).toBeLessThanOrEqual(1);
+        }
+      }
+    }
+  });
+});

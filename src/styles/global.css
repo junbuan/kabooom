@@ -41,7 +41,8 @@ html { scroll-padding-top: 72px; }
 @media (min-width: 1150px) {
   .page { --col: 640px; }
   .page:has(.bill-page, .bills-dashboard, .doc) { --col: 760px; }
-  .page-body, .site-footer { width: min(100%, var(--col)); margin-inline: auto; }
+  /* Only the pages with the nav: the layout without it (.plain) shares .page-body and the footer, and has no --col. */
+  .page > .page-body, .page > .site-footer { width: min(100%, var(--col)); margin-inline: auto; }
   /* A form fills the column, so its title, fields and buttons share one left edge. */
   .page .narrow { max-width: none; }
 }
