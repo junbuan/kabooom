@@ -550,24 +550,17 @@ html:has(.photo-viewer[open]) { overflow: hidden; }
 .update { display: grid; gap: 2px; padding: 12px 16px; border-radius: 14px; background: var(--panel); }
 .update-meta { font-size: 0.875rem; color: var(--muted); }
 /* Events (spec §6.4): the search box under the title, with New event at the end of its row, the two as tall as each other. The box takes
-   what the button leaves; the button only drops under it where the two will not fit side by side. */
+   what the button leaves: on a 320px phone that is still room for its placeholder, and only larger text drops the button under it. */
 .events-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 20px; }
 /* That row and the Coming up heading's, with History at its end, end where the tickets under them end (.event-list), not at the far
    edge of a tablet's screen. */
 .events-tools, .events-coming-up > .section-head { max-width: 44rem; }
-.search-bar { display: flex; flex: 1 1 11rem; min-width: 0; }
+.search-bar { display: flex; flex: 1 1 6rem; min-width: 0; }
 .search-bar input {
   flex: 1 1 auto; min-width: 0; min-height: 48px; padding: 0 14px; border: 1.5px solid var(--line); border-radius: 12px;
   background: var(--bg); color: var(--ink); font: inherit; font-size: 0.9375rem;
 }
 .search-bar input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-/* On a phone narrower than 400px the box needs the room to show all of its placeholder (and the room Chrome keeps for its clear button),
-   so New event is its plus alone: a square as tall as the box. Its name is still read out. */
-@media (max-width: 399px) {
-  .new-event { width: 48px; padding: 0; }
-  .new-event svg { width: 22px; height: 22px; }
-  .new-event-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-}
 .your-data { display: grid; gap: 8px; margin-top: 8px; }
 .install-card { display: grid; gap: 8px; padding: 16px 20px; border-radius: 18px; background: var(--panel); }
 .plan-again { display: grid; gap: 8px; margin-bottom: 20px; }

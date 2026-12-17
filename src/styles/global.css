@@ -25,14 +25,14 @@ h1, h2, h3 { font-family: var(--display); font-weight: 400; overflow-wrap: anywh
 
 /* Whatever the page scrolls to (a link to #people, a field the keyboard reaches, a tap target brought into view) stops short of what
    floats over the screen: the nav pill (at the bottom of a phone, at the top on PC) and the bar that sticks to the top of a bill,
-   under the nav where the nav is at the top. --nav-clear is how far down the top of the window the nav reaches: nothing on a phone;
-   on PC 88px, its 20px from the top and its 68px height (Rail.astro). */
+   under the nav where the nav is at the top. --nav-clear is how far down the top of the window the nav reaches: nothing on a phone
+   or on a page without the nav; on PC 88px, its 20px from the top and its 68px height (Rail.astro). */
 html { scroll-padding-top: calc(var(--nav-clear, 0px) + 72px); }
 @media (max-width: 1149px) {
   html { scroll-padding-bottom: calc(66px + 28px + 14px + env(safe-area-inset-bottom) + 12px); }
 }
 @media (min-width: 1150px) {
-  :root { --nav-clear: 88px; }
+  :root:has(.rail) { --nav-clear: 88px; }
 }
 
 /* Signed-in pages. On PC (1150px and wider) a page is one column centred in the window, --col wide: 640px, or 760px for a bill, the

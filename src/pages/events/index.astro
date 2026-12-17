@@ -18,13 +18,14 @@ const lists = await listEventsForUser(getDb(), user, new Date(), 'current');
 ---
 <AppLayout title="Events">
   <h1 class="page-title">Events</h1>
-  {/* The search box and New event share a row. The box needs no button: it is the form's only field, so Enter sends it. */}
+  {/* The search box and New event share a row. The box needs no button: it is the form's only field, so Enter sends it. Its
+      placeholder is one word so that it shows whole beside New event on the narrowest phone; its label says what it searches. */}
   <div class="events-tools">
     <form class="search-bar" method="GET" action="/search" role="search">
       <label class="visually-hidden" for="events-search">Search your events and bills</label>
-      <input id="events-search" type="search" name="q" placeholder="Search events and bills" maxlength="60" autocomplete="off" enterkeyhint="search" />
+      <input id="events-search" type="search" name="q" placeholder="Search" maxlength="60" autocomplete="off" enterkeyhint="search" />
     </form>
-    <a class="btn new-event" href="/events/new" data-lift><Icon name="plus" /><span class="new-event-name">New event</span></a>
+    <a class="btn" href="/events/new" data-lift><Icon name="plus" /> New event</a>
   </div>
   {deleted && <Notice class="event-deleted" role="status">Event deleted.</Notice>}
   {left && <Notice class="event-deleted" role="status">You left the event.</Notice>}

@@ -152,7 +152,7 @@ test.describe('wide screens', () => {
 test.describe('the Events header', () => {
   // The owner's sketch: no Search button (Enter searches), New event at the end of the search box's row where that button was, and
   // History at the end of the Coming up heading's row. Both rows end where the tickets under them end.
-  test('New event ends the search row and History ends the Coming up row', async ({ page, isMobile }) => {
+  test('New event ends the search row and History ends the Coming up row', async ({ page }) => {
     await newEventAsOrganiser(page);
     await page.goto('/events');
     const middle = (b: { y: number; height: number }) => b.y + b.height / 2;
@@ -170,8 +170,30 @@ test.describe('the Events header', () => {
     expect(history.x).toBeGreaterThan(end(heading));
     expect(Math.abs(middle(history) - middle(heading))).toBeLessThanOrEqual(1);
     expect(Math.abs(end(history) - end(tickets))).toBeLessThanOrEqual(1);
-    // On a phone (390px) the box keeps the room for its placeholder: New event is its plus alone, a square still big enough to tap.
-    if (isMobile) expect(newEvent.width).toBeCloseTo(48, 0);
+  });
+
+  // The same row on the narrowest phone: New event keeps its name and stays on the row, and the box keeps room for its placeholder.
+  test('on a 320px phone New event keeps its name, beside a box wide enough for its placeholder', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await signIn(page, uniqueEmail('narrow'), 'Aina');
+    await page.goto('/events');
+    const search = await box(page, '#events-search');
+    const newEvent = page.getByRole('link', { name: 'New event' });
+    await expect(newEvent).toHaveText('New event');
+    const button = (await newEvent.boundingBox())!;
+    expect(Math.abs((button.y + button.height / 2) - (search.y + search.height / 2))).toBeLessThanOrEqual(1);
+    // The room left in the box beside its placeholder, measured in the site's font once it has loaded.
+    await page.evaluate(async () => { await document.fonts.ready; });
+    const room = await page.locator('#events-search').evaluate((input: HTMLInputElement) => {
+      const style = getComputedStyle(input);
+      const context = document.createElement('canvas').getContext('2d')!;
+      context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const edges = ['borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight'] as const;
+      const inside = input.getBoundingClientRect().width - edges.reduce((sum, edge) => sum + parseFloat(style[edge]), 0);
+      return inside - context.measureText(input.placeholder).width;
+    });
+    // Chrome keeps about 15px at the end of a search box for its clear button, even while the box is empty.
+    expect(room).toBeGreaterThan(20);
   });
 });
 
