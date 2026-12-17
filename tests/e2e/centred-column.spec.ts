@@ -1,0 +1,104 @@
+import { test, expect, type Page } from '@playwright/test';
+import { newEventAsOrganiser, signIn, uniqueEmail } from './helpers';
+
+/**
+ * The PC layout (1150px and wider): a signed-in page is one column centred in the window, the nav clear of it on the
+ * left. Below 1150px none of this applies (the nav is a pill at the bottom), so these run on the desktop project only.
+ */
+
+const WIDTHS = [1150, 1280, 1440, 1920];
+
+/** A page's content rises in when it arrives; measuring before it has settled sees two things at two moments. */
+const settled = (page: Page) => page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running'), undefined, { timeout: 5000 });
+
+/** Opens `path` in a window `width` wide and measures the column, the footer and the nav. */
+async function columnAt(page: Page, width: number, path: string) {
+  await page.setViewportSize({ width, height: 800 });
+  await page.goto(path);
+  await settled(page);
+  const box = async (selector: string) => (await page.locator(selector).first().boundingBox())!;
+  return {
+    body: await box('.page-body'),
+    footer: await box('.site-footer'),
+    nav: await box('.rail nav'),
+    ...(await page.evaluate(() => ({
+      clientWidth: document.documentElement.clientWidth,
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    }))),
+  };
+}
+
+test.describe('centred column on PC', () => {
+  test.skip(({ isMobile }) => isMobile, 'the PC layout only');
+
+  test.beforeEach(async ({ page }) => { await signIn(page, uniqueEmail('col'), 'Aina'); });
+
+  test('Home is a 640px column centred in the window', async ({ page }) => {
+    for (const width of WIDTHS) {
+      const { body, clientWidth } = await columnAt(page, width, '/');
+      expect(Math.round(body.width), `column width at ${width}px`).toBe(640);
+      expect(Math.abs(body.x + body.width / 2 - clientWidth / 2), `column centre at ${width}px`).toBeLessThanOrEqual(2);
+    }
+  });
+
+  test('the column clears the nav', async ({ page }) => {
+    for (const width of WIDTHS) {
+      for (const path of ['/', '/help']) {
+        const { body, nav } = await columnAt(page, width, path);
+        expect(body.x, `${path} at ${width}px`).toBeGreaterThanOrEqual(nav.x + nav.width + 24);
+      }
+    }
+  });
+
+  test('Help is a 760px column', async ({ page }) => {
+    for (const width of WIDTHS) {
+      const { body, clientWidth } = await columnAt(page, width, '/help');
+      expect(Math.round(body.width), `column width at ${width}px`).toBe(760);
+      expect(Math.abs(body.x + body.width / 2 - clientWidth / 2), `column centre at ${width}px`).toBeLessThanOrEqual(2);
+    }
+  });
+
+  test('the footer sits under the column', async ({ page }) => {
+    for (const width of WIDTHS) {
+      const { body, footer } = await columnAt(page, width, '/');
+      expect(Math.abs(footer.x - body.x), `footer left edge at ${width}px`).toBeLessThanOrEqual(1);
+      expect(Math.abs(footer.width - body.width), `footer width at ${width}px`).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test('nothing scrolls sideways', async ({ page }) => {
+    for (const width of WIDTHS) {
+      for (const path of ['/', '/help', '/events/new']) {
+        const { overflow } = await columnAt(page, width, path);
+        expect(overflow, `${path} at ${width}px`).toBeLessThanOrEqual(0);
+      }
+    }
+  });
+});
+
+test.describe('bills on PC', () => {
+  test.skip(({ isMobile }) => isMobile, 'the PC layout only');
+
+  test('a bill and the Bills dashboard are 760px columns, and the next-step bar stays inside the bill', async ({ page }) => {
+    await newEventAsOrganiser(page, 'Aina');
+    await page.getByRole('link', { name: 'Add a bill' }).click();
+    await page.getByLabel('What it was').fill('Boba run');
+    await page.getByLabel('Total').fill('20.00');
+    await page.getByRole('button', { name: 'Save bill' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Boba run' })).toBeVisible();
+    const billUrl = page.url();
+    const dashboardUrl = billUrl.replace(/\/bills\/[^/]+$/, '/bills');
+    for (const width of WIDTHS) {
+      for (const url of [billUrl, dashboardUrl]) {
+        const { body, clientWidth, overflow } = await columnAt(page, width, url);
+        expect(Math.round(body.width), `column width of ${url} at ${width}px`).toBe(760);
+        expect(Math.abs(body.x + body.width / 2 - clientWidth / 2), `column centre of ${url} at ${width}px`).toBeLessThanOrEqual(2);
+        expect(overflow, `${url} at ${width}px`).toBeLessThanOrEqual(0);
+      }
+      const { body } = await columnAt(page, width, billUrl);
+      const bar = (await page.locator('.next-step').boundingBox())!;
+      expect(bar.x, `next-step bar's left edge at ${width}px`).toBeGreaterThanOrEqual(body.x - 1);
+      expect(bar.x + bar.width, `next-step bar's right edge at ${width}px`).toBeLessThanOrEqual(body.x + body.width + 1);
+    }
+  });
+});
