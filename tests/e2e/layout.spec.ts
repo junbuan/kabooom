@@ -134,14 +134,16 @@ test.describe('an open bill', () => {
 });
 
 test.describe('wide screens', () => {
-  // U12: at 1920px the nav sat about 360px from the content.
-  test('the nav stays beside the content', async ({ page }) => {
+  // U12: at 1920px the nav sat at the edge of the screen, about 360px from the page. It follows the page's own box (centred, 1376px at
+  // most) instead, so on a wide screen it stays in from the edge. The content is a narrow column centred inside that box, so it is
+  // clear of the nav but no longer next to it (tests/e2e/centred-column.spec.ts has the column's own measurements).
+  test('the nav follows the page box on a wide screen', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1000 });
     await signIn(page, uniqueEmail('wide'), 'Aina');
     await page.goto('/');
     const rail = await box(page, '.rail nav');
     const title = await box(page, 'h1.page-title');
-    expect(title.x - (rail.x + rail.width)).toBeLessThan(160);
+    expect(rail.x).toBeCloseTo((1920 - 1376) / 2 + 0.03 * 1920, 0);
     expect(title.x - (rail.x + rail.width)).toBeGreaterThan(40);
     // At 1280px nothing moved from where it was.
     await page.setViewportSize({ width: 1280, height: 900 });
