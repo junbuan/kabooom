@@ -167,8 +167,6 @@
 .event-group h2, .event-section h2 { font-size: var(--title-md); line-height: 1.15; }
 /* Tickets in one column: a date is what you scan an event list for, and a column of them reads as a calendar. */
 .event-list { display: grid; gap: 14px; max-width: 44rem; padding: 0; list-style: none; }
-/* The title and its buttons end where the tickets under them end, not at the far edge of a wide screen. */
-.events-head { max-width: 44rem; }
 .event-item { display: grid; gap: 10px; align-content: start; }
 .event-item form .btn { width: 100%; }
 .event-tile p { margin-top: 0; }
@@ -353,9 +351,10 @@
 .field .field-label { font-size: 0.875rem; font-weight: 600; color: var(--ink); }
 .field-static { margin: 0; min-height: 44px; display: flex; align-items: center; color: var(--ink); }
 .bill-page { display: grid; gap: 32px; max-width: 760px; }
-/* The next step for whoever runs the bill ("2 meals waiting for you", "Ready to close"): stays at the top while the page scrolls. It is a
-   sibling of the page's grid, not a child, so that it can stick for the whole page. */
-.next-step { position: sticky; top: 8px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; max-width: 760px; margin-bottom: 20px; padding: 8px 8px 8px 16px; border-radius: 16px; background: var(--panel); box-shadow: 0 6px 16px -8px rgb(var(--shadow-rgb) / .35); }
+/* The next step for whoever runs the bill ("2 meals waiting for you", "Ready to close"): stays at the top while the page scrolls, under
+   the nav where the nav is at the top (--nav-clear, global.css). It is a sibling of the page's grid, not a child, so that it can stick
+   for the whole page. */
+.next-step { position: sticky; top: calc(var(--nav-clear, 0px) + 8px); z-index: 6; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; max-width: 760px; margin-bottom: 20px; padding: 8px 8px 8px 16px; border-radius: 16px; background: var(--panel); box-shadow: 0 6px 16px -8px rgb(var(--shadow-rgb) / .35); }
 .next-step-text { font-weight: 600; color: var(--ink); }
 .next-step form { display: contents; }
 /* Edit and Delete under one button: it opens in place, and Delete still asks. */
@@ -550,9 +549,15 @@ html:has(.photo-viewer[open]) { overflow: hidden; }
 .update-list { display: grid; gap: 14px; margin-top: 12px; padding: 0; list-style: none; }
 .update { display: grid; gap: 2px; padding: 12px 16px; border-radius: 14px; background: var(--panel); }
 .update-meta { font-size: 0.875rem; color: var(--muted); }
-.search-bar { display: flex; gap: 8px; align-items: center; max-width: 520px; margin-bottom: 16px; }
+/* Events (spec §6.4): the search box under the title, with New event at the end of its row, the two as tall as each other. The box takes
+   what the button leaves: on a 320px phone that is still room for its placeholder, and only larger text drops the button under it. */
+.events-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 20px; }
+/* That row and the Coming up heading's, with History at its end, end where the tickets under them end (.event-list), not at the far
+   edge of a tablet's screen. */
+.events-tools, .events-coming-up > .section-head { max-width: 44rem; }
+.search-bar { display: flex; flex: 1 1 6rem; min-width: 0; }
 .search-bar input {
-  flex: 1 1 auto; min-width: 0; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 12px;
+  flex: 1 1 auto; min-width: 0; min-height: 48px; padding: 0 14px; border: 1.5px solid var(--line); border-radius: 12px;
   background: var(--bg); color: var(--ink); font: inherit; font-size: 0.9375rem;
 }
 .search-bar input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -655,7 +660,7 @@ html:has(.photo-viewer[open]) { overflow: hidden; }
 .auth-legal { font-size: 0.875rem; color: var(--muted); }
 .auth-legal a { color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
 
-/* Events: History and New event side by side in the header (spec §6.4). */
+/* Buttons at the end of a heading's row: New event beside Home's title, Add a bill beside an event's Bills. */
 .head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .events-coming-up { margin-top: 24px; }
 

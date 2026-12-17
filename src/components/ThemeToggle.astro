@@ -1,7 +1,7 @@
 ---
 // The light and dark button, from the personal site (jjunhhong.vercel.app). src/scripts/theme.ts keeps its pressed state and
-// label in line with the page; the choice it makes is remembered in the browser. Whoever places it sets its size and where
-// the hover name goes: --btn-w and --btn-h on its wrapper, and the rail (Rail.astro) shows the name beside it on wide screens.
+// label in line with the page; the choice it makes is remembered in the browser. Whoever places it sets its size: --btn-w and
+// --btn-h on its wrapper.
 ---
 <button class="theme-btn" type="button" aria-label="Dark mode" aria-pressed="false">
   <!-- Sun and moon in one drawing, after paulstamatiou.com: the circle grows and a shadow slides across it to make the crescent
@@ -52,31 +52,14 @@
   :global(:root[data-theme="dark"]) .sun-rays { opacity: 0; transform: scale(.8) rotate(.5turn); }
   :global(:root[data-theme="dark"]) .moon-cradle { transform: translate(-5px, 2px); }
 
-  /* Wide screens: its name slides out beside it, as the nav's names do. */
-  .label {
-    position: absolute;
-    left: 4.5rem;
-    top: 50%;
-    translate: 5px -50%;
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-    white-space: nowrap;
-    font-size: 0.9375rem;
-    font-weight: 500;
-    color: var(--ink);
-    transition: translate .3s var(--ease-out), opacity .3s var(--ease-out), visibility .3s;
-  }
-  .theme-btn:focus-visible .label { translate: 0 -50%; opacity: 1; visibility: visible; }
   @media (hover: hover) {
     .theme-btn:hover { color: var(--ink); background: var(--nav-hover-bg); }
     .theme-btn:hover .theme-toggle { scale: 1.08; }
-    .theme-btn:hover .label { translate: 0 -50%; opacity: 1; visibility: visible; }
   }
 
-  /* On a phone the sun and moon speak for themselves, and a name would not fit beside the nav; a lone button in a corner has no room for one either. */
-  @media (max-width: 1149px) { .label { display: none; } }
-  :global(.theme-corner) .label { display: none; }
+  /* Its name is kept in step with the theme but not shown: the sun and moon speak for themselves, in the pill beside the nav at any
+     width and in a corner on their own. There is no room beside the nav for a name, and none in a corner either. */
+  .label { display: none; }
 
   @media (prefers-contrast: more) {
     .theme-btn { color: var(--muted); }

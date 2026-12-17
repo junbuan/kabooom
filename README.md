@@ -140,7 +140,7 @@ Google sign-in cannot be tested automatically, so try these once on the live sit
 - [ ] Sign in with **Google**, using the same email address. You land on Home, and the Account page still shows the display name you chose: it is one account, not two.
 - [ ] Sign out, ask for a code, then ask for another straight away. You see "Please wait a minute before asking for another code."
 - [ ] Open **Contact** without signing in: it shows an address you read. Open **Privacy** and **Terms**, and the sign-in page's links to them.
-- [ ] Open the site on your phone. The nav sits at the bottom of the screen.
+- [ ] Open the site on your phone. The nav sits at the bottom of the screen. On a computer it sits at the top, in the middle.
 - [ ] Create an event and invite another address of yours. The invitation arrives, and its link brings you into the event.
 - [ ] On your phone, open an event you organise and tap **Share…** under Invite link. Send the link to yourself in WhatsApp; opening it shows the event and the **Going**, **Maybe** and **Can't go** buttons.
 - [ ] In the Vercel project, **Settings → Cron Jobs** lists `/api/cron/reminders`, once a day. Opening `https://your-site/api/cron/reminders` in a browser answers `{"error":"unauthorized"}`: only Vercel, with `CRON_SECRET`, can run it.

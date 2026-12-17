@@ -2,8 +2,8 @@ import { test, expect, type Page } from '@playwright/test';
 import { newEventAsOrganiser, signIn, uniqueEmail } from './helpers';
 
 /**
- * The PC layout (1150px and wider): a signed-in page is one column centred in the window, the nav clear of it on the
- * left. Below 1150px none of this applies (the nav is a pill at the bottom), so these run on the desktop project only.
+ * The PC layout (1150px and wider): a signed-in page is one column centred in the window, the nav pill above it at the
+ * top. Below 1150px none of this applies (the pill is at the bottom), so these run on the desktop project only.
  */
 
 const WIDTHS = [1150, 1280, 1440, 1920];
@@ -41,11 +41,11 @@ test.describe('centred column on PC', () => {
     }
   });
 
-  test('the column clears the nav', async ({ page }) => {
+  test('the column starts clear of the nav', async ({ page }) => {
     for (const width of WIDTHS) {
       for (const path of ['/', '/help']) {
         const { body, nav } = await columnAt(page, width, path);
-        expect(body.x, `${path} at ${width}px`).toBeGreaterThanOrEqual(nav.x + nav.width + 24);
+        expect(body.y, `${path} at ${width}px`).toBeGreaterThanOrEqual(nav.y + nav.height + 24);
       }
     }
   });
@@ -104,6 +104,19 @@ test.describe('an event with a bill on PC', () => {
       const bar = (await page.locator('.next-step').boundingBox())!;
       expect(bar.x, `next-step bar's left edge at ${width}px`).toBeGreaterThanOrEqual(body.x - 1);
       expect(bar.x + bar.width, `next-step bar's right edge at ${width}px`).toBeLessThanOrEqual(body.x + body.width + 1);
+    }
+  });
+
+  // The nav is at the top on PC, so the bar that sticks to the top of a bill sticks just under it instead of sliding beneath it.
+  test('scrolled down a bill, the next-step bar sticks just under the nav', async ({ page }) => {
+    const billUrl = await eventWithBill(page);
+    for (const width of WIDTHS) {
+      await columnAt(page, width, billUrl);
+      await page.evaluate(() => window.scrollTo(0, 600));
+      await page.waitForFunction(() => window.scrollY > 300);
+      const nav = (await page.locator('.rail nav').boundingBox())!;
+      const bar = (await page.locator('.next-step').boundingBox())!;
+      expect(bar.y, `next-step bar's top at ${width}px`).toBeCloseTo(nav.y + nav.height + 8, 0);
     }
   });
 
