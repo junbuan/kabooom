@@ -36,6 +36,17 @@ describe('eventReminderEmail', () => {
     expect(mail.html).not.toContain('Account page');
   });
 
+  it('offers to mute just this event, before the line that turns these emails off, when given where its Mute button is', () => {
+    const mail = eventReminderEmail({ ...input, muteLink: 'https://kaboom.test/events/abc#mute' });
+    expect(mail.text).toContain(
+      'View event: https://kaboom.test/events/abc\n\nMute this event to stop its emails: https://kaboom.test/events/abc#mute\n\nTurn these emails off on your Account page',
+    );
+    expect(mail.html).toContain('href="https://kaboom.test/events/abc#mute"');
+    expect(mail.html).toContain('>Mute this event</a> to stop its emails.');
+    expect(eventReminderEmail(input).text).not.toContain('Mute');
+    expect(eventReminderEmail(input).html).not.toContain('Mute');
+  });
+
   it('asks someone who said Maybe whether that has changed', () => {
     const mail = eventReminderEmail({ ...input, answer: 'maybe' });
     expect(mail.text).toContain('You answered Maybe. If your plans have changed, tell your friends: https://kaboom.test/events/abc');

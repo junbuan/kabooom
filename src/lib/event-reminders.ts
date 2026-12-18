@@ -5,6 +5,7 @@ import { emailLog, events, participants, profiles, user } from './db/schema';
 import { formatEventWhen, formatTime, startOfMalaysiaDay } from './datetime';
 import type { Mailer } from './mail/mailer';
 import { eventReminderEmail } from './mail/templates';
+import { muteLink } from './notify';
 import { googleMapsLink } from './places';
 
 /**
@@ -122,6 +123,8 @@ async function remindOne(
       answer: member.answer === 'maybe' ? 'maybe' : 'going',
       link: `${baseUrl}/events/${event.id}`,
       accountLink: `${baseUrl}/account`,
+      // Muting stops this email, and only members going or maybe going get it, so each can mute it.
+      muteLink: muteLink(baseUrl, event.id),
     });
     // The time of day goes in the subject: "Tomorrow: Steamboat Night, 7:00 PM".
     const subject = event.allDay ? content.subject : `${content.subject}, ${formatTime(event.startsAt)}`;

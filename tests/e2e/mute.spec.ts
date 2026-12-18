@@ -13,6 +13,17 @@ async function changePlace(organiser: Page, eventUrl: string, place: string): Pr
   await expect(organiser.getByRole('heading', { level: 1, name: 'Steamboat Night' })).toBeVisible();
 }
 
+// Quick wins: the emails that muting stops link to the event page at its Mute button (`#mute`); opening that link mutes nothing.
+test('the link in an email lands on the Mute button, and opening it mutes nothing', async ({ browser }) => {
+  const aina = await (await browser.newContext()).newPage();
+  const eventUrl = await newEventAsOrganiser(aina);
+  const fariq = await joinedFriend(browser, aina, eventUrl, 'Fariq');
+  await fariq.goto(`${eventUrl}#mute`);
+  const button = fariq.locator('form#mute').getByRole('button', { name: 'Mute this event' });
+  await expect(button).toBeInViewport();
+  await expect(fariq.locator('.tile-tags')).toHaveCount(0);
+});
+
 test('a member mutes and unmutes an event, and it says which it is', async ({ browser }) => {
   const aina = await (await browser.newContext()).newPage();
   const eventUrl = await newEventAsOrganiser(aina);

@@ -24,6 +24,7 @@ import type { NoticeKind } from '../../../lib/notice';
 import { actionErrorMessage, SOMETHING_WRONG } from '../../../lib/messages';
 import { albumHost } from '../../../lib/album';
 import { listUpdates, UPDATE_MAX } from '../../../lib/updates';
+import { MUTE_FORM_ID } from '../../../lib/notify';
 import { summariseVoteNudge, voteNudgeKind } from '../../../lib/vote-nudge';
 import { googleCalendarLink } from '../../../lib/calendar';
 import { appleMapsLink, googleMapsLink, wazeLink } from '../../../lib/places';
@@ -303,7 +304,7 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
         <p class="event-note">This event has ended. You can still change your answer: only people going are on its bills.</p>
       )}
       {event.you.joined && (
-        <form class="mute-form" method="POST" action={actions.events.mute}>
+        <form class="mute-form" id={MUTE_FORM_ID} method="POST" action={actions.events.mute}>
           <input type="hidden" name="eventId" value={event.id} />
           <input type="hidden" name="muted" value={event.you.muted ? 'no' : 'yes'} />
           {muteSaid === '1' && event.you.muted && <Notice role="status">Event muted.</Notice>}

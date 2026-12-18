@@ -6,6 +6,7 @@ import { CANCELLED, requireOrganiser } from './events';
 import type { Mailer } from './mail/mailer';
 import { noticeEmail } from './mail/templates';
 import type { NoticeKind } from './notice';
+import { muteLink } from './notify';
 import type { SessionUser } from './session';
 
 /**
@@ -91,6 +92,8 @@ export async function nudgeVoters(deps: VoteNudgeDeps, actor: SessionUser, event
         headline: `${actor.name} is waiting for you to pick the dates that work for ${claimed.title}.`,
         lines: [`Tick every date you can make. ${actor.name} picks one once everyone has.`],
         link: `${deps.baseUrl}/events/${eventId}`, linkLabel: 'Pick your dates', accountLink: `${deps.baseUrl}/account`,
+        // Muting stops these nudges, and only members are nudged, so each can mute it.
+        muteLink: muteLink(deps.baseUrl, eventId),
       });
       try {
         await withTimeout(deps.mailer.send({ to: person.email, ...content }), SEND_TIMEOUT_MS);

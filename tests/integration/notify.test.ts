@@ -157,6 +157,28 @@ describe('deliverNotices', () => {
     expect(sent).toEqual([]);
   });
 
+  it('offers a member a link to mute the event in news muting would silence; not someone only invited, and never in a cancellation', async () => {
+    const [aina, fariq, sam] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq'), await addUser(t.db, 'Sam')];
+    const { eventId } = await eventWithMembers(t.db, aina, [fariq]);
+    // Sam is invited, with an account, and hasn't answered: told about the event's news, but has no Mute button to press.
+    await t.db.insert(participants).values({ id: newId(), eventId, email: sam.email, userId: sam.id, role: 'guest', answer: 'invited', sendStatus: 'sent' });
+    const muteLink = `https://kaboom.example/events/${eventId}#mute`;
+    await deliverNotices(deps(), [{ ...base([fariq, sam], eventId, aina.id, 'Aina'), kind: 'update_posted', body: 'Bring cash.' }]);
+    const byRecipient = new Map(sent.map(message => [message.to, message]));
+    expect(byRecipient.get(fariq.email)!.text).toContain(`Mute this event to stop its emails: ${muteLink}`);
+    expect(byRecipient.get(fariq.email)!.html).toContain(`href="${muteLink}"`);
+    expect(byRecipient.get(sam.email)!.text).toContain('Bring cash.');
+    expect(byRecipient.get(sam.email)!.text).not.toContain('Mute');
+
+    sent.length = 0;
+    await deliverNotices(deps(), [
+      { ...base([fariq], eventId, aina.id, 'Aina'), kind: 'event_cancelled' },
+      { ...base([fariq], eventId, aina.id, 'Aina'), kind: 'date_picked', when: 'Sat, 6 Mar 2027' },
+    ]);
+    expect(sent.find(message => message.subject === 'Steamboat Night was cancelled')!.text).not.toContain('Mute');
+    expect(sent.find(message => message.subject === 'Steamboat Night: the date is Sat, 6 Mar 2027')!.text).toContain(muteLink);
+  });
+
   it('does not email someone who has left the event, because the rules never name them', async () => {
     const [aina, fariq, mei] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq'), await addUser(t.db, 'Mei')];
     const { eventId } = await eventWithMembers(t.db, aina, [fariq, mei]);

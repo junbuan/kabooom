@@ -54,6 +54,8 @@ describe('the day-before email', () => {
     expect(mail.text).toContain('Map: https://www.google.com/maps/search/?api=1&query=Haidilao%20SS15');
     expect(mail.text).toContain('Going (3): Aina, Fariq, Mei');
     expect(mail.text).toContain(`View event: http://localhost:4329/events/${eventId}`);
+    // Muting stops this email, so it says how, with a link to the event page's Mute button.
+    expect(mail.text).toContain(`Mute this event to stop its emails: http://localhost:4329/events/${eventId}#mute`);
     expect(mail.text).toContain('Turn these emails off on your Account page: http://localhost:4329/account');
     expect(mail.html).toContain('href="https://www.google.com/maps/search/?api=1&amp;query=Haidilao%20SS15"');
     expect(mail.html).toContain('Going (3)');
