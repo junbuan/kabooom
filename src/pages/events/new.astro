@@ -65,5 +65,7 @@ const submitToken = newId();
         </div>
       )}
     </EventForm>
+    {/* A way back without saving, like Edit event's: to the event being planned again, or to Events. */}
+    <p class="form-cancel"><a href={again ? `/events/${again.from.id}` : '/events'}>Cancel</a></p>
   </div>
 </AppLayout>

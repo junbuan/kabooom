@@ -158,7 +158,9 @@
 .when legend { margin-bottom: 4px; padding: 0; font-size: 0.875rem; font-weight: 600; color: var(--ink); }
 @media (max-width: 374px) { .field-pair { grid-template-columns: 1fr; } }
 .event-form { margin-top: 24px; }
-.form-cancel { margin-top: 16px; font-size: 0.9375rem; }
+.form-cancel { margin-top: 8px; font-size: 0.9375rem; }
+/* A way back without saving (New and Edit event): looks and taps like the back link. */
+.form-cancel a { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); }
 
 /* Your events. */
 .events-empty { display: grid; gap: 4px; justify-items: start; }

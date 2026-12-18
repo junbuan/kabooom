@@ -45,6 +45,15 @@ test('the forms and the event page say times are Malaysian time', async ({ page 
   await expect(page.locator('.event-head').getByText('Times are Malaysian time (MYT).')).toBeVisible();
 });
 
+// Quick wins: New event has a way back without saving, like Edit event (the installed iPhone app has no Back button).
+test('New event has a Cancel link back to Events', async ({ page }) => {
+  await signIn(page, uniqueEmail('host'), 'Aina');
+  await page.goto('/events/new');
+  await page.getByRole('link', { name: 'Cancel' }).click();
+  await expect(page).toHaveURL(/\/events$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Events' })).toBeVisible();
+});
+
 // Review U1: a double tap on Create event used to make two events.
 test('a double tap on Create event makes one event', async ({ page }) => {
   await signIn(page, uniqueEmail('host'), 'Aina');
