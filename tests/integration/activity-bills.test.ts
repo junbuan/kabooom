@@ -38,7 +38,7 @@ const people = async () => ({
   aina: await addUser(t.db, 'Aina'), fariq: await addUser(t.db, 'Fariq'), mei: await addUser(t.db, 'Mei'), junHao: await addUser(t.db, 'Jun Hao'),
 });
 const mailDeps = async (send?: () => Promise<void>) => {
-  const capture = createCaptureMailer(await mkdtemp(join(tmpdir(), 'kaboom-activity-bills-')));
+  const capture = createCaptureMailer(await mkdtemp(join(tmpdir(), 'kabooom-activity-bills-')));
   return { db: t.db, mailer: send ? { kind: 'capture' as const, send } : capture, baseUrl: 'http://localhost:4329' };
 };
 

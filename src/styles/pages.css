@@ -625,7 +625,7 @@ html:has(.photo-viewer[open]) { overflow: hidden; }
 .date-option-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 4px; }
 .add-date-form { margin-top: 6px; }
 
-/* Who made Kaboom, at the bottom of every page (spec §6.1). */
+/* Who made Kabooom, at the bottom of every page (spec §6.1). */
 .site-footer { margin-top: 72px; padding-top: 20px; border-top: 1px solid var(--line); font-size: var(--text-sm); color: var(--muted); }
 /* Help, Privacy, Terms and Contact: links of their own, each at least 44px to tap. */
 .footer-links { display: flex; flex-wrap: wrap; gap: 0 4px; margin: 0 -12px 4px; }

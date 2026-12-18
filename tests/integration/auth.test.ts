@@ -16,7 +16,7 @@ describe('signing in with an emailed code', () => {
     expect((await send('aina@example.com')).status).toBe(200);
     const [mail] = await readCaptured(t.mailDir);
     expect(mail.to).toBe('aina@example.com');
-    expect(mail.subject).toMatch(/^\d{6} is your Kaboom sign-in code$/);
+    expect(mail.subject).toMatch(/^\d{6} is your Kabooom sign-in code$/);
 
     const res = await signIn('aina@example.com', await t.codeFor('aina@example.com'));
     expect(res.status).toBe(200);
@@ -116,7 +116,7 @@ describe('sending limits', () => {
 describe('a failed send', () => {
   it('is reported, logged, and does not count toward the limits', async () => {
     await t.cleanup();
-    const capture = createCaptureMailer(`${process.env.TMPDIR ?? '/tmp'}/kaboom-flaky-${Date.now()}`);
+    const capture = createCaptureMailer(`${process.env.TMPDIR ?? '/tmp'}/kabooom-flaky-${Date.now()}`);
     const flaky = { kind: 'capture' as const, send: vi.fn().mockRejectedValueOnce(new Error('smtp down')).mockImplementation(m => capture.send(m)) };
     t = await createTestAuth({ mailer: flaky });
 
@@ -170,7 +170,7 @@ describe("the sign-in library's own profile endpoint", () => {
     expect(row.image).toBeNull();
   });
 
-  it("still lets Kaboom's own server code change a name", async () => {
+  it("still lets Kabooom's own server code change a name", async () => {
     const cookie = await signedIn('m@example.com');
     await t.auth.api.updateUser({ body: { name: 'Mei' }, headers: new Headers({ cookie }) });
     const [row] = await t.db.select().from(user);

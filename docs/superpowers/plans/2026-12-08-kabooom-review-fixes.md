@@ -2,7 +2,7 @@
 
 **Goal:** every finding in `review&suggestion.md` is done, or explained, as the disposition table in the design says.
 
-**Spec:** `docs/superpowers/specs/2026-12-08-kaboom-review-fixes-design.md` (cited as "Spec §n")
+**Spec:** `docs/superpowers/specs/2026-12-08-kabooom-review-fixes-design.md` (cited as "Spec §n")
 
 **Stack:** unchanged. Astro 7 (server output, actions), Drizzle 0.45 + Postgres, Zod 4, TypeScript, Vitest (unit, components, integration), Playwright (desktop and phone), Better Auth, nodemailer.
 

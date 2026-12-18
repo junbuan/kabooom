@@ -341,7 +341,7 @@ describe('inviting someone back by email', () => {
   let mailDir: string;
   let deps: InviteDeps;
   beforeAll(async () => {
-    mailDir = await mkdtemp(join(tmpdir(), 'kaboom-membership-mail-'));
+    mailDir = await mkdtemp(join(tmpdir(), 'kabooom-membership-mail-'));
     deps = { db: t.db, mailer: createCaptureMailer(mailDir), baseUrl: 'http://localhost:4329' };
   });
   const lastTokenFor = async (email: string) => tokenIn((await readCaptured(mailDir)).filter(m => m.to === email).at(-1)!.text);

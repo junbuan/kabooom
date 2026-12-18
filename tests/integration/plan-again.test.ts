@@ -18,7 +18,7 @@ afterAll(async () => { await t.drop(); });
 const now = new Date('2027-02-01T04:00:00Z');
 const sent: MailMessage[] = [];
 const mailer: Mailer = { kind: 'capture', async send(message) { sent.push(message); } };
-const deps = () => ({ db: t.db, mailer, baseUrl: 'https://kaboom.example' });
+const deps = () => ({ db: t.db, mailer, baseUrl: 'https://kabooom.example' });
 beforeEach(() => { sent.length = 0; });
 
 async function steamboat(extra = 3) {

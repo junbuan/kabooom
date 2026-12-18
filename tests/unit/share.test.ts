@@ -5,13 +5,13 @@ import { inviteMessage, whatsappLink } from '../../src/lib/share';
 
 describe('inviteMessage', () => {
   it('says who invited, to what, when, where, and gives the link to answer at', () => {
-    expect(inviteMessage({ hostName: 'Aina', title: 'Steamboat Night', when: 'Sun, 20 Dec · 7:00 PM', place: 'Haidilao SS15', link: 'https://kaboom.test/join/abc' }))
-      .toBe('Aina invited you to Steamboat Night · Sun, 20 Dec · 7:00 PM · Haidilao SS15. Answer here: https://kaboom.test/join/abc');
+    expect(inviteMessage({ hostName: 'Aina', title: 'Steamboat Night', when: 'Sun, 20 Dec · 7:00 PM', place: 'Haidilao SS15', link: 'https://kabooom.test/join/abc' }))
+      .toBe('Aina invited you to Steamboat Night · Sun, 20 Dec · 7:00 PM · Haidilao SS15. Answer here: https://kabooom.test/join/abc');
   });
   it('still reads well when the date is not decided, or the organiser is unnamed', () => {
-    expect(inviteMessage({ hostName: 'Aina', title: 'Penang weekend', when: 'Date to be decided', place: 'Georgetown', link: 'https://kaboom.test/join/abc' }))
-      .toBe('Aina invited you to Penang weekend · Date to be decided · Georgetown. Answer here: https://kaboom.test/join/abc');
-    expect(inviteMessage({ hostName: '  ', title: 'Supper', when: 'Sat, 5 Dec', place: 'SS15', link: 'https://kaboom.test/join/x' })).toBe('You are invited to Supper · Sat, 5 Dec · SS15. Answer here: https://kaboom.test/join/x');
+    expect(inviteMessage({ hostName: 'Aina', title: 'Penang weekend', when: 'Date to be decided', place: 'Georgetown', link: 'https://kabooom.test/join/abc' }))
+      .toBe('Aina invited you to Penang weekend · Date to be decided · Georgetown. Answer here: https://kabooom.test/join/abc');
+    expect(inviteMessage({ hostName: '  ', title: 'Supper', when: 'Sat, 5 Dec', place: 'SS15', link: 'https://kabooom.test/join/x' })).toBe('You are invited to Supper · Sat, 5 Dec · SS15. Answer here: https://kabooom.test/join/x');
   });
 });
 

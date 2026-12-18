@@ -171,7 +171,7 @@ export const eventDateVotes = pgTable('event_date_votes', {
 }, t => [primaryKey({ columns: [t.optionId, t.participantId] })]);
 
 /**
- * One row per email Kaboom tried to send. It enforces the sending limits and helps diagnose delivery.
+ * One row per email Kabooom tried to send. It enforces the sending limits and helps diagnose delivery.
  * `kind` is 'signin_code', 'invite', 'reminder', 'notice' (a change someone should know about), 'nudge' (a friend asking
  * for a meal), 'event_reminder' (the day before an event), 'vote_nudge' (asking someone to tick the dates that work) or 'answer_by_nudge' (the day
  * before an event's answer-by date, to someone who hasn't answered); `status` is 'pending' (a sign-in code or a nudge being sent), 'sent' or 'failed'.
@@ -242,7 +242,7 @@ export const billPhotos = pgTable('bill_photos', {
 });
 
 /**
- * A person on a bill: a member of the event, or someone not on Kaboom (by name), never both.
+ * A person on a bill: a member of the event, or someone not on Kabooom (by name), never both.
  * `status` is 'not_entered', 'waiting', 'approved', 'sent_back' or 'not_on_bill'.
  */
 export const billPeople = pgTable('bill_people', {
@@ -337,7 +337,7 @@ export const activity = pgTable('activity', {
   userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
   eventId: text('event_id').references(() => events.id, { onDelete: 'cascade' }),
   billId: text('bill_id').references(() => bills.id, { onDelete: 'set null' }),
-  /** Who did it; null for Kaboom itself (automatic reminders) or someone whose account is gone. */
+  /** Who did it; null for Kabooom itself (automatic reminders) or someone whose account is gone. */
   actorUserId: text('actor_user_id').references(() => user.id, { onDelete: 'set null' }),
   kind: text('kind').notNull(),
   /** The names, titles and amounts the line shows, as they were at the time. */

@@ -1,10 +1,10 @@
 # Light and dark switch
 
-A short design, written after the work, for a small change. The owner asked for it directly: take the light and dark button from their personal site (jjunhhong.vercel.app) and put it on Kaboom, so it switches the site between dark and light. The choices below that the owner did not make are marked **my call**.
+A short design, written after the work, for a small change. The owner asked for it directly: take the light and dark button from their personal site (jjunhhong.vercel.app) and put it on Kabooom, so it switches the site between dark and light. The choices below that the owner did not make are marked **my call**.
 
 ## Intent
 
-Kaboom's dark palette (review #18) followed the device only, and the earlier spec said it "has no switch" (`2026-12-08-kaboom-review-fixes-design.md` §2.7). The owner wants the same sun-and-moon button their personal site has, so that someone can choose, whatever their device is set to.
+Kabooom's dark palette (review #18) followed the device only, and the earlier spec said it "has no switch" (`2026-12-08-kabooom-review-fixes-design.md` §2.7). The owner wants the same sun-and-moon button their personal site has, so that someone can choose, whatever their device is set to.
 
 ## What it does
 
@@ -19,7 +19,7 @@ Kaboom's dark palette (review #18) followed the device only, and the earlier spe
 - **Goal:** the button works the same on every page, at 320 to 1920 px, with the keyboard, in both themes, and passes the accessibility scan.
 - **Non-goal:** a third "follow the device" setting in the button. The device decides only until the first press, as on the personal site. Clearing the site's data goes back to it.
 - **Non-goal:** emails (they stay light), and the payment QR (it keeps its white box).
-- **Anti-goal:** importing the personal site's colours. Its dark theme is neutral grey; Kaboom's is the warm olive palette pinned and contrast-tested in `tokens.test.ts`. Only the button and the way it switches came over.
+- **Anti-goal:** importing the personal site's colours. Its dark theme is neutral grey; Kabooom's is the warm olive palette pinned and contrast-tested in `tokens.test.ts`. Only the button and the way it switches came over.
 
 ## Approaches
 
@@ -32,7 +32,7 @@ Kaboom's dark palette (review #18) followed the device only, and the earlier spe
 - No Content-Security-Policy is set, so an inline script needs no hash. It must be `is:inline`; a bundled script is deferred and would flash.
 - `swapRootAttributes` and `swapHeadElements` run on every client-side page change. The theme is written into the incoming document first (`astro:before-swap`), its browser-bar tags included, which also makes them equal to the ones in place so Astro keeps them.
 - A page that brings its own button (the signed-out ones) is brought in line after the swap (`astro:after-swap`).
-- The service worker keeps `offline.html` under a fixed name, so the name is bumped to `kaboom-offline-2` or existing installs would keep the old page.
+- The service worker keeps `offline.html` under a fixed name, so the name is bumped to `kabooom-offline-2` or existing installs would keep the old page.
 - Nothing is saved on the server and nothing is read from it: the choice is per browser.
 
 ## Tests

@@ -8,7 +8,7 @@ import { recordEmail } from '../../src/lib/mail/log';
 import { saveProfile } from '../../src/lib/profiles';
 import { postUpdate } from '../../src/lib/updates';
 
-/** "Download my data": what Kaboom keeps about one person, and nothing of anybody else's. */
+/** "Download my data": what Kabooom keeps about one person, and nothing of anybody else's. */
 
 let t: TestDb;
 beforeAll(async () => { t = await createTestDb(); });

@@ -50,13 +50,13 @@ describe('the one who owes taps "Settle with"', () => {
     expect(dash.debts.find(d => d.debtor === 'Fariq')).toMatchObject({ amountSen: 9000, sayPaidCount: 3, saysPaidSen: 9000, owedCount: 0, owedSen: 0 });
     // One email for all three, to the payer, naming each bill.
     expect(outbox).toEqual([expect.objectContaining({ kind: 'said_paid_many', amountSen: 9000, to: [aina.id], actorName: 'Fariq' })]);
-    await deliverNotices({ db: t.db, mailer, baseUrl: 'https://kaboom.example' }, outbox);
+    await deliverNotices({ db: t.db, mailer, baseUrl: 'https://kabooom.example' }, outbox);
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe(aina.email);
     expect(sent[0].subject).toBe("Fariq says they've paid RM 90.00");
     expect(sent[0].text).toContain('Bill 1: RM 30.00');
     expect(sent[0].text).toContain('Bill 3: RM 30.00');
-    expect(sent[0].text).toContain(`https://kaboom.example/events/${eventId}/bills`);
+    expect(sent[0].text).toContain(`https://kabooom.example/events/${eventId}/bills`);
   });
 
   it("writes each bill's line for the payer as the single tap would have", async () => {
@@ -145,7 +145,7 @@ describe("the payer's taps", () => {
     await expect(settleAsPayer(t.db, stranger, eventId, pid(mei), 'confirm')).rejects.toMatchObject({ kind: 'not_found' });
   });
 
-  it('does not touch a guest who is not on Kaboom: their rows are bill by bill', async () => {
+  it('does not touch a guest who is not on Kabooom: their rows are bill by bill', async () => {
     const { aina, fariq, mei, eventId, pid } = await threeBills(1);
     const billId = await billFor(t.db, aina, eventId, { total: '100.00', description: 'With a guest' });
     await enterMealFor(t.db, aina, billId, pid(aina), '40');

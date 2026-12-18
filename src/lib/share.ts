@@ -1,5 +1,5 @@
 /**
- * Words for sharing: what to paste into a chat. Kaboom sends nothing itself: a WhatsApp button is a link that opens WhatsApp with the
+ * Words for sharing: what to paste into a chat. Kabooom sends nothing itself: a WhatsApp button is a link that opens WhatsApp with the
  * words ready, and the person chooses who gets them.
  */
 

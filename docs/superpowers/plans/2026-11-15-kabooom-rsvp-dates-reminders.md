@@ -1,4 +1,4 @@
-# Kaboom RSVPs, Date Voting, Payment Reminders and Fixes: Implementation Plan
+# Kabooom RSVPs, Date Voting, Payment Reminders and Fixes: Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -12,7 +12,7 @@
 
 **Tech Stack:** Astro 7, Better Auth, Drizzle ORM + `pg`, Zod 4, Nodemailer, Vitest, Playwright + axe. No new dependencies.
 
-**Spec:** `docs/superpowers/specs/2026-11-15-kaboom-rsvp-dates-reminders-design.md` (approved), cited as "§n".
+**Spec:** `docs/superpowers/specs/2026-11-15-kabooom-rsvp-dates-reminders-design.md` (approved), cited as "§n".
 
 **Starting point:** branch `claude/nice-goldberg-0zlo2l` at `113018f`, the same code as `main`.
 
@@ -61,7 +61,7 @@
 2. **The cron delivered twice, or two runs at the same moment,** must not send any share's reminder twice. → Task 9, concurrent `sendDueReminders` test.
 3. **Ticking an option the organiser has just picked or removed** must say the option is gone, never save a tick to nothing. → Task 7.
 4. **Opening an emailed invitation as someone who already answered Can't go** must not change their answer. → Task 5.
-5. **A person not on Kaboom left Waiting** must stop the bill closing until they're approved or marked off. → Task 3.
+5. **A person not on Kabooom left Waiting** must stop the bill closing until they're approved or marked off. → Task 3.
 
 ---
 
@@ -168,7 +168,7 @@ it('links www addresses typed without https', () => {
 
 - [ ] **Step 5: Commit:** `feat: turn www addresses in a plan into links`
 
-### Task 3: The bill page: your own row, Payment details, people not on Kaboom start Waiting
+### Task 3: The bill page: your own row, Payment details, people not on Kabooom start Waiting
 
 **Files:**
 - Modify: `src/lib/bills/write.ts`, `src/lib/bills/copy.ts`, `src/pages/events/[id]/bills/[billId]/index.astro`, `src/styles/pages.css`
@@ -194,7 +194,7 @@ it('links www addresses typed without https', () => {
 
 ```ts
 // tests/integration/bills.test.ts
-it('someone not on Kaboom starts waiting, and must be approved before the bill closes', async () => {
+it('someone not on Kabooom starts waiting, and must be approved before the bill closes', async () => {
   const { eventId } = await eventWithMembers(t.db, aina, []);
   const billId = await billFor(t.db, aina, eventId, { total: '100' });
   await enterMeal(t.db, aina, billId, '60');
@@ -631,7 +631,7 @@ test('the organiser offers two dates, a friend ticks one, and the organiser pick
   - `getAutoReminders(db, userId): Promise<boolean>`: true unless turned off.
   - `setAutoReminders(db, actor, on: boolean): Promise<void>`: upserts the profile.
 - **`templates.ts`:** `reminderEmail(input: { lines: { amountSen: number; payerName: string; billDescription: string; eventTitle: string; link: string; payDetails: string }[]; accountLink: string }): EmailContent`.
-  - **Subject:** `Reminder: you owe ${formatAmount(sum)} on Kaboom`.
+  - **Subject:** `Reminder: you owe ${formatAmount(sum)} on Kabooom`.
   - **Text:** one line per share, "RM 59.89 to Aina for Haidilao SS15 (Steamboat Night)", then its link and, when set, "How to pay Aina: …".
   - **Ending:** "Turn these reminders off on your Account page: {accountLink}".
   - **HTML:** the same, escaped.
@@ -645,7 +645,7 @@ test('the organiser offers two dates, a friend ticks one, and the organiser pick
   - **`remindNow(deps, actor, billId, personKey, now = new Date()): Promise<void>`:**
     - Runs inside `withBillLock` and needs the payer or organiser.
     - The bill must be closed and the share `owed`.
-    - Someone not on Kaboom gives `conflict('Only people on Kaboom can be reminded.')`.
+    - Someone not on Kabooom gives `conflict('Only people on Kabooom can be reminded.')`.
     - `reminded_at` within 24 h gives `limitExceeded('Reminded today. You can remind again tomorrow.')`.
     - Otherwise it sends a one-line reminder and sets `reminded_at` (not `auto_reminders`).
 
@@ -662,11 +662,11 @@ it('reminds people who still owe, three days after closing, then every three day
   for (let i = 1; i <= 4; i++) expect((await sendDueReminders(deps, plusDays(now, 3 * i))).shares).toBe(1);
   expect((await sendDueReminders(deps, plusDays(now, 15))).shares).toBe(0);
   const mail = (await readCaptured(dir)).at(-1)!;
-  expect(mail.subject).toBe('Reminder: you owe RM 30.00 on Kaboom');
+  expect(mail.subject).toBe('Reminder: you owe RM 30.00 on Kabooom');
   expect(mail.text).toContain('RM 30.00 to Aina for Haidilao SS15 (Steamboat Night)');
 });
 
-it('skips shares said to be paid, the payer\'s own share, people not on Kaboom, bills closed under 3 days ago, and anyone who turned reminders off', async () => { … });
+it('skips shares said to be paid, the payer\'s own share, people not on Kabooom, bills closed under 3 days ago, and anyone who turned reminders off', async () => { … });
 
 it('sends one email per person for everything they owe', async () => { …two bills → emails 1, shares 2… });
 

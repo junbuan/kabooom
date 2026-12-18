@@ -32,7 +32,7 @@ const shareOf = (v: BillView, name: string) => v.people.find(p => p.name === nam
 
 /**
  * The design's worked example (spec §7), ready to close: RM 275.50, with meals Aina 60, Fariq 50,
- * Jun Hao 50, Mei 40 and Uncle Lim (not on Kaboom) 30, all approved. Fariq enters their own meal; the payer enters the rest.
+ * Jun Hao 50, Mei 40 and Uncle Lim (not on Kabooom) 30, all approved. Fariq enters their own meal; the payer enters the rest.
  */
 async function designExample(eventId: string, pid: (u: SessionUser) => string, payer = aina): Promise<string> {
   const billId = await billFor(t.db, payer, eventId);
@@ -46,7 +46,7 @@ async function designExample(eventId: string, pid: (u: SessionUser) => string, p
   await enterMealFor(t.db, payer, billId, pid(junHao), '50');
   await enterMealFor(t.db, payer, billId, pid(mei), '40');
   await addGuest(t.db, payer, billId, 'Uncle Lim', '30');
-  // People not on Kaboom wait for approval like everyone else (spec §6.1).
+  // People not on Kabooom wait for approval like everyone else (spec §6.1).
   const guest = (await getBillForUser(t.db, payer, billId)).people.find(p => p.name === 'Uncle Lim')!;
   await approveMeal(t.db, payer, billId, guest.key, 3000);
   return billId;
@@ -208,7 +208,7 @@ describe('settling up', () => {
     expect((await refusal(markPaid(t.db, aina, billId, member(pid(fariq))))).kind).toBe('conflict');
     expect((await refusal(markPaid(t.db, aina, billId, member(pid(aina))))).kind).toBe('conflict');
 
-    // Someone not on Kaboom can only be marked paid by the payer or the organiser.
+    // Someone not on Kabooom can only be marked paid by the payer or the organiser.
     const guest = (await view(aina, billId)).people.find(p => p.name === 'Uncle Lim')!;
     await markPaid(t.db, aina, billId, guest.key);
     expect(shareOf(await view(aina, billId), 'Uncle Lim')?.paymentStatus).toBe('paid');
@@ -230,7 +230,7 @@ describe('settling up', () => {
     await undoPaid(t.db, aina, billId, member(pid(fariq)));
     expect(shareOf(await view(fariq, billId), 'Fariq')?.paymentStatus).toBe('owed');
     await markIPaid(t.db, fariq, billId);
-    // Someone not on Kaboom, and the organiser stepping in on a bill they didn't pay.
+    // Someone not on Kabooom, and the organiser stepping in on a bill they didn't pay.
     const guest = (await view(aina, billId)).people.find(p => p.name === 'Uncle Lim')!;
     await markPaid(t.db, aina, billId, guest.key);
     await undoPaid(t.db, aina, billId, guest.key);

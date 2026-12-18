@@ -101,7 +101,7 @@ function cut(text: string, max: number): string {
 }
 
 /**
- * Turns Gemini's JSON answer into a reading, or null. A missing currency means ringgit. A currency Kaboom has no rate
+ * Turns Gemini's JSON answer into a reading, or null. A missing currency means ringgit. A currency Kabooom has no rate
  * for is named (without reading the total), and anything that isn't a currency code at all is unreadable. The total is
  * read the way the Total box reads it, in that currency, and must be at least one smallest unit and under the limit.
  */
@@ -161,7 +161,7 @@ function amountOf(value: unknown, code: string): number | null {
 }
 
 /**
- * Turns Gemini's answer about a receipt's items into a list, or null. A currency Kaboom has no rate for, or that isn't a currency
+ * Turns Gemini's answer about a receipt's items into a list, or null. A currency Kabooom has no rate for, or that isn't a currency
  * code, can't be used for a bill; a missing one means ringgit. A line is kept when it has a name and a price of at least one
  * smallest unit, read as the Total box reads it, and dropped otherwise (a discount, a line with no price); the first
  * `MAX_ITEMS` are kept. Nothing readable is null. The payer checks what comes out against the photo, so it is never trusted.
@@ -244,7 +244,7 @@ export function createGeminiReader(opts: {
         ]);
         // An answer that can't be used wouldn't read any better a second time. What it said is logged, to find out why.
         const reading = question.parse(response.text);
-        if (!reading) console.warn(`Reading a receipt: ${tryModel} answered, but not with ${question.wanted} Kaboom can use:`, cut(response.text ?? '(nothing)', 300));
+        if (!reading) console.warn(`Reading a receipt: ${tryModel} answered, but not with ${question.wanted} Kabooom can use:`, cut(response.text ?? '(nothing)', 300));
         return reading;
       } catch (error) {
         const slow = thisTry.signal.aborted && !overall.aborted;

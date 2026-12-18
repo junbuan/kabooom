@@ -59,7 +59,7 @@ export async function withBillLock<T>(db: Db, actor: SessionUser, billId: string
 
 /**
  * People on a bill are named by keys: `member:<participant id>` for someone in the event, and
- * `guest:<bill_people id>` for someone not on Kaboom.
+ * `guest:<bill_people id>` for someone not on Kabooom.
  */
 export const memberKey = (participantId: string) => `member:${participantId}`;
 export const guestKey = (billPersonId: string) => `guest:${billPersonId}`;

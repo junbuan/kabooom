@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { expectAccessible, joinedFriend, newEventAsOrganiser, signIn, uniqueEmail } from './helpers';
 
-/** "Download my data": everything Kaboom keeps about a person, in one file that is only ever theirs. */
+/** "Download my data": everything Kabooom keeps about a person, in one file that is only ever theirs. */
 
 test('the Account page offers the file, and it holds what the person has done, and nobody else\'s', async ({ browser }) => {
   const aina = await (await browser.newContext()).newPage();
@@ -10,7 +10,7 @@ test('the Account page offers the file, and it holds what the person has done, a
 
   await fariq.goto('/account');
   const section = fariq.getByRole('region', { name: 'Your data' });
-  await expect(section).toContainText('Everything Kaboom keeps about you in one file');
+  await expect(section).toContainText('Everything Kabooom keeps about you in one file');
   await expectAccessible(fariq);
   const link = section.getByRole('link', { name: 'Download my data' });
   const href = (await link.getAttribute('href')) ?? '';
@@ -19,7 +19,7 @@ test('the Account page offers the file, and it holds what the person has done, a
   const response = await fariq.request.get(href);
   expect(response.status()).toBe(200);
   expect(response.headers()['content-type']).toBe('application/json; charset=utf-8');
-  expect(response.headers()['content-disposition']).toBe('attachment; filename="kaboom-my-data.json"');
+  expect(response.headers()['content-disposition']).toBe('attachment; filename="kabooom-my-data.json"');
   expect(response.headers()['cache-control']).toBe('private, no-store');
   const data = await response.json();
   expect(data.account.name).toBe('Fariq');

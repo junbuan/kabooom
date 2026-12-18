@@ -1,5 +1,5 @@
 /**
- * A thin bar across the top while a page change is on its way. Kaboom's free database sleeps when nobody has used it for a while,
+ * A thin bar across the top while a page change is on its way. Kabooom's free database sleeps when nobody has used it for a while,
  * and the first page after a quiet spell can take a second or two; without a sign that something is happening, a tap looks like a
  * tap that did nothing. The bar waits a moment before it shows, so a quick change never flashes it, and it fills as the new page
  * arrives. It lives on the root element, which a page change keeps.

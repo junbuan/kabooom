@@ -17,16 +17,16 @@ import '../styles/print.css';
 import { THEME_COLORS, THEME_KEY } from '../lib/theme';
 
 interface Props {
-  /** Page name; the tab shows "<title> · Kaboom". Omit on the landing page. */
+  /** Page name; the tab shows "<title> · Kabooom". Omit on the landing page. */
   title?: string;
   /** What search engines and link previews say about the page. The landing page's pitch unless a page has its own. */
   description?: string;
 }
 
 // The landing page's own pitch (src/pages/index.astro), so search results say what the page does.
-const PITCH = 'Kaboom is a free app that helps friends plan outings, split the bill to the sen and settle up.';
+const PITCH = 'Kabooom is a free app that helps friends plan outings, split the bill to the sen and settle up.';
 const { title, description = PITCH } = Astro.props;
-const fullTitle = title ? `${title} · Kaboom` : 'Kaboom — Less planning, more hanging out';
+const fullTitle = title ? `${title} · Kabooom` : 'Kabooom — Less planning, more hanging out';
 // Link previews need the picture's full address: the site's own when it's set, otherwise the one this page was asked at.
 const previewImage = new URL('/og.png', Astro.site ?? Astro.url).href;
 ---
@@ -52,20 +52,20 @@ const previewImage = new URL('/og.png', Astro.site ?? Astro.url).href;
 <meta name="description" content={description} />
 <!-- What WhatsApp, Telegram and other apps show when a link to the page is pasted in. -->
 <meta property="og:type" content="website" />
-<meta property="og:site_name" content="Kaboom" />
+<meta property="og:site_name" content="Kabooom" />
 <meta property="og:title" content={fullTitle} />
 <meta property="og:description" content={description} />
 <meta property="og:image" content={previewImage} />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content="Kaboom: Plan it · Split it · Settle it" />
+<meta property="og:image:alt" content="Kabooom: Plan it · Split it · Settle it" />
 <meta name="twitter:card" content="summary_large_image" />
 <link rel="preload" href={breeLatin} as="font" type="font/woff2" crossorigin />
 <link rel="preload" href={atkinsonLatin} as="font" type="font/woff2" crossorigin />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-<!-- Installable: a phone can put Kaboom on its home screen (review #16). iPhones read the touch icon and the name below. -->
+<!-- Installable: a phone can put Kabooom on its home screen (review #16). iPhones read the touch icon and the name below. -->
 <link rel="manifest" href="/manifest.webmanifest" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-<meta name="apple-mobile-web-app-title" content="Kaboom" />
+<meta name="apple-mobile-web-app-title" content="Kabooom" />
 <!-- Client-side page changes; the scripts in src/scripts hook into its events. -->
 <ClientRouter />

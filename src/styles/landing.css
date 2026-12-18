@@ -29,7 +29,7 @@
 .tagline .dot { display: none; }
 .pitch { max-width: 36ch; font-size: clamp(1.125rem, 2.3vw, 1.3125rem); line-height: 1.5; color: var(--body-text); }
 
-/* What Kaboom does: plain text, ruled, in as many columns as fit. */
+/* What Kabooom does: plain text, ruled, in as many columns as fit. */
 .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 0 56px; margin: clamp(28px, 6vw, 64px) 0 0; padding: 0; list-style: none; }
 .feature { padding: 22px 0 28px; border-top: 1px solid var(--line-strong); }
 .feature-icon { display: block; width: 28px; height: 28px; margin-bottom: 12px; color: var(--brand); }

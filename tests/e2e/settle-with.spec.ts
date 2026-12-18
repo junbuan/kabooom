@@ -61,7 +61,7 @@ test('the payer can mark what was paid in cash across several bills as paid', as
   await aina.goto(`${eventUrl}/bills`);
   const offer = owes(aina).locator('.settle-offer');
   await offer.getByText("Mark Fariq's RM 40.00 across 2 bills as paid", { exact: true }).click();
-  await expect(offer).toContainText("They haven't said they paid it in Kaboom.");
+  await expect(offer).toContainText("They haven't said they paid it in Kabooom.");
   await offer.getByRole('button', { name: 'Yes, mark them paid' }).click();
   await expect(aina.getByRole('status').filter({ hasText: 'Marked as paid: RM 40.00 across 2 bills.' })).toBeVisible();
   await expect(aina.getByText('Nobody owes anything.')).toBeVisible();

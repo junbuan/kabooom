@@ -75,7 +75,7 @@ export interface BillView {
    */
   payer: { participantId: string; name: string; isYou: boolean; payDetails: string; qrVersion: number | null };
   /**
-   * In bill order: the organiser, then members by when they were invited, then people not on Kaboom by
+   * In bill order: the organiser, then members by when they were invited, then people not on Kabooom by
    * when they were added. Open: the people going and anyone with an entry. Closed: exactly the people with
    * shares, frozen.
    */
@@ -133,7 +133,7 @@ export interface BillPerson {
   key: string;
   /** The bill_people row; null for a member who hasn't entered anything. */
   rowId: string | null;
-  /** The event participant; null for someone not on Kaboom. */
+  /** The event participant; null for someone not on Kabooom. */
   participantId: string | null;
   name: string;
   isGuest: boolean;
@@ -152,7 +152,7 @@ const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 /**
  * The people on a bill in bill order. Open: the members going (someone with no entry yet is "Not entered",
  * including people who joined after the bill was added) and any member with an entry whatever they answer,
- * then the people not on Kaboom. Closed: exactly the people with shares, so later joiners never appear, and
+ * then the people not on Kabooom. Closed: exactly the people with shares, so later joiners never appear, and
  * people who have since left the event stay, with their shares. An open bill never lists someone who has left.
  */
 function assemblePeople(members: EventMember[], rows: BillPersonRow[], shares: ShareRow[] | null): BillPerson[] {
@@ -265,7 +265,7 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
     listMembers(db, bill.eventId, 'ever'),
     rowsOf(db, [bill.id]),
     status === 'closed' ? sharesOf(db, [bill.id]) : null,
-    // Who has a transfer slip waiting (review #21): a person on Kaboom, since someone who isn't can't say they've paid.
+    // Who has a transfer slip waiting (review #21): a person on Kabooom, since someone who isn't can't say they've paid.
     status === 'closed'
       ? db.select({ participantId: billPeople.participantId }).from(billSlips).innerJoin(billPeople, eq(billPeople.id, billSlips.billPersonId)).where(eq(billSlips.billId, bill.id))
       : [],
@@ -383,7 +383,7 @@ export async function getBillPhoto(db: Db, actor: SessionUser, billId: string, i
 
 /**
  * The transfer slip someone attached to "I've paid" (review #21), for the person who sent it, the payer and the organiser; null
- * when there is none (it is gone once the payer has answered). Anyone else, a person who isn't on Kaboom included, is
+ * when there is none (it is gone once the payer has answered). Anyone else, a person who isn't on Kabooom included, is
  * not_found. With `inEvent`, as for getBillPayerQr.
  */
 export async function getBillSlip(db: Db, actor: SessionUser, billId: string, personKey: string, inEvent?: string): Promise<{ contentType: string; data: Buffer } | null> {
@@ -596,7 +596,7 @@ export interface OutstandingDebt {
   /** How many bills it's across, and how many of those the debtor says they've paid and are waiting to be confirmed. */
   billCount: number;
   sayPaidCount: number;
-  /** Who they are in the event: the debtor's place (null for someone who isn't on Kaboom) and the payer's, to say whom to settle with. */
+  /** Who they are in the event: the debtor's place (null for someone who isn't on Kabooom) and the payer's, to say whom to settle with. */
   debtorParticipantId: string | null;
   payerParticipantId: string;
   /** What is still plainly owed (not yet said paid): how many shares and how much. "Settle with" marks these as paid by the debtor. */
@@ -654,7 +654,7 @@ export async function getBillsDashboard(db: Db, actor: SessionUser, eventId: str
 
   const grouped = new Map<string, OutstandingDebt & { billIds: Set<string> }>();
   for (const row of unpaid) {
-    // A person on Kaboom is told apart by their place in the event; someone who isn't, by their row on the bill.
+    // A person on Kabooom is told apart by their place in the event; someone who isn't, by their row on the bill.
     const key = `${row.participantId ?? `guest:${row.billPersonId}`}>${row.payerParticipantId}`;
     const debt = grouped.get(key) ?? {
       debtor: row.participantId ? nameOf.get(row.participantId) ?? '' : row.guestName ?? '',

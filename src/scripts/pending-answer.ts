@@ -5,7 +5,7 @@
  * invitation, and taken out the moment it is used.
  */
 
-const KEY = 'kaboom:pending-answer';
+const KEY = 'kabooom:pending-answer';
 const TTL_MS = 60 * 60 * 1000;
 export const ANSWERS = ['going', 'maybe', 'declined'] as const;
 export type PendingAnswer = (typeof ANSWERS)[number];

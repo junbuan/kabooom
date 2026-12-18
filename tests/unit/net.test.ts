@@ -40,7 +40,7 @@ describe('netBetweenPeople', () => {
     expect(pairs.map(pair => [pair.fromKey, pair.netSen])).toEqual([['c', 8000], ['a', 500], ['e', 500]]);
   });
 
-  it('keeps people who are not on Kaboom apart by their own key', () => {
+  it('keeps people who are not on Kabooom apart by their own key', () => {
     // Two guests with the same name are two people; and a guest never owes back, so nothing nets.
     expect(netBetweenPeople([owing('guest:1', 'aina', 2000), owing('guest:2', 'aina', 3000)])).toEqual([]);
   });

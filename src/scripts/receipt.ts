@@ -4,7 +4,7 @@ import { PHOTO_REFUSED } from '../lib/messages';
 /**
  * The Add a bill form's receipt photo (spec §8.1). The photo is shrunk on the phone before anything is
  * sent, then read by the server, which fills in Total, its currency and What it was for the person to check.
- * A receipt in a currency Kaboom can't convert fills in nothing, and says so (currencies spec §6.7).
+ * A receipt in a currency Kabooom can't convert fills in nothing, and says so (currencies spec §6.7).
  */
 
 const MAX_SIDE = 1600;
@@ -145,7 +145,7 @@ export function initReceiptForm(root: ParentNode = document): void {
         if (typeof unsupported === 'string' && unsupported !== '') {
           status.textContent = fixed
             ? `This receipt is in ${unsupported}, but this bill is in ${fixed}. Type the total in ${fixed}.`
-            : `This receipt is in ${unsupported}, which Kaboom can't convert yet. Type the total in ringgit.`;
+            : `This receipt is in ${unsupported}, which Kabooom can't convert yet. Type the total in ringgit.`;
           return;
         }
         const code = answer?.currency ?? '';
@@ -159,7 +159,7 @@ export function initReceiptForm(root: ParentNode = document): void {
           return;
         }
         if (currency instanceof HTMLSelectElement && !Array.from(currency.options).some(option => option.value === code)) {
-          status.textContent = `This receipt is in ${code}, which Kaboom can't convert yet. Type the total in ringgit.`;
+          status.textContent = `This receipt is in ${code}, which Kabooom can't convert yet. Type the total in ringgit.`;
           return;
         }
         const readTotal = answer.total;

@@ -3,7 +3,7 @@ import {
   DEMO_DISHES, DEMO_FRIENDS, DEMO_START_CLAIMS, DEMO_TOTAL_SEN, demoSplit, type DemoClaims,
 } from '../../src/lib/landing-split';
 
-// The landing page's live split runs Kaboom's own arithmetic on a small made-up bill, so what a visitor sees is what a real bill does.
+// The landing page's live split runs Kabooom's own arithmetic on a small made-up bill, so what a visitor sees is what a real bill does.
 const itemsSen = DEMO_DISHES.reduce((sum, dish) => sum + dish.amountMinor, 0);
 const keys = DEMO_FRIENDS.map(friend => friend.key);
 

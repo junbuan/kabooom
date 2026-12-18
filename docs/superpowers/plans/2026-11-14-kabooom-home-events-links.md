@@ -1,4 +1,4 @@
-# Kaboom Home, Events Tabs, Date Ranges, Plans and Invite Links Implementation Plan
+# Kabooom Home, Events Tabs, Date Ranges, Plans and Invite Links Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -21,7 +21,7 @@ What's new:
 
 **Tech Stack:** Astro 7, Better Auth, Drizzle ORM + `pg`, Zod 4, Vitest (unit, components, integration), Playwright + axe. No new dependencies.
 
-**Spec:** `docs/superpowers/specs/2026-11-14-kaboom-home-events-links-design.md` (approved), cited as "§n". It builds on the Phase 1 and Bill split specs in the same folder.
+**Spec:** `docs/superpowers/specs/2026-11-14-kabooom-home-events-links-design.md` (approved), cited as "§n". It builds on the Phase 1 and Bill split specs in the same folder.
 
 **Starting point:** branch `claude/nice-goldberg-0zlo2l` at `a0c44e1`. Run `bash scripts/setup-test-db.sh` before any integration or browser test.
 
@@ -1224,7 +1224,7 @@ it('asks a nameless user opening a join link for a name, then comes back', () =>
 
 ```ts
 // tests/unit/share-link.test.ts (happy-dom)
-const LINK = 'https://kaboom.example/join/0123456789abcdef0123456789abcdef';
+const LINK = 'https://kabooom.example/join/0123456789abcdef0123456789abcdef';
 function box(): void {
   document.body.innerHTML = `<div data-share-link data-share-title="Steamboat Night">
     <input data-link-input readonly value="${LINK}">
@@ -1340,16 +1340,16 @@ test('resetting the link turns the old one off', async ({ browser, page }) => {
 - [ ] **Step 10: Check migration 0004 against existing rows** (Review Focus 1)
 
 ```bash
-ADMIN=postgres://kaboom:kaboom@localhost:5432/postgres
-URL=postgres://kaboom:kaboom@localhost:5432/kaboom_mig_check
-psql "$ADMIN" -c 'drop database if exists kaboom_mig_check' -c 'create database kaboom_mig_check'
+ADMIN=postgres://kabooom:kabooom@localhost:5432/postgres
+URL=postgres://kabooom:kabooom@localhost:5432/kabooom_mig_check
+psql "$ADMIN" -c 'drop database if exists kabooom_mig_check' -c 'create database kabooom_mig_check'
 DATABASE_URL="$URL" npx drizzle-kit migrate
 psql "$URL" -c 'alter table events drop column join_token' \
   -c "insert into \"user\" (id, name, email, email_verified, created_at, updated_at) values ('u1', 'A', 'a@example.com', true, now(), now())" \
   -c "insert into events (id, host_id, title, location, starts_at) values ('e1','u1','x','y',now()), ('e2','u1','x','y',now()), ('e3','u1','x','y',now())"
 psql "$URL" -v ON_ERROR_STOP=1 -f drizzle/0004_*.sql
 psql "$URL" -Atc 'select count(distinct join_token), count(*), bool_and(not all_day and ends_at is null) from events'
-psql "$ADMIN" -c 'drop database kaboom_mig_check'
+psql "$ADMIN" -c 'drop database kabooom_mig_check'
 ```
 
 Expected: the 0004 file applies without error, and the check prints `3|3|t`.

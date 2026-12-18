@@ -159,7 +159,7 @@ describe('ticking what you had', () => {
     expect((await entry(fariqPaid, p.mei))!.status).toBe('waiting');
   });
 
-  it('lets the payer tick for a member, approved at once, and for someone not on Kaboom, who waits', async () => {
+  it('lets the payer tick for a member, approved at once, and for someone not on Kabooom, who waits', async () => {
     const p = await table();
     const i = await withItems(p);
     await setClaims(t.db, p.aina, p.billId, p.key(p.junHao), [i.tomYum]);

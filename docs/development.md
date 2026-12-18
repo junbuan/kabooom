@@ -1,14 +1,14 @@
-# Developing Kaboom
+# Developing Kabooom
 
-How to run Kaboom on your own computer, test it and find your way around the code. For putting it online, see [deploying.md](deploying.md).
+How to run Kabooom on your own computer, test it and find your way around the code. For putting it online, see [deploying.md](deploying.md).
 
 ## Run it on your computer
 
 You need [Node.js](https://nodejs.org) 22.23.4 or newer and a local [Postgres](https://www.postgresql.org/download/) (the tests use version 16).
 
-1. Create an empty database, for example `kaboom_dev`.
+1. Create an empty database, for example `kabooom_dev`.
 2. Copy `.env.example` to `.env` and fill in:
-   - `DATABASE_URL`: e.g. `postgres://USER:PASSWORD@localhost:5432/kaboom_dev`
+   - `DATABASE_URL`: e.g. `postgres://USER:PASSWORD@localhost:5432/kabooom_dev`
    - `BETTER_AUTH_URL`: `http://localhost:4321`
    - `BETTER_AUTH_SECRET`: any long random string (`openssl rand -base64 32`)
    - `MAIL_CAPTURE_DIR`: leave it as `.mail`
@@ -28,7 +28,7 @@ npm run dev
 
 Open http://localhost:4321.
 
-**Signing in locally.** With `MAIL_CAPTURE_DIR=.mail` set, Kaboom sends no email: each one is written to the `.mail/` folder. Ask for a code, open the newest file there, and read the six digits at the start of its `subject`. The Google button only appears when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set, so ignore it locally.
+**Signing in locally.** With `MAIL_CAPTURE_DIR=.mail` set, Kabooom sends no email: each one is written to the `.mail/` folder. Ask for a code, open the newest file there, and read the six digits at the start of its `subject`. The Google button only appears when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set, so ignore it locally.
 
 **Receipt photos locally.** Without a Gemini key, the Add a bill form just asks for the total. To try receipt reading without Google, set these in `.env` (never on Vercel):
 
@@ -49,7 +49,7 @@ Open http://localhost:4321.
 | `npm run test:e2e:dark` | The browser tests with the phone in dark appearance, accessibility checks included |
 | `npm run check` | Type-check |
 
-- The integration and browser tests need a local Postgres they may create databases in. They use `postgres://kaboom:kaboom@localhost:5432/postgres` unless `TEST_DATABASE_URL` says otherwise. In the Claude Code cloud sandbox, `bash scripts/setup-test-db.sh` starts Postgres and creates that login.
+- The integration and browser tests need a local Postgres they may create databases in. They use `postgres://kabooom:kabooom@localhost:5432/postgres` unless `TEST_DATABASE_URL` says otherwise. In the Claude Code cloud sandbox, `bash scripts/setup-test-db.sh` starts Postgres and creates that login.
 - On another computer, run `npx playwright install chromium` once before the browser tests.
 - GitHub runs the check, `npm test` and the browser tests on every push (`.github/workflows/tests.yml`). Vercel's builds only type-check, since the tests need Postgres and a browser.
 

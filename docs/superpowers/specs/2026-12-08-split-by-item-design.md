@@ -1,8 +1,8 @@
-# Kaboom: splitting a bill by item
+# Kabooom: splitting a bill by item
 
 **Status:** the owner asked for "item-by-item receipt splitting" after the review's other items were done (it was the one item left unbuilt, review #21). They gave no design, so every decision below is *(my call)*.
 
-**Builds on:** Bill split §6–§7 (meals, approval, the split arithmetic), Currencies, and `docs/superpowers/specs/2026-12-08-kaboom-review-fixes-design.md` §6, which said why this was left and what its smallest version would be.
+**Builds on:** Bill split §6–§7 (meals, approval, the split arithmetic), Currencies, and `docs/superpowers/specs/2026-12-08-kabooom-review-fixes-design.md` §6, which said why this was left and what its smallest version would be.
 
 ## 1. Intent
 
@@ -15,10 +15,10 @@ Today everyone types one number, "my meal", and the payer approves it. That work
 ## 3. Decisions
 
 1. **No new split mode.** `splitMode` stays `by_meal`. A bill is "split by item" while it has items. *(my call: a third mode would touch every place that branches on the mode, for nothing the meal already gives.)*
-2. **A shared item is divided among those who ticked it,** to the sen: each gets the whole sen below an equal share, and the spare sen go one each to the first ticked in bill order (the organiser, then members by when they were invited, then people not on Kaboom). That is the rule an equal split already uses. A person's meal and the items add up exactly: the sum of every meal is the sum of the items someone ticked.
+2. **A shared item is divided among those who ticked it,** to the sen: each gets the whole sen below an equal share, and the spare sen go one each to the first ticked in bill order (the organiser, then members by when they were invited, then people not on Kabooom). That is the rule an equal split already uses. A person's meal and the items add up exactly: the sum of every meal is the sum of the items someone ticked.
 3. **An item nobody ticked stays in the pool.** It is shared like service charge and tax, in proportion to the meals. The page says so, with the amount, and does not block closing. *(my call: blocking would stop a table that agrees to share the leftovers.)*
-4. **Who does what.** The payer and the organiser add, change and remove items, and may read them off the receipt photo. Anyone on the bill ticks what they had. The payer and the organiser may tick for anyone, people not on Kaboom included, since they can't tick for themselves.
-5. **Statuses follow the rules meals already have.** Ticking for yourself waits for approval, unless you are the payer or the organiser, whose meals are approved at once. Ticking for a member is approved at once, as "Enter for them" is; ticking for someone not on Kaboom waits, as a guest does. When someone else's tick moves your share of a dish, your meal changes with it and an approved meal goes back to waiting, so the payer approves what they actually saw (an approval already carries the amount it was given for). A sent-back meal stays sent back, with its new amount. The payer's and organiser's own meals stay approved.
+4. **Who does what.** The payer and the organiser add, change and remove items, and may read them off the receipt photo. Anyone on the bill ticks what they had. The payer and the organiser may tick for anyone, people not on Kabooom included, since they can't tick for themselves.
+5. **Statuses follow the rules meals already have.** Ticking for yourself waits for approval, unless you are the payer or the organiser, whose meals are approved at once. Ticking for a member is approved at once, as "Enter for them" is; ticking for someone not on Kabooom waits, as a guest does. When someone else's tick moves your share of a dish, your meal changes with it and an approved meal goes back to waiting, so the payer approves what they actually saw (an approval already carries the amount it was given for). A sent-back meal stays sent back, with its new amount. The payer's and organiser's own meals stay approved.
 6. **Typed meals are put aside while items exist.** Entering or entering for someone is refused ("This bill is split by item. Tick what you had."), and Clear takes back your ticks. **Stop splitting by item** removes the items and keeps every meal as it stands, so the bill carries on as a typed one.
 7. **The total can't be less than the items,** and a bill with items can't be switched to an equal split (remove the items first, so nothing is thrown away unseen). Items are in the bill's currency, like meals.
 8. **People who aren't on the bill have no ticks.** Marking someone "not on this bill" removes their ticks, and the others' shares of what they shared are worked out again.

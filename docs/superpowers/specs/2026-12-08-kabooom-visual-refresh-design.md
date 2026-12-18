@@ -1,4 +1,4 @@
-# Kaboom: a visual refresh
+# Kabooom: a visual refresh
 
 **Status:** built. The owner asked for a design pass with no brief. Asked what they wanted, they chose **a whole-app refresh** that **evolves** the current look: keep the poster palette, dark mode and logo; change the type pairing and the layout; add one memorable moment. They answered nothing else, so every decision below is *(my call)*.
 
@@ -6,7 +6,7 @@
 
 ## 1. Intent
 
-Kaboom is for a few friends in Malaysia who plan an outing, split the bill to the sen and settle up. The look before this was the poster's palette on a tidy template: system sans, one rounded tile with one soft shadow repeated for everything. It was calm and correct and could have been any app.
+Kabooom is for a few friends in Malaysia who plan an outing, split the bill to the sen and settle up. The look before this was the poster's palette on a tidy template: system sans, one rounded tile with one soft shadow repeated for everything. It was calm and correct and could have been any app.
 
 ## 2. The idea: slips of paper on a cream table
 
@@ -47,11 +47,11 @@ The logo's khaki was not used for a disc: cream writing on it is 4.17:1, and its
 Landing, 1280 px (the Sign in button lands on the first screen at 1280 by 800; one column on a phone, slip under the words):
 
 ```
- (logo) Kaboom
+ (logo) Kabooom
  Plan it                      ┌ Mamak supper ───────────┐
    Split it                   │ [Aina] [Fariq] [Mei]    │
      Settle it                │ ☑ Roti canai      RM 8.00│
- Kaboom is a free app …       │ ☐ Nasi lemak     RM 12.50│
+ Kabooom is a free app …       │ ☐ Nasi lemak     RM 12.50│
  [Sign in]                    │ Total          RM 79.87 │
                               │ ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬  │
                               │ Aina RM 25.07  +1 sen   │

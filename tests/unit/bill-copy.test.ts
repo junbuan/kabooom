@@ -62,13 +62,13 @@ describe('personStatusLabel', () => {
     ['not_entered', false, 'by_meal', 'Not entered'],
     ['waiting', false, 'by_meal', 'Waiting'],
     ['approved', false, 'by_meal', 'Approved'],
-    ['approved', true, 'by_meal', 'Approved · not on Kaboom'],
+    ['approved', true, 'by_meal', 'Approved · not on Kabooom'],
     ['sent_back', false, 'by_meal', 'Sent back'],
     ['not_on_bill', false, 'by_meal', 'Not on this bill'],
-    ['not_on_bill', true, 'by_meal', 'Not on this bill · not on Kaboom'],
+    ['not_on_bill', true, 'by_meal', 'Not on this bill · not on Kabooom'],
     // Split equally, nobody enters anything: you're either on the bill or not.
     ['not_entered', false, 'equal', 'On this bill'],
-    ['waiting', true, 'equal', 'On this bill · not on Kaboom'],
+    ['waiting', true, 'equal', 'On this bill · not on Kabooom'],
     ['not_on_bill', false, 'equal', 'Not on this bill'],
   ] as const)('%s (guest: %s, %s) reads %j', (status, isGuest, splitMode, label) =>
     expect(personStatusLabel({ status, isGuest }, splitMode)).toBe(label));
@@ -122,7 +122,7 @@ describe('actionErrorMessage', () => {
   it.each([
     [{ code: 'CONFLICT', message: 'This bill is closed.' }, 'This bill is closed.'],
     [{ code: 'BAD_REQUEST', message: 'Enter an amount, like 12.50.' }, 'Enter an amount, like 12.50.'],
-    [{ code: 'TOO_MANY_REQUESTS', message: 'A bill can have 10 people not on Kaboom at most.' }, 'A bill can have 10 people not on Kaboom at most.'],
+    [{ code: 'TOO_MANY_REQUESTS', message: 'A bill can have 10 people not on Kabooom at most.' }, 'A bill can have 10 people not on Kabooom at most.'],
     [{ code: 'CONTENT_TOO_LARGE', message: 'Request body exceeds 2097152 bytes' }, "That photo can't be used. Try another."],
     [{ code: 'PAYLOAD_TOO_LARGE', message: 'Request body exceeds 2097152 bytes' }, "That photo can't be used. Try another."],
     [{ code: 'NOT_FOUND', message: 'Not found' }, 'Something went wrong. Try again.'],
@@ -322,9 +322,9 @@ describe('how a share comes about', () => {
     expect(includesLine({ serviceMinor: null, taxMinor: null, currency: 'MYR' })).toBeNull();
   });
 
-  it('tells people not to type the service charge and tax in, and that Kaboom adds their share', () => {
+  it('tells people not to type the service charge and tax in, and that Kabooom adds their share', () => {
     expect(mealHint({ serviceMinor: 2500, taxMinor: 1500, currency: 'MYR' }))
-      .toBe('As printed on the receipt, without the service charge and tax: Kaboom adds your share of them.');
+      .toBe('As printed on the receipt, without the service charge and tax: Kabooom adds your share of them.');
     expect(mealHint({ serviceMinor: null, taxMinor: null, currency: 'MYR' }))
       .toBe('As printed on the receipt, without any service charge or tax: they are shared out in proportion when the bill closes.');
   });
@@ -384,10 +384,10 @@ describe('settleOffers', () => {
     expect(offers[0].summary).toBe("Got it: Fariq's RM 30.00 across 1 bill");
     expect(offers[0].confirmLabel).toBe('Yes, it arrived');
     expect(offers[1].summary).toBe("Mark Fariq's RM 53.20 across 2 bills as paid");
-    expect(offers[1].question).toContain("They haven't said they paid it in Kaboom.");
+    expect(offers[1].question).toContain("They haven't said they paid it in Kabooom.");
   });
 
-  it('offers nothing to someone who is neither, and nothing for a person who is not on Kaboom', () => {
+  it('offers nothing to someone who is neither, and nothing for a person who is not on Kabooom', () => {
     expect(settleOffers(debt())).toEqual([]);
     expect(settleOffers(debt({ payerIsYou: true, debtorParticipantId: null, sayPaidCount: 2, saysPaidSen: 100 }))).toEqual([]);
   });

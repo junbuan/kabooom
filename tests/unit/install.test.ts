@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { INSTALL_HIDDEN_KEY, isInstalled, listenForInstall, needsManualInstall, renderInstall, resetInstall } from '../../src/scripts/install';
 
-/** "Add to home screen": a card that shows only where Kaboom can be installed, and is gone once it is. */
+/** "Add to home screen": a card that shows only where Kabooom can be installed, and is gone once it is. */
 
 const CARD = (dismissible = false) => `<section data-install ${dismissible ? 'data-install-dismissible' : ''} hidden>
   <p data-install-manual hidden>On an iPhone, tap Share, then Add to Home Screen.</p>
@@ -11,7 +11,7 @@ const CARD = (dismissible = false) => `<section data-install ${dismissible ? 'da
 const card = () => document.querySelector<HTMLElement>('[data-install]')!;
 const q = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 
-/** The event Chrome sends when it can install a page: held back by Kaboom, asked later. */
+/** The event Chrome sends when it can install a page: held back by Kabooom, asked later. */
 function browserOffers(outcome: 'accepted' | 'dismissed' = 'accepted') {
   const prompt = vi.fn(async () => {});
   const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt, userChoice: Promise.resolve({ outcome }) });
@@ -42,7 +42,7 @@ describe('the install card', () => {
     renderInstall();
     expect(card().hidden).toBe(true);
     const { event, prompt } = browserOffers();
-    // Kaboom holds the offer back so the card, not the browser's own bar, is where it is asked.
+    // Kabooom holds the offer back so the card, not the browser's own bar, is where it is asked.
     expect(event.defaultPrevented).toBe(true);
     expect(card().hidden).toBe(false);
     expect(q('[data-install-button]').hidden).toBe(false);

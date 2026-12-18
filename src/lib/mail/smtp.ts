@@ -6,7 +6,7 @@ export interface SmtpConfig {
   port: number;
   user: string;
   pass: string;
-  /** The From line, for example `Kaboom <kaboom.app.mail@gmail.com>`. */
+  /** The From line, for example `Kabooom <kaboom.app.mail@gmail.com>`. */
   from: string;
 }
 

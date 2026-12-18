@@ -89,7 +89,7 @@ describe('event activity', () => {
   it("keeps an invited person's log to the invitation", async () => {
     const [aina, fariq, sam] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq'), await addUser(t.db, 'Sam')];
     const { eventId } = await eventWithMembers(t.db, aina, []);
-    const deps = { db: t.db, mailer: createCaptureMailer(await mkdtemp(join(tmpdir(), 'kaboom-activity-'))), baseUrl: 'http://localhost:4329' };
+    const deps = { db: t.db, mailer: createCaptureMailer(await mkdtemp(join(tmpdir(), 'kabooom-activity-'))), baseUrl: 'http://localhost:4329' };
     await inviteByEmail(deps, aina, eventId, `${sam.email}, nobody-${eventId.toLowerCase()}@example.com`, now);
     expect(await lines(aina, 'invited')).toEqual([['invited', expect.objectContaining({ count: 2, actorName: 'Aina', eventTitle: 'Steamboat Night' })]]);
     expect(await lines(sam)).toEqual([['invited', expect.objectContaining({ count: 2, actorName: 'Aina' })]]);

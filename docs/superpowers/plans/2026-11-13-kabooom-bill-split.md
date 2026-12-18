@@ -1,4 +1,4 @@
-# Kaboom Bill Split Implementation Plan
+# Kabooom Bill Split Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -11,7 +11,7 @@
 
 **Tech Stack:** Astro 7, Better Auth, Drizzle ORM + `pg`, Zod 4, Nodemailer, `@google/genai` 3.x, Vitest, Playwright, axe.
 
-**Spec:** `docs/superpowers/specs/2026-11-13-kaboom-bill-split-design.md` (approved). It builds on `docs/superpowers/specs/2026-11-12-kaboom-phase-1-design.md`, cited as "Phase 1 §n". Read both.
+**Spec:** `docs/superpowers/specs/2026-11-13-kabooom-bill-split-design.md` (approved). It builds on `docs/superpowers/specs/2026-11-12-kabooom-phase-1-design.md`, cited as "Phase 1 §n". Read both.
 
 **Starting point:** branch `claude/nice-goldberg-0zlo2l` at `ec2ff8d` (the finished foundation, also on `main`). Run `bash scripts/setup-test-db.sh` before any integration or browser test.
 
@@ -47,7 +47,7 @@
 | Addresses per invite submission | 20 |
 | Invitation emails per organiser per rolling 24 h | 100 |
 | Bills per event | 50 |
-| People not on Kaboom per bill | 10 |
+| People not on Kabooom per bill | 10 |
 | Bill total | 1 to 9,999,999 sen |
 | Meal | 0 sen to the bill's total |
 | Bill description | 1–80 characters |
@@ -355,7 +355,7 @@ git commit -m "feat: add rule errors, ids and Malaysia time helpers"
 | `creates the new tables` | `information_schema.tables` contains `events`, `participants`, `bills`, `bill_photos`, `bill_people`, `bill_shares`, `profiles` |
 | `keeps one invitation per address per event` | a second participant with the same `(event_id, email)` rejects with `cause.code` `23505` |
 | `lets an account be in an event only once` | two rows with the same `user_id` in one event reject with `23505`; two unattached rows with different emails insert fine |
-| `a person on a bill is a member or someone not on Kaboom, never both or neither` | both `participant_id` and `guest_name` null rejects with `23514`; both set rejects with `23514` |
+| `a person on a bill is a member or someone not on Kabooom, never both or neither` | both `participant_id` and `guest_name` null rejects with `23514`; both set rejects with `23514` |
 | `lists a member once per bill` | two `bill_people` rows with the same `(bill_id, participant_id)` reject with `23505` |
 | `stores photo bytes exactly` | a `Buffer` of bytes 0–255 reads back equal |
 | `removes everything under a bill or an event with it` | deleting the event removes its bills, bill_people, bill_shares and bill_photos |
@@ -367,7 +367,7 @@ Expected: FAIL. The tables do not exist.
 
 - [ ] **Step 3: Add the tables to `src/lib/db/schema.ts`, and generate the migration**
 
-Run: `DATABASE_URL=postgres://kaboom:kaboom@localhost:5432/postgres npm run db:generate`
+Run: `DATABASE_URL=postgres://kabooom:kabooom@localhost:5432/postgres npm run db:generate`
 Expected: one new file `drizzle/0001_*.sql` creating seven tables and adding `email_log.participant_id`.
 
 - [ ] **Step 4: Write `addUser` in `tests/integration/helpers/people.ts`, and run the test**
@@ -504,7 +504,7 @@ export function linkInvitesForUser(db: Db, userId: string): Promise<void>;
 - Produces from `templates.ts`: `inviteEmail(input: { hostName: string; title: string; startsAt: Date; place: string; link: string }): EmailContent`. The subject is `${hostName} invited you to ${title}`. The text reads exactly:
 
 ```
-{hostName} invited you to {title} on Kaboom.
+{hostName} invited you to {title} on Kabooom.
 
 {formatEventTime(startsAt)} · {place}
 
@@ -619,7 +619,7 @@ git commit -m "feat: invite friends by email and link invitations on sign-in"
   All are `accept: 'form'`. `baseUrl` is `requireEnv('BETTER_AUTH_URL')`.
 - Produces in `tests/e2e/helpers.ts`:
   - `inviteLinkFor(email: string): Promise<string>` — the path `/invite/<token>` from the newest captured invitation to that address, polling up to 5 seconds.
-  - `seedMember(eventId: string, name: string): Promise<{ userId: string; email: string }>` — SQL on `kaboom_e2e`: a verified user, plus a joined guest row.
+  - `seedMember(eventId: string, name: string): Promise<{ userId: string; email: string }>` — SQL on `kabooom_e2e`: a verified user, plus a joined guest row.
 - Nav: `NAV_ITEMS` becomes Events (`/`, `calendar`), **New event** (`/events/new`, `plus`, key `new`) and Account. `type Section` gains `'new'`.
 - `sectionForPath`:
 
@@ -640,7 +640,7 @@ git commit -m "feat: invite friends by email and link invitations on sign-in"
 | Your events (`/`, signed in) | Three groups, each heading shown only when it has events: **Invitations**, **Upcoming**, **Past**. A sentence under Past when `olderPastHidden` is set. Under Invitations, each event has a **Join** form posting `events.join`. Each tile is `EventTile`: a link with `data-lift` and `data-morph-key="event-<id>"`, holding the title (`data-morph-title`), `formatEventTime · place`, and `N people`. When all three groups are empty: `No events yet.` and a **Create your first event** button |
 | New event (`/events/new`) | `Field`s labelled Title, Date (`type="date"`), Time (`type="time"`) and Place, and a **Create event** button. On success it redirects to the event page; errors show beside each field and keep what was typed |
 | Event page (`/events/[id]`) | A header with `data-morph-dest="event-<id>"`, the title (`data-morph-title`), and `formatEventTime · place`. Not joined: only that and a **Join** button. Joined: **Members (N)** with names, and "and N more invited" when `waitingCount > 0`. Organiser: an **Invite by email** textarea (label `Email addresses`) and **Send invitations**. The response shows `3 invited · 1 already invited · 1 not a valid email` (only the non-zero parts, in the order invited, already invited, already in this event, not a valid email, over the limit). Below that, the pending invitations, each email with `Sent`, `Sending` or `Not sent`, and a **Retry** button when `canRetry`. Outsiders get the 404 page. Task 10 adds the bills section |
-| Invite page (`/invite/[token]`) | `summary`: `{hostName} invited you to {title}`, then `formatEventTime · place` and a **Sign in to respond** link to `/signin?next=/invite/<token>`. `ok`: redirect to the event page. `invalid`, `used`, `cancelled`: an `ErrorPanel` (foundation) with headings `This invitation link doesn't work`, `This invitation was already used` and `This event was cancelled`; the text `Ask the organiser to send you a new invitation.`; and a **Back to Kaboom** link |
+| Invite page (`/invite/[token]`) | `summary`: `{hostName} invited you to {title}`, then `formatEventTime · place` and a **Sign in to respond** link to `/signin?next=/invite/<token>`. `ok`: redirect to the event page. `invalid`, `used`, `cancelled`: an `ErrorPanel` (foundation) with headings `This invitation link doesn't work`, `This invitation was already used` and `This event was cancelled`; the text `Ask the organiser to send you a new invitation.`; and a **Back to Kabooom** link |
 
 - [ ] **Step 1: Update the existing tests and write the failing ones**
 
@@ -798,7 +798,7 @@ export function putBack(db: Db, actor: SessionUser, billId: string, personKey: s
 | Bill closed | `conflict('This bill is closed.')` |
 | Entering a meal on an equal split | `conflict('This bill is split equally.')` |
 | 50 bills | `limitExceeded('An event can have 50 bills at most.')` |
-| 10 guests | `limitExceeded('A bill can have 10 people not on Kaboom at most.')` |
+| 10 guests | `limitExceeded('A bill can have 10 people not on Kabooom at most.')` |
 
 - Produces from `read.ts`:
 
@@ -849,7 +849,7 @@ export function getBillPhoto(db: Db, actor: SessionUser, billId: string): Promis
 | `approving a meal that changed meanwhile is refused` | `approveMeal(…, expected 5000)` after the meal became 5500 → `conflict('Fariq changed this meal. Check it again.')` |
 | `only the payer or the organiser approves, sends back, enters for others and adds guests` | Mei → `forbidden` for each |
 | `sending back keeps a note` | `sent_back` and the note; a 121-character note → the message |
-| `people not on Kaboom are approved, and there are at most 10` | the guest's status is `approved`; the 11th → `limit` |
+| `people not on Kabooom are approved, and there are at most 10` | the guest's status is `approved`; the 11th → `limit` |
 | `anyone can be marked not on the bill and put back, the payer included` | the statuses round-trip |
 | `the total can't drop below a meal` | lowering it to RM 49.99 below Fariq's RM 50.00 → `Fariq's meal (RM 50.00) is more than that. Send it back first.` |
 | `changing the payer or the split keeps every entry` | the statuses are unchanged |
@@ -875,7 +875,7 @@ Expected: PASS.
 
 ```bash
 git add src/lib tests
-git commit -m "feat: add bills with meals, approvals and people not on Kaboom"
+git commit -m "feat: add bills with meals, approvals and people not on Kabooom"
 ```
 
 ---
@@ -1142,9 +1142,9 @@ git commit -m "feat: read receipt totals with Gemini, with a fake for tests"
 | Screen | What it shows |
 |---|---|
 | Add a bill (`/events/[id]/bills/new`) | `form[data-receipt]` with `enctype="multipart/form-data"`. A **Receipt photo** file input (`accept="image/*"`), with the line `Receipt photos are read by Google Gemini.` when a reader is configured (`data-scan-url="/api/receipts/scan"`). `Field`s **What it was** and **Total** (`inputmode="decimal"`). **Paid by** (a select of members, organiser only). **Split** radios `By what each person ate` (checked) and `Equally`. **Save bill** |
-| Bill page, open (`/events/[id]/bills/[billId]`) | The header `description`, `formatAmount(total)`, `Paid by {name|you} · Split by what each person ate|Split equally · Open`, a **Receipt photo** link when `hasPhoto`, and **Edit**/**Delete** for managers. **By meal:** one paragraph each, reading `Left in the pool RM 45.50` (or `RM 4.50 over the bill`) and `Waiting for approval RM 50.00`. People are a `<table>` with one row per person: name, meal or `—`, a status label (`Not entered`, `Waiting`, `Approved`, `Sent back`, `Not on this bill`, plus `· not on Kaboom` for guests) |
+| Bill page, open (`/events/[id]/bills/[billId]`) | The header `description`, `formatAmount(total)`, `Paid by {name|you} · Split by what each person ate|Split equally · Open`, a **Receipt photo** link when `hasPhoto`, and **Edit**/**Delete** for managers. **By meal:** one paragraph each, reading `Left in the pool RM 45.50` (or `RM 4.50 over the bill`) and `Waiting for approval RM 50.00`. People are a `<table>` with one row per person: name, meal or `—`, a status label (`Not entered`, `Waiting`, `Approved`, `Sent back`, `Not on this bill`, plus `· not on Kabooom` for guests) |
 | Your own row | A meal form above the table (`Your meal`, **Save**, and **Clear** when entered) |
-| Manager controls | Inside the person's row: **Approve** and **Send back** (with an optional `Note`) on waiting rows; on rows not entered, an input labelled `Meal` and **Enter for them**; **Not on this bill** / **Put back**. Below the table, an always-visible **Add someone not on Kaboom** form: `Name`, `Their meal` and **Add** |
+| Manager controls | Inside the person's row: **Approve** and **Send back** (with an optional `Note`) on waiting rows; on rows not entered, an input labelled `Meal` and **Enter for them**; **Not on this bill** / **Put back**. Below the table, an always-visible **Add someone not on Kabooom** form: `Name`, `Their meal` and **Add** |
 | Closing | **Close bill**, disabled while `closeBlocker` is set, with the matching hint: `{n} people still need approving or marking as not on this bill.`, `Nobody has entered a meal yet. Switch to split equally?` or `Nobody is on this bill.` |
 | Errors | Any action error appears in one `role="alert"` notice at the top. Delete asks `Delete this bill?` through a confirm step: a second button revealed by the first |
 | Edit (`…/edit`) | The same form as adding, filled in, plus **Remove photo** |
@@ -1184,7 +1184,7 @@ test('adds a bill from a receipt photo, read by the (fake) reader', async ({ pag
 |---|---|
 | `a file that isn't a photo is refused` | an HTML file saved as `.jpg` → `That photo can't be used. Try another.` |
 | `meals wait for approval, and changes or a send-back are clear to both sides` | the organiser and a friend from `joinedFriend`. Friend enters `50.00` → `Waiting`; organiser approves → `Approved`, pool `Left in the pool RM 225.50`; friend changes to `55.00` → `Waiting` again; organiser sends back with `you also had the drink` → the friend's event page shows `Sent back: you also had the drink` |
-| `the payer adds someone not on Kaboom and marks a member off` | organiser adds `Uncle Lim` `30.00` (`Approved · not on Kaboom`); `seedMember` adds Mei, and **Not on this bill** shows her row as `Not on this bill` |
+| `the payer adds someone not on Kabooom and marks a member off` | organiser adds `Uncle Lim` `30.00` (`Approved · not on Kabooom`); `seedMember` adds Mei, and **Not on this bill** shows her row as `Not on this bill` |
 | `close is held back until everyone is accounted for` | the button is disabled with `1 person still needs approving or marking as not on this bill.` |
 | `outsiders get 404 for a bill and its photo` | — |
 
@@ -1236,7 +1236,7 @@ git commit -m "feat: add bills from a receipt photo and manage meals"
 
 ```ts
 test('the design example, from receipt to paid', async ({ browser }) => {
-  // Aina organises and pays; Fariq joins by link; Jun Hao and Mei are seeded members; Uncle Lim isn't on Kaboom.
+  // Aina organises and pays; Fariq joins by link; Jun Hao and Mei are seeded members; Uncle Lim isn't on Kabooom.
   const aina = await (await browser.newContext()).newPage();
   const eventUrl = await newEventAsOrganiser(aina, 'Aina');
   await aina.goto('/account');

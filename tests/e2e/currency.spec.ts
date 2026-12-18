@@ -251,12 +251,12 @@ test.describe('receipts in other currencies', () => {
     await expect(page.getByLabel('What it was')).toHaveValue('Berghotel');
   });
 
-  test("a receipt in a currency Kaboom can't convert fills nothing and says so", async ({ page }) => {
+  test("a receipt in a currency Kabooom can't convert fills nothing and says so", async ({ page }) => {
     await scanning(page, { unsupportedCurrency: 'VND' });
     await newEventAsOrganiser(page);
     await page.getByRole('link', { name: 'Add a bill' }).click();
     await page.getByLabel('Receipt photo').setInputFiles('tests/fixtures/receipt.jpg');
-    await expect(page.getByRole('status')).toHaveText("This receipt is in VND, which Kaboom can't convert yet. Type the total in ringgit.");
+    await expect(page.getByRole('status')).toHaveText("This receipt is in VND, which Kabooom can't convert yet. Type the total in ringgit.");
     await expect(page.getByLabel('Total')).toHaveValue('');
     await expect(page.getByLabel('Currency')).toHaveValue('MYR');
   });

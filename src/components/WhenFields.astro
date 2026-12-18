@@ -11,7 +11,7 @@ interface Props {
   hints: string[];
 }
 
-// Every time in Kaboom is Malaysian time; a trip abroad makes that worth saying (review F12).
+// Every time in Kabooom is Malaysian time; a trip abroad makes that worth saying (review F12).
 const { values, errors, hints: given } = Astro.props;
 const hints = [...given, 'Times are Malaysian time (MYT).'];
 const hintIds = hints.map((_, i) => `when-hint-${i}`);

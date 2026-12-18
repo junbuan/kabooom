@@ -6,7 +6,7 @@ import { cutPlan, eventReminderEmail, REMINDER_PLAN_MAX, type EventReminderInput
 const input: EventReminderInput = {
   title: 'Steamboat Night', when: 'Sat, 12 Dec · 7:00 PM', place: 'Haidilao SS15', mapLink: 'https://www.google.com/maps/search/?api=1&query=Haidilao%20SS15',
   plan: 'Meet at the lobby.\nBring a jacket.', going: ['Aina', 'Fariq', 'Mei'], goingMore: 5, answer: 'going',
-  link: 'https://kaboom.test/events/abc', accountLink: 'https://kaboom.test/account',
+  link: 'https://kabooom.test/events/abc', accountLink: 'https://kabooom.test/account',
 };
 
 describe('eventReminderEmail', () => {
@@ -18,13 +18,13 @@ describe('eventReminderEmail', () => {
       'When: Sat, 12 Dec · 7:00 PM\nWhere: Haidilao SS15\nMap: https://www.google.com/maps/search/?api=1&query=Haidilao%20SS15',
       'Plan:\nMeet at the lobby.\nBring a jacket.',
       'Going (8): Aina, Fariq, Mei and 5 more',
-      'View event: https://kaboom.test/events/abc',
-      'Turn these emails off on your Account page: https://kaboom.test/account',
+      'View event: https://kabooom.test/events/abc',
+      'Turn these emails off on your Account page: https://kabooom.test/account',
     ].join('\n\n') + '\n');
     expect(mail.html).toContain('It&#39;s tomorrow'.replace('&#39;', "'"));
     expect(mail.html).toContain('Meet at the lobby.<br>Bring a jacket.');
     expect(mail.html).toContain('Going (8)');
-    expect(mail.html).toContain('href="https://kaboom.test/events/abc"');
+    expect(mail.html).toContain('href="https://kabooom.test/events/abc"');
     expect(mail.html).toContain('href="https://www.google.com/maps/search/?api=1&amp;query=Haidilao%20SS15"');
   });
 
@@ -38,7 +38,7 @@ describe('eventReminderEmail', () => {
 
   it('asks someone who said Maybe whether that has changed', () => {
     const mail = eventReminderEmail({ ...input, answer: 'maybe' });
-    expect(mail.text).toContain('You answered Maybe. If your plans have changed, tell your friends: https://kaboom.test/events/abc');
+    expect(mail.text).toContain('You answered Maybe. If your plans have changed, tell your friends: https://kabooom.test/events/abc');
     expect(mail.html).toContain('You answered Maybe.');
     expect(eventReminderEmail(input).text).not.toContain('Maybe');
   });

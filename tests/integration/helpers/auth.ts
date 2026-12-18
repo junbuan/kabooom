@@ -15,7 +15,7 @@ const BASE_URL = 'http://localhost:4329';
  */
 export async function createTestAuth(opts: { mailer?: Mailer; google?: AuthConfig['google'] } = {}) {
   const testDb = await createTestDb();
-  const mailDir = mkdtempSync(join(tmpdir(), 'kaboom-auth-mail-'));
+  const mailDir = mkdtempSync(join(tmpdir(), 'kabooom-auth-mail-'));
   const auth = createAuth({
     db: testDb.db,
     mailer: opts.mailer ?? createCaptureMailer(mailDir),

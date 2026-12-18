@@ -3,13 +3,13 @@ import InfoPage from '../components/InfoPage.astro';
 import { contactAddress, mailLink, reportLink } from '../lib/contact';
 
 // How to reach Jun: a question, something to report, something to remove, or a request about your information. The address is
-// CONTACT_EMAIL, or the one Kaboom sends its email from (lib/contact.ts); it is a mail link and an address to copy, not a form.
+// CONTACT_EMAIL, or the one Kabooom sends its email from (lib/contact.ts); it is a mail link and an address to copy, not a form.
 const address = contactAddress();
 ---
-<InfoPage title="Contact" description="How to reach Jun, who makes Kaboom: a question, a problem to report, or a request about your information.">
+<InfoPage title="Contact" description="How to reach Jun, who makes Kabooom: a question, a problem to report, or a request about your information.">
   <header class="doc-head">
     <h1 class="page-title">Contact</h1>
-    <p>Kaboom is made by Jun. Write if you have a question, you have found a problem, you want something removed, or you want to see or correct your information.</p>
+    <p>Kabooom is made by Jun. Write if you have a question, you have found a problem, you want something removed, or you want to see or correct your information.</p>
   </header>
 
   {address ? (
@@ -19,7 +19,7 @@ const address = contactAddress();
         <div class="link-box" data-share-link>
           <input class="link-input" type="text" readonly value={address} data-link-input aria-label="Email address" />
           <div class="link-actions">
-            <a class="btn small" href={mailLink(address, 'Kaboom: a question')}>Write an email</a>
+            <a class="btn small" href={mailLink(address, 'Kabooom: a question')}>Write an email</a>
             <button class="btn secondary small" type="button" data-copy-link hidden>Copy address</button>
           </div>
           <p class="link-status" aria-live="polite" data-copy-status></p>
@@ -42,13 +42,13 @@ const address = contactAddress();
 
       <section id="data" aria-labelledby="doc-data">
         <h2 id="doc-data">About your information</h2>
-        <p>To see what Kaboom has about you, to have it corrected or removed, or to ask anything about the <a href="/privacy">Privacy notice</a>, write to the address above. Jun will answer within 21 days. Your name, how to pay you and your QR code you can change yourself under <a href="/account/edit">Edit profile</a>, and you can delete your account from the Account page.</p>
+        <p>To see what Kabooom has about you, to have it corrected or removed, or to ask anything about the <a href="/privacy">Privacy notice</a>, write to the address above. Jun will answer within 21 days. Your name, how to pay you and your QR code you can change yourself under <a href="/account/edit">Edit profile</a>, and you can delete your account from the Account page.</p>
       </section>
     </>
   ) : (
     <section id="email" aria-labelledby="doc-email">
       <h2 id="doc-email">Email</h2>
-      <p>This copy of Kaboom has no contact address set up yet.</p>
+      <p>This copy of Kabooom has no contact address set up yet.</p>
     </section>
   )}
 </InfoPage>
