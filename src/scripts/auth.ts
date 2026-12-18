@@ -1,4 +1,4 @@
-import { authErrorMessage, normalizeCode } from '../lib/auth/messages';
+import { authErrorMessage, codeToSend, normalizeCode } from '../lib/auth/messages';
 
 /**
  * The sign-in page's behaviour, and the Sign out button's. Everything is found by `data-auth`
@@ -79,6 +79,11 @@ function wireSignIn(root: ParentNode): void {
 
   let email = '';
   let countdown: ReturnType<typeof setInterval> | undefined;
+  // The code box sends itself once the code is in (quick wins). Each code allows three tries, so a code that was refused isn't
+  // sent again by itself (Sign in still sends it), and nothing is sent while a try is under way or after one has worked.
+  const refused = new Set<string>();
+  let trying = false;
+  let signedIn = false;
 
   const showError = (message: string) => {
     if (errorLine) errorLine.textContent = message;
@@ -126,26 +131,43 @@ function wireSignIn(root: ParentNode): void {
 
   codeForm.addEventListener('submit', async event => {
     event.preventDefault();
+    if (trying || signedIn) return;
+    trying = true;
     showError('');
-    const { error } = await busy(verifyButton, async () => (await authClient()).signIn.emailOtp({ email, otp: normalizeCode(codeInput.value) }));
-    if (error) {
-      showError(authErrorMessage(error, 'verify'));
-      codeInput.select();
-      return;
+    const otp = normalizeCode(codeInput.value);
+    try {
+      const { error } = await busy(verifyButton, async () => (await authClient()).signIn.emailOtp({ email, otp }));
+      if (error) {
+        refused.add(otp);
+        showError(authErrorMessage(error, 'verify'));
+        codeInput.select();
+        return;
+      }
+      signedIn = true;
+      // A full page load: the server decides where a signed-in person lands (the name step comes first).
+      location.assign(next);
+    } finally {
+      trying = false;
     }
-    // A full page load: the server decides where a signed-in person lands (the name step comes first).
-    location.assign(next);
+  });
+
+  // Six digits in, typed, pasted ("482 913") or filled in from Mail: send them, with no tap on Sign in.
+  codeInput.addEventListener('input', () => {
+    if (!trying && !signedIn && codeToSend(codeInput.value, refused)) codeForm.requestSubmit();
   });
 
   resend?.addEventListener('click', async () => {
     // startCountdown owns the button's disabled state from here on.
     resend.disabled = true;
-    if (await sendCode()) startCountdown();
-    else resend.disabled = false;
+    if (await sendCode()) {
+      refused.clear();
+      startCountdown();
+    } else resend.disabled = false;
   });
 
   changeEmail?.addEventListener('click', () => {
     clearInterval(countdown);
+    refused.clear();
     showError('');
     codeForm.hidden = true;
     emailForm.hidden = false;

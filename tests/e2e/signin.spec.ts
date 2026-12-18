@@ -17,8 +17,8 @@ test('signs in with an emailed code, even typed untidily, and picks a name', asy
   await expect(page.getByText(`We sent a code to ${email}`)).toBeVisible();
 
   const code = await codeFor(email);
+  // As soon as six digits are in, however they were typed, it signs in: no tap on Sign in.
   await page.getByLabel('6-digit code').fill(`${code.slice(0, 3)} ${code.slice(3)}`);
-  await page.getByRole('button', { name: 'Sign in' }).click();
 
   await expect(page).toHaveURL('/welcome?next=%2F');
   await expect(page.getByRole('heading', { level: 1, name: 'What should we call you?' })).toBeVisible();
@@ -40,17 +40,43 @@ test('a returning user skips the name step and lands where they were going', asy
   await expect(page).toHaveURL('/account');
 });
 
-test('a wrong code is explained and the right one still works', async ({ page }) => {
+test('a wrong code is explained, is not sent again by itself, and the right one still works', async ({ page }) => {
   const email = uniqueEmail('wrong');
+  // Each try at a code, as the browser sends it.
+  const tries: string[] = [];
+  page.on('request', request => { if (request.url().includes('/api/auth/sign-in/email-otp')) tries.push(request.url()); });
   await page.goto('/signin');
   await page.getByLabel('Email').fill(email);
   await page.getByRole('button', { name: 'Send code' }).click();
   const code = await codeFor(email);
-  await page.getByLabel('6-digit code').fill(code === '000000' ? '111111' : '000000');
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  const box = page.getByLabel('6-digit code');
+  const wrong = code === '000000' ? '111111' : '000000';
+  await box.fill(wrong);
   await expect(page.getByRole('alert')).toHaveText("That code isn't right. Use the newest code we sent and try again.");
-  await page.getByLabel('6-digit code').fill(code);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  expect(tries).toHaveLength(1);
+  // Each code allows three tries: the one just refused is not sent again by itself, typed however.
+  await box.fill('');
+  await box.fill(`${wrong.slice(0, 3)} ${wrong.slice(3)}`);
+  await page.waitForTimeout(500);
+  expect(tries).toHaveLength(1);
+  await box.fill(code);
+  await expect(page).toHaveURL(/\/welcome/);
+  expect(tries).toHaveLength(2);
+});
+
+test('seven digits are never cut to six and sent by themselves; taking one off sends the code', async ({ page }) => {
+  const email = uniqueEmail('seven');
+  const tries: string[] = [];
+  page.on('request', request => { if (request.url().includes('/api/auth/sign-in/email-otp')) tries.push(request.url()); });
+  await page.goto('/signin');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  const code = await codeFor(email);
+  await page.getByLabel('6-digit code').fill(`${code}7`);
+  await page.waitForTimeout(500);
+  expect(tries).toHaveLength(0);
+  await expect(page).toHaveURL(/\/signin/);
+  await page.getByLabel('6-digit code').press('Backspace');
   await expect(page).toHaveURL(/\/welcome/);
 });
 
@@ -99,7 +125,6 @@ test('sign-in and welcome pass the accessibility scan', async ({ page }) => {
   await expect(page.getByLabel('6-digit code')).toBeVisible();
   await expectAccessible(page);
   await page.getByLabel('6-digit code').fill(await codeFor(email));
-  await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/welcome/);
   await expectAccessible(page);
 });

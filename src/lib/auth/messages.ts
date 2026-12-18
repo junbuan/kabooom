@@ -8,6 +8,16 @@ export function normalizeCode(input: string): string {
   return input.replace(/\D/g, '').slice(0, 6);
 }
 
+/**
+ * The code for the box to send by itself as soon as it is in (quick wins), or null. Each code allows three tries, so it must be
+ * exactly six digits, however it was typed, pasted ("482 913") or filled in from Mail; seven are never cut to six, as
+ * `normalizeCode` would. A code already refused is not sent again by itself (Sign in still sends it, if tapped).
+ */
+export function codeToSend(input: string, refused: ReadonlySet<string>): string | null {
+  const digits = input.replace(/\D/g, '');
+  return digits.length === 6 && !refused.has(digits) ? digits : null;
+}
+
 import { SOMETHING_WRONG } from '../messages';
 
 const SEND_FAILED = "We couldn't send the code. Try again in a moment.";
