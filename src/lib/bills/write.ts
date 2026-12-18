@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, gt, inArray, isNotNull } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { billPeople, billPhotos, bills, events, participants } from '../db/schema';
 import { conflict, forbidden, limitExceeded, notFound, validation } from '../errors';
-import { currencyOf, formatMinor, isSupportedCurrency, MAX_FOREIGN_MINOR, parseMinor, RINGGIT, scaleSen } from '../currency';
+import { currencyOf, formatMinor, isSupportedCurrency, MAX_FOREIGN_MINOR, parseMinor, parseMinorSum, RINGGIT, scaleSen } from '../currency';
 import { PHOTO_REFUSED, RINGGIT_REQUIRED, TOTAL_TOO_LARGE_FOR_RINGGIT, TOTAL_TOO_SMALL_FOR_RINGGIT } from '../messages';
 import { requireMember } from '../events';
 import { newId } from '../ids';
@@ -139,9 +139,12 @@ function checkPhoto(bytes: Uint8Array, fields: Fields): { contentType: PhotoType
   return { contentType, data: Buffer.from(bytes), sizeBytes: bytes.length };
 }
 
-/** A meal typed in the bill's currency, in its smallest unit, and no more than the bill's total in that currency. */
+/**
+ * A meal typed in the bill's currency, in its smallest unit, and no more than the bill's total in that currency. It may be typed
+ * as a sum of what someone had, "18.90 + 6.50" (quick wins); the total and the other amounts on a bill are single amounts.
+ */
 function checkMeal(text: string, ownTotal: number, currency: string, fields: Fields): number {
-  const minor = parseMinor(text, currency);
+  const minor = parseMinorSum(text, currency);
   if (minor === null) fields.meal = currencyOf(currency)!.decimals === 0 ? 'Enter an amount, like 1,000.' : 'Enter an amount, like 12.50.';
   else if (minor > ownTotal) fields.meal = "That's more than the whole bill.";
   return minor ?? 0;

@@ -57,6 +57,23 @@ export function parseMinor(input: string, code: string): number | null {
   return Number.isSafeInteger(minor) ? minor : null;
 }
 
+/**
+ * Reads a meal typed as a sum of what someone had, "18.90 + 6.50 + 3", in `code`'s smallest units: each part is read as
+ * `parseMinor` reads one amount, then they are added. A "+" at either end or doubled adds nothing ("18.90 +" is 18.90: tapping +
+ * and then Save is easy to do). Null when any part isn't an amount, when there is none, or when the sum is too big to add safely.
+ */
+export function parseMinorSum(input: string, code: string): number | null {
+  const parts = input.split('+').map(part => part.trim()).filter(part => part !== '');
+  if (parts.length === 0) return null;
+  let sum = 0;
+  for (const part of parts) {
+    const minor = parseMinor(part, code);
+    if (minor === null) return null;
+    sum += minor;
+  }
+  return Number.isSafeInteger(sum) ? sum : null;
+}
+
 /** Shows an amount with its currency: "RM 275.50", "CHF 54.50", "JPY 100,000". */
 export function formatMinor(minor: number, code: string): string {
   if (code === RINGGIT) return formatAmount(minor);

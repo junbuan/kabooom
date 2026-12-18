@@ -198,3 +198,42 @@ test('outsiders get 404 for a bill and its photo', async ({ browser, page }) => 
   expect((await page.goto(billUrl + '/edit'))?.status()).toBe(404);
   expect((await page.goto(eventUrl + '/bills/new'))?.status()).toBe(404);
 });
+
+// Quick wins: the meal box adds up. A phone's number keypad has no "+", so a + key beside the box types one and keeps the box focused.
+test('a meal typed as a sum, with the + key, is saved as what it comes to', async ({ browser }) => {
+  const { page, eventUrl } = await organiser(browser);
+  await addBill(page, eventUrl);
+  const form = page.locator('.meal-form');
+  const box = form.getByLabel('Your meal');
+  const plus = form.getByRole('button', { name: '+ Add another amount' });
+  await box.fill('18.90');
+  await plus.click();
+  await expect(box).toHaveValue('18.90 + ');
+  await expect(box).toBeFocused();
+  await page.keyboard.type('6.50 + 3');
+  await expect(form.locator('.sum-line')).toHaveText('= RM 28.40');
+  await expectAccessible(page);
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.meal-form').getByLabel('Your meal')).toHaveValue('28.40');
+  await expect(page.locator('.meal-form .sum-line')).toHaveText('');
+
+  // Someone not on Kaboom, too.
+  await page.getByLabel('Name', { exact: true }).fill('Uncle Lim');
+  await page.getByLabel('Their meal').fill('20 + 5.50');
+  await expect(page.locator('#guest-meal-sum')).toHaveText('= RM 25.50');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('row', { name: /Uncle Lim/ })).toContainText('25.50');
+});
+
+test('without JavaScript, the + key is not shown, and a sum typed with a full keyboard still adds up', async ({ browser }) => {
+  const { page, eventUrl } = await organiser(browser);
+  const billUrl = await addBill(page, eventUrl);
+  const noScripts = await (await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() })).newPage();
+  await noScripts.goto(billUrl);
+  const form = noScripts.locator('.meal-form');
+  await expect(form.locator('[data-add-amount]')).toHaveCount(1);
+  await expect(form.locator('[data-add-amount]')).toBeHidden();
+  await form.getByLabel('Your meal').fill('18.90 + 6.50');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(noScripts.locator('.meal-form').getByLabel('Your meal')).toHaveValue('25.40');
+});

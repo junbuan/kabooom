@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  convertToSen, CURRENCIES, formatMinor, impliedRate, isSupportedCurrency, normalizeCurrency, ownTotalOf, parseMinor, plainMinor,
+  convertToSen, CURRENCIES, formatMinor, impliedRate, isSupportedCurrency, normalizeCurrency, ownTotalOf, parseMinor, parseMinorSum, plainMinor,
   rateDateText, rateText, scaleSen,
 } from '../../src/lib/currency';
 
@@ -31,6 +31,30 @@ describe('parseMinor', () => {
     ['1,000', 'JPY', 1000], ['1000', 'JPY', 1000], ['50.000', 'IDR', 50000], ['1.250.000', 'IDR', 1250000],
     ['12.5', 'JPY', null], ['12,50', 'JPY', null], ['1000.50', 'KRW', null], ['', 'CHF', null], ['abc', 'CHF', null], ['-5', 'CHF', null],
   ])('parseMinor(%j, %s) is %j', (input, code, minor) => expect(parseMinor(input, code)).toBe(minor));
+});
+
+// Quick wins: a meal can be typed as a sum of what someone had. Each part is read as one amount is, then they are added in whole
+// smallest units, so no fraction of a sen is ever lost.
+describe('parseMinorSum', () => {
+  it.each([
+    ['18.90 + 6.50 + 3', 'MYR', 2840], ['18.90+6.50', 'MYR', 2540], ['RM 18.90 + RM 6.50', 'MYR', 2540],
+    ['12,50 + 3,20', 'MYR', 1570], ['1,234.50 + 5', 'MYR', 123950], ['0.10 + 0.20', 'MYR', 30],
+    ['54.50 + 10', 'CHF', 6450], ['1,200 + 800', 'JPY', 2000], ['50.000 + 25.000', 'IDR', 75000],
+    // One amount reads as it always has.
+    ['12.50', 'MYR', 1250], ['RM 12.50', 'MYR', 1250], ['1,000', 'JPY', 1000],
+    // A "+" left at either end, or doubled, adds nothing: tapping + and then Save is easy to do.
+    ['18.90 +', 'MYR', 1890], ['+ 18.90', 'MYR', 1890], ['18.90 + + 6.50', 'MYR', 2540],
+  ])('parseMinorSum(%j, %s) is %j', (input, code, minor) => expect(parseMinorSum(input, code)).toBe(minor));
+
+  it.each([
+    ['', 'MYR'], ['+', 'MYR'], [' + + ', 'MYR'], ['18.90 + abc', 'MYR'], ['18.90 - 2', 'MYR'], ['2 x 5.50', 'MYR'],
+    ['18.905 + 1', 'MYR'], ['12.5 + 100', 'JPY'], ['-5 + 10', 'MYR'],
+  ])('refuses %j in %s', (input, code) => expect(parseMinorSum(input, code)).toBeNull());
+
+  it('refuses a sum too big to add up safely, though each part on its own is fine', () => {
+    expect(parseMinorSum(String(Number.MAX_SAFE_INTEGER), 'JPY')).toBe(Number.MAX_SAFE_INTEGER);
+    expect(parseMinorSum(`${Number.MAX_SAFE_INTEGER} + 1`, 'JPY')).toBeNull();
+  });
 });
 
 describe('formatMinor and plainMinor', () => {

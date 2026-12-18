@@ -414,6 +414,15 @@ html:has(.photo-viewer[open]) { overflow: hidden; }
 .pool-line { display: flex; justify-content: space-between; gap: 16px; }
 .meal-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .meal-form .field { flex: 1 1 180px; max-width: 260px; }
+/* The meal box and its + key (quick wins): a phone's number keypad has no "+". The key is as tall as the box. */
+.meal-sum { display: flex; gap: 8px; }
+.meal-sum input { flex: 1 1 auto; }
+.add-amount { flex: none; min-width: 48px; padding: 0; font-size: 1.375rem; }
+/* What a sum in the box comes to, on its own row under it. Empty, it takes no room but stays in the page, so what it says once
+   filled is read out. */
+.sum-line { margin: 0; font-size: 0.9375rem; font-weight: 600; color: var(--ink); }
+.meal-form .sum-line { flex-basis: 100%; }
+.sum-line:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .meal-buttons { display: flex; gap: 8px; }
 .people { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
 .people th, .people td { padding: 12px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }

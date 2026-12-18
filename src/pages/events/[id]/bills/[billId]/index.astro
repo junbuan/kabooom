@@ -184,12 +184,17 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
         <input type="hidden" name="billId" value={bill.id} />
         <div class="field">
           <label for="your-meal">{`Your meal${mealTag}`}</label>
-          <input id="your-meal" name="meal" inputmode="decimal" autocomplete="off" placeholder={mealPlaceholder} required aria-describedby="meal-hint" value={you.mealSen === null ? '' : plainMinor(you.mealSen, bill.currency)} />
+          {/* It adds up: "18.90 + 6.50". The + key is for a phone's number keypad, which has none (scripts/meal-sum.ts). */}
+          <div class="meal-sum" data-meal-sum data-currency={bill.currency} data-sum-line="your-meal-sum">
+            <input id="your-meal" name="meal" inputmode="decimal" autocomplete="off" placeholder={mealPlaceholder} required aria-describedby="meal-hint your-meal-sum" value={you.mealSen === null ? '' : plainMinor(you.mealSen, bill.currency)} />
+            <button class="btn secondary add-amount" type="button" data-add-amount hidden>+<span class="visually-hidden"> Add another amount</span></button>
+          </div>
         </div>
         <div class="meal-buttons">
           <button class="btn" type="submit" name="op" value="enterMeal">Save</button>
           {you.mealSen !== null && <button class="btn secondary" type="submit" name="op" value="clearMeal" formnovalidate>Clear</button>}
         </div>
+        <p class="sum-line" id="your-meal-sum" aria-live="polite"></p>
       </form>
     )}
         {itemised && you.status !== 'not_on_bill' && (
@@ -606,7 +611,11 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
           {!itemised && (
             <div class="field">
               <label for="guest-meal">{`Their meal${mealTag}`}</label>
-              <input id="guest-meal" name="meal" inputmode="decimal" autocomplete="off" placeholder={mealPlaceholder} required />
+              <div class="meal-sum" data-meal-sum data-currency={bill.currency} data-sum-line="guest-meal-sum">
+                <input id="guest-meal" name="meal" inputmode="decimal" autocomplete="off" placeholder={mealPlaceholder} required aria-describedby="guest-meal-sum" />
+                <button class="btn secondary add-amount" type="button" data-add-amount hidden>+<span class="visually-hidden"> Add another amount</span></button>
+              </div>
+              <p class="sum-line" id="guest-meal-sum" aria-live="polite"></p>
             </div>
           )}
         </div>
