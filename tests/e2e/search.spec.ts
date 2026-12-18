@@ -12,9 +12,10 @@ test('a search from the Events page finds an event by its place, and a bill by w
   await page.getByRole('button', { name: 'Save bill' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Durian dessert' })).toBeVisible();
 
+  // The box on Events has no button of its own: Enter searches.
   await page.goto('/events');
   await page.getByRole('searchbox', { name: 'Search your events and bills' }).fill('haidilao');
-  await page.getByRole('button', { name: 'Search' }).click();
+  await page.getByRole('searchbox', { name: 'Search your events and bills' }).press('Enter');
   await expect(page).toHaveURL(/\/search\?q=haidilao$/);
   const events = page.getByRole('region', { name: 'Events' });
   await expect(events.getByRole('link', { name: /Steamboat Night/ })).toContainText('Haidilao SS15');

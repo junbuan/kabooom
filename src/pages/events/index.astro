@@ -7,8 +7,8 @@ import Notice from '../../components/Notice.astro';
 import { getDb } from '../../lib/db/client';
 import { listEventsForUser } from '../../lib/events';
 
-// Events (spec §6.4): New event and History, then every event you're in that's happening now or coming up.
-// Past events live on their own History page.
+// Events (spec §6.4): a search box with New event at its end, then every event you're in that's happening now or coming up.
+// Past events live on their own History page, a link beside the Coming up heading.
 // The middleware only lets signed-in people reach this page; this check is a second lock.
 const user = Astro.locals.user;
 if (!user) return Astro.redirect(`/signin?next=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`);
@@ -17,18 +17,16 @@ const left = Astro.url.searchParams.get('left') === '1';
 const lists = await listEventsForUser(getDb(), user, new Date(), 'current');
 ---
 <AppLayout title="Events">
-  <div class="section-head events-head">
-    <h1 class="page-title">Events</h1>
-    <div class="head-actions">
-      <a class="btn secondary" href="/events/history" data-lift>History</a>
-      <a class="btn" href="/events/new" data-lift><Icon name="plus" /> New event</a>
-    </div>
+  <h1 class="page-title">Events</h1>
+  {/* The search box and New event share a row. The box needs no button: it is the form's only field, so Enter sends it. Its
+      placeholder is one word so that it shows whole beside New event on the narrowest phone; its label says what it searches. */}
+  <div class="events-tools">
+    <form class="search-bar" method="GET" action="/search" role="search">
+      <label class="visually-hidden" for="events-search">Search your events and bills</label>
+      <input id="events-search" type="search" name="q" placeholder="Search" maxlength="60" autocomplete="off" enterkeyhint="search" />
+    </form>
+    <a class="btn" href="/events/new" data-lift><Icon name="plus" /> New event</a>
   </div>
-  <form class="search-bar" method="GET" action="/search" role="search">
-    <label class="visually-hidden" for="events-search">Search your events and bills</label>
-    <input id="events-search" type="search" name="q" placeholder="Search events and bills" maxlength="60" autocomplete="off" enterkeyhint="search" />
-    <button class="btn secondary small" type="submit">Search</button>
-  </form>
   {deleted && <Notice class="event-deleted" role="status">Event deleted.</Notice>}
   {left && <Notice class="event-deleted" role="status">You left the event.</Notice>}
 
@@ -41,7 +39,10 @@ const lists = await listEventsForUser(getDb(), user, new Date(), 'current');
   )}
 
   <section class="event-group events-coming-up" aria-labelledby="events-coming-up">
-    <h2 id="events-coming-up">Coming up</h2>
+    <div class="section-head">
+      <h2 id="events-coming-up">Coming up</h2>
+      <a class="btn secondary small" href="/events/history" data-lift>History</a>
+    </div>
     {lists.upcoming.length === 0 ? (
       <p class="empty">{lists.invitations.length > 0 ? 'Nothing coming up yet. Answer an invitation above to see it here.' : 'Nothing coming up.'}</p>
     ) : (

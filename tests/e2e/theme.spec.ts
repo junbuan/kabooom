@@ -142,7 +142,8 @@ test.describe('where it sits', () => {
   const WIDE_FONT = ':root { --font: "DejaVu Sans", sans-serif; }';
   const box = async (page: Page, selector: string) => (await page.locator(selector).first().boundingBox())!;
 
-  for (const width of [320, 340, 360, 375, 390, 768, 1149]) {
+  // The phone widths, a tablet, either side of the pill's move from the bottom to the top (1149 and 1150), and PC.
+  for (const width of [320, 340, 360, 375, 390, 768, 1149, 1150, 1280, 1920]) {
     test(`${width} px: the nav and the button sit side by side, both on the screen, and neither overlaps the other`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
       await page.goto('/');
@@ -228,19 +229,16 @@ test.describe('where it sits', () => {
     }
   });
 
-  test('wide screen: under the nav, lined up with it, and its name slides out beside it', async ({ page }) => {
+  // Its pill sits at the end of the nav's, as on a phone: a name sliding out of it would hang in the empty space beside the nav.
+  test('wide screen: at the top beside the nav, its name not shown even under a pointer', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/');
     const nav = await box(page, '.rail nav');
     const button = await box(page, '.rail .theme-btn');
-    expect(button.y).toBeGreaterThan(nav.y + nav.height);
-    expect(Math.abs((button.x + button.width / 2) - (nav.x + nav.width / 2))).toBeLessThanOrEqual(1);
-    await expect(page.locator('.rail .theme-btn .label')).toBeHidden();
+    expect(nav.y).toBeLessThan(40);
+    expect(button.x).toBeGreaterThan(nav.x + nav.width);
     await toggle(page).hover();
-    await expect(page.locator('.rail .theme-btn .label')).toBeVisible();
-    await expect(page.locator('.rail .theme-btn .label')).toHaveText('Light mode');
-    await toggle(page).click();
-    await expect(page.locator('.rail .theme-btn .label')).toHaveText('Dark mode');
+    await expect(page.locator('.rail .theme-btn .label')).toBeHidden();
   });
 
   test('the page is not pushed sideways by it, in either theme', async ({ page }) => {

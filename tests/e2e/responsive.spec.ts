@@ -3,7 +3,7 @@ import { EVENT_DATE, daysAhead, expectAccessible, joinedFriend, seedMember, seed
 
 /**
  * Every page this round of the review added or changed, at the five widths where layouts have broken (320 and 390 for phones;
- * 1149 and 1150, either side of the nav's switch from a bottom pill to a side rail; 1920 for a big screen), in light and in dark:
+ * 1149 and 1150, either side of the nav pill's move from the bottom of the screen to the top; 1920 for a big screen), in light and in dark:
  * nothing scrolls sideways, and the accessibility scan finds nothing. It sets its own sizes, so one project is enough.
  */
 test.skip(({ isMobile }) => isMobile, 'It sets its own sizes.');

@@ -5,7 +5,8 @@ import { buildSteps } from '../../scripts/vercel-build.mjs';
 
 const json = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 const example = readFileSync('.env.example', 'utf8');
-const readme = readFileSync('README.md', 'utf8');
+// The deployment steps live in docs/deploying.md; the README links to it.
+const guide = readFileSync('docs/deploying.md', 'utf8');
 const names = ['DATABASE_URL', 'BETTER_AUTH_SECRET', 'BETTER_AUTH_URL', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET',
   'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'MAIL_FROM', 'MAIL_CAPTURE_DIR', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'RECEIPT_FAKE_TOTAL'];
 
@@ -21,12 +22,12 @@ describe('deployment', () => {
     expect(buildSteps({ VERCEL_ENV: 'development' })).toEqual(['npm run check', 'npm run build']);
     expect(buildSteps({})).toEqual(['npm run check', 'npm run build']);
   });
-  it('the README says preview builds leave the database alone', () => expect(readme).toContain('Preview deployments'));
+  it('the deploy guide says preview builds leave the database alone', () => expect(guide).toContain('Preview deployments'));
   it('declares the Node version', () => expect(json('package.json').engines.node).toBe('>=22.23.4'));
-  it.each(names)('%s is in .env.example and explained in the README', name => {
+  it.each(names)('%s is in .env.example and explained in the deploy guide', name => {
     expect(example).toContain(name);
-    expect(readme).toContain(name);
+    expect(guide).toContain(name);
   });
-  it('the README gives the Google redirect address', () => expect(readme).toContain('/api/auth/callback/google'));
-  it('the README tells the owner how to get a Gemini key', () => expect(readme).toContain('Google AI Studio'));
+  it('the deploy guide gives the Google redirect address', () => expect(guide).toContain('/api/auth/callback/google'));
+  it('the deploy guide tells the owner how to get a Gemini key', () => expect(guide).toContain('Google AI Studio'));
 });

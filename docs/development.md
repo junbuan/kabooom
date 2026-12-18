@@ -1,0 +1,70 @@
+# Developing Kaboom
+
+How to run Kaboom on your own computer, test it and find your way around the code. For putting it online, see [deploying.md](deploying.md).
+
+## Run it on your computer
+
+You need [Node.js](https://nodejs.org) 22.23.4 or newer and a local [Postgres](https://www.postgresql.org/download/) (the tests use version 16).
+
+1. Create an empty database, for example `kaboom_dev`.
+2. Copy `.env.example` to `.env` and fill in:
+   - `DATABASE_URL`: e.g. `postgres://USER:PASSWORD@localhost:5432/kaboom_dev`
+   - `BETTER_AUTH_URL`: `http://localhost:4321`
+   - `BETTER_AUTH_SECRET`: any long random string (`openssl rand -base64 32`)
+   - `MAIL_CAPTURE_DIR`: leave it as `.mail`
+3. Install, create the tables, and start:
+
+```bash
+npm install
+```
+
+```bash
+npm run db:migrate
+```
+
+```bash
+npm run dev
+```
+
+Open http://localhost:4321.
+
+**Signing in locally.** With `MAIL_CAPTURE_DIR=.mail` set, Kaboom sends no email: each one is written to the `.mail/` folder. Ask for a code, open the newest file there, and read the six digits at the start of its `subject`. The Google button only appears when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set, so ignore it locally.
+
+**Receipt photos locally.** Without a Gemini key, the Add a bill form just asks for the total. To try receipt reading without Google, set these in `.env` (never on Vercel):
+
+| Setting | Effect |
+|---|---|
+| `RECEIPT_FAKE_TOTAL=275.50` | Every photo reads as RM 275.50 at "Test Restaurant" |
+| `RECEIPT_FAKE_CURRENCY=CHF` | …in francs instead (pair with `RATES_FAKE` for the ringgit amount) |
+| `RECEIPT_FAKE_SERVICE=23.85`, `RECEIPT_FAKE_TAX=13.15` | …with a service charge and tax listed |
+| `RECEIPT_FAKE_ITEMS` | Fake line items for split-by-item |
+| `RATES_FAKE=CHF=4.9046,THB=0.13` | Fixed exchange rates (ringgit per unit); other currencies have no rate |
+
+## Tests
+
+| Command | What it runs |
+|---|---|
+| `npm test` | Unit, component and integration tests |
+| `npm run test:e2e` | Browser tests at phone and desktop sizes |
+| `npm run test:e2e:dark` | The browser tests with the phone in dark appearance, accessibility checks included |
+| `npm run check` | Type-check |
+
+- The integration and browser tests need a local Postgres they may create databases in. They use `postgres://kaboom:kaboom@localhost:5432/postgres` unless `TEST_DATABASE_URL` says otherwise. In the Claude Code cloud sandbox, `bash scripts/setup-test-db.sh` starts Postgres and creates that login.
+- On another computer, run `npx playwright install chromium` once before the browser tests.
+- GitHub runs the check, `npm test` and the browser tests on every push (`.github/workflows/tests.yml`). Vercel's builds only type-check, since the tests need Postgres and a browser.
+
+## How it is built
+
+- [Astro](https://astro.build) pages rendered on the server for whoever is signed in; no page is pre-rendered. Plain Node server locally, Vercel adapter when deployed.
+- Postgres through [Drizzle](https://orm.drizzle.team): tables in `src/lib/db/schema.ts`, migrations in `drizzle/`. After changing the schema, run `npm run db:generate` and commit the new migration.
+- [Better Auth](https://www.better-auth.com) for sign-in (`src/lib/auth/`); one `Mailer` for email (`src/lib/mail/`).
+- Server actions in `src/actions/`; the rules they enforce live in `src/lib/`, each module with its own tests:
+  - events, invitations and invite links: `events.ts`, `invites.ts`, `join-links.ts`, `membership.ts`;
+  - date voting, nudges and reminders: `date-vote.ts`, `vote-nudge.ts`, `answer-by.ts`, `event-reminders.ts`, `reminders.ts`;
+  - around an event: `updates.ts`, `plan-again.ts`, `plan-days.ts`, `album.ts`, `search.ts`, `my-data.ts`, `account-deletion.ts`;
+  - bills in `bills/`: `split.ts` (the arithmetic, in whole sen), `breakdown.ts` (explains a share, never changes it), `item-split.ts` and `item-store.ts` (split by item), `settle-with.ts`, `summary.ts`;
+  - receipt reading in `receipts/`: Gemini, or a fake for tests;
+  - dates and times in `datetime.ts`, always Malaysian time.
+- Who is told what: `notify.ts` says who should hear as plain data and sends emails after the change is saved. `QUIET_WHEN_MUTED` (`activity.ts`) and `QUIET_NOTICES` (`notify.ts`) list what muting silences; a kind not listed is always heard, so a new one is never silenced by accident.
+- Colours in `src/styles/tokens.css` (light and dark, contrast pinned in `tests/unit/tokens.test.ts`); motion in `src/scripts/`.
+- Help, Privacy and Terms text is data in `src/lib/docs/`; `tests/unit/docs.test.ts` checks that both languages of the privacy notice say the same things and every link goes somewhere.
