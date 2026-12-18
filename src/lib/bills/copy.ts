@@ -93,7 +93,7 @@ export function personStatusLabel(person: { status: PersonStatus; isGuest: boole
   const label = splitMode === 'equal'
     ? (person.status === 'not_on_bill' ? 'Not on this bill' : 'On this bill')
     : STATUS[person.status];
-  return person.isGuest ? `${label} · not on Kaboom` : label;
+  return person.isGuest ? `${label} · not on Kabooom` : label;
 }
 
 /** The icon before a person's status on a split by meal: still waiting on the payer, approved, or sent back. Nothing else is a step, and an equal split has none. */
@@ -192,12 +192,12 @@ export function includesLine(bill: Pick<BillView, 'serviceMinor' | 'taxMinor' | 
 }
 
 /**
- * What is said under the Your meal box, so nobody wonders whether to type the service charge and tax in: leave them out, Kaboom adds
+ * What is said under the Your meal box, so nobody wonders whether to type the service charge and tax in: leave them out, Kabooom adds
  * each person's share of them.
  */
 export function mealHint(bill: Pick<BillView, 'serviceMinor' | 'taxMinor' | 'currency'>): string {
   // The top of the page already says what they come to.
-  if (includesLine(bill)) return 'As printed on the receipt, without the service charge and tax: Kaboom adds your share of them.';
+  if (includesLine(bill)) return 'As printed on the receipt, without the service charge and tax: Kabooom adds your share of them.';
   return 'As printed on the receipt, without any service charge or tax: they are shared out in proportion when the bill closes.';
 }
 
@@ -213,7 +213,7 @@ export function shareStatusLine(share: { amountSen: number; paymentStatus: Payme
 }
 
 /**
- * What to send someone who isn't on Kaboom, to ask for their share (review suggestion 4): a message to copy into a chat. They have
+ * What to send someone who isn't on Kabooom, to ask for their share (review suggestion 4): a message to copy into a chat. They have
  * no address here, so the payer sends it. How to pay is the payer's own note, line breaks and all, when they have written one.
  */
 export function guestMessage(input: { name: string; billDescription: string; eventTitle: string; amountSen: number; payerName: string; payDetails: string; made?: string }): string {
@@ -350,7 +350,7 @@ const billsText = (count: number) => `${count} ${count === 1 ? 'bill' : 'bills'}
 /**
  * The "Settle with" taps a line of "Who still owes" offers the viewer. Only where it saves tapping: the one who owes gets one when
  * they owe on two bills or more; the payer gets "Got it" for anything the other person said they paid, and "Mark as paid" for two
- * bills or more still plainly owed. Someone who isn't on Kaboom has no tap: their rows are bill by bill.
+ * bills or more still plainly owed. Someone who isn't on Kabooom has no tap: their rows are bill by bill.
  */
 export function settleOffers(debt: Pick<OutstandingDebt, 'debtor' | 'debtorIsYou' | 'payer' | 'payerIsYou' | 'debtorParticipantId' | 'payerParticipantId' | 'owedCount' | 'owedSen' | 'sayPaidCount' | 'saysPaidSen'>): SettleOffer[] {
   const offers: SettleOffer[] = [];
@@ -373,7 +373,7 @@ export function settleOffers(debt: Pick<OutstandingDebt, 'debtor' | 'debtorIsYou
       const what = `${formatAmount(debt.owedSen)} across ${billsText(debt.owedCount)}`;
       offers.push({
         side: 'payer', mode: 'mark', withId: debt.debtorParticipantId, summary: `Mark ${debt.debtor}'s ${what} as paid`,
-        question: `Mark ${debt.debtor}'s ${what} as paid, for instance because they paid in cash? They haven't said they paid it in Kaboom.`, confirmLabel: 'Yes, mark them paid',
+        question: `Mark ${debt.debtor}'s ${what} as paid, for instance because they paid in cash? They haven't said they paid it in Kabooom.`, confirmLabel: 'Yes, mark them paid',
       });
     }
   }

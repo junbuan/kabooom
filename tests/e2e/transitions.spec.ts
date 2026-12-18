@@ -1,9 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
 import { AINA, signIn, uniqueEmail } from './helpers';
 
-type Tagged = { kaboomTag?: number };
-const tag = (selector: string) => { (document.querySelector(selector) as unknown as Tagged).kaboomTag = 1; };
-const tagged = (selector: string) => (document.querySelector(selector) as unknown as Tagged).kaboomTag === 1;
+type Tagged = { kabooomTag?: number };
+const tag = (selector: string) => { (document.querySelector(selector) as unknown as Tagged).kabooomTag = 1; };
+const tagged = (selector: string) => (document.querySelector(selector) as unknown as Tagged).kabooomTag === 1;
 const account = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Account' });
 
 test.describe('between signed-in pages', () => {

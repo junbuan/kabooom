@@ -32,7 +32,7 @@ export const OPEN_PAGES: ReadonlySet<string> = new Set(['/privacy', '/privacy/ms
 
 /**
  * The only addresses that skip the sign-in check as files. `/og.png` is the link-preview picture, which chat apps fetch
- * without signing in. The rest make Kaboom installable and give it an offline page (review #16): a browser asks for the
+ * without signing in. The rest make Kabooom installable and give it an offline page (review #16): a browser asks for the
  * manifest, the icons and the service worker before anyone has signed in, and the offline page must open with no connection
  * to sign in with. This is a fixed list on purpose: a page address can contain a dot (an event id is free text in its
  * route), so merely looking like a file must never be enough to get past the guard.

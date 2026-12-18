@@ -98,7 +98,7 @@ describe('a date vote', () => {
     const { aina } = await people();
     const { eventId } = await eventWithMembers(t.db, aina, []);
     await addDateOption(t.db, aina, eventId, day('2027-05-01'), now);
-    const mailDir = await mkdtemp(join(tmpdir(), 'kaboom-vote-'));
+    const mailDir = await mkdtemp(join(tmpdir(), 'kabooom-vote-'));
     const friend = `friend-${eventId.toLowerCase()}@example.com`;
     await inviteByEmail({ db: t.db, mailer: createCaptureMailer(mailDir), baseUrl: 'http://localhost:4329' }, aina, eventId, friend, now);
     const [mail] = await readCaptured(mailDir);

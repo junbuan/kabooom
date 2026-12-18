@@ -103,7 +103,7 @@ describe('the bills dashboard', () => {
     expect(await dashboard(aina, eventId)).toMatchObject({ settledCount: 1, openCount: 0, stillOwedSen: 0, debts: [], toSort: [] });
   });
 
-  it('names someone who is not on Kaboom', async () => {
+  it('names someone who is not on Kabooom', async () => {
     const { aina } = await people();
     const { eventId, pid } = await eventWithMembers(t.db, aina, []);
     const billId = await billFor(t.db, aina, eventId, { splitMode: 'by_meal', total: '100.00' });

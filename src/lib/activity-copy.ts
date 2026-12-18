@@ -16,7 +16,7 @@ const answerText = (answer: AnswerState | undefined) => (answer && answer !== 'i
 const money = (sen: number | undefined) => formatAmount(sen ?? 0);
 /**
  * A meal's amount in the bill's own currency. A line with no currency (written before bills had one) reads as ringgit,
- * and so does one naming a currency Kaboom no longer lists, rather than failing to show the page.
+ * and so does one naming a currency Kabooom no longer lists, rather than failing to show the page.
  */
 const own = (d: ActivityDetails) => (d.currency && isSupportedCurrency(d.currency) ? formatMinor(d.amountSen ?? 0, d.currency) : money(d.amountSen));
 const possessive = (name: string) => `${name}'s`;
@@ -60,8 +60,8 @@ export function activityIcon(kind: ActivityKind): IconName {
 export function activityText(row: ActivityRow, viewerId: string): string {
   const d = row.details;
   const byYou = row.actorUserId !== null && row.actorUserId === viewerId;
-  // Their name as it was. A line from someone whose account is gone keeps it; only Kaboom's own lines have none.
-  const actor = byYou ? 'You' : (d.actorName || (row.actorUserId === null ? 'Kaboom' : 'Someone'));
+  // Their name as it was. A line from someone whose account is gone keeps it; only Kabooom's own lines have none.
+  const actor = byYou ? 'You' : (d.actorName || (row.actorUserId === null ? 'Kabooom' : 'Someone'));
   const aboutYou = d.subjectUserId != null && d.subjectUserId === viewerId;
   const self = row.actorUserId !== null && d.subjectUserId === row.actorUserId;
   const subject = d.subjectName ?? '';
@@ -165,7 +165,7 @@ export function activityText(row: ActivityRow, viewerId: string): string {
     case 'reminded':
       return `${actor} reminded ${aboutYou ? 'you' : subject} about ${money(d.amountSen)} for ${bill}.`;
     case 'auto_reminder':
-      return `Kaboom emailed you a reminder: you owe ${money(d.amountSen)}.`;
+      return `Kabooom emailed you a reminder: you owe ${money(d.amountSen)}.`;
     case 'event_reminder':
       return `${event} is tomorrow: ${d.when}.`;
     case 'photos_linked':
@@ -244,9 +244,9 @@ export function todoText(item: TodoItem): string {
     case 'confirm':
       return `${item.name} marked ${money(item.amountSen)} for ${item.billDescription} as paid to you`;
     case 'approve':
-      // Someone not on Kaboom enters nothing: the payer or organiser typed their meal, so it wasn't "entered" by them (review F3).
+      // Someone not on Kabooom enters nothing: the payer or organiser typed their meal, so it wasn't "entered" by them (review F3).
       return item.personKey.startsWith('guest:')
-        ? `${item.name} (not on Kaboom) was added to ${item.billDescription} with ${formatMinor(item.mealSen, item.currency)}, ready for you to approve`
+        ? `${item.name} (not on Kabooom) was added to ${item.billDescription} with ${formatMinor(item.mealSen, item.currency)}, ready for you to approve`
         : `${item.name} entered ${formatMinor(item.mealSen, item.currency)} on ${item.billDescription}`;
     case 'enter_meal':
       return `Enter your meal on ${item.billDescription}`;

@@ -110,7 +110,7 @@ describe('posting an update', () => {
 });
 
 describe('who is emailed the update', () => {
-  const deps = () => ({ db: t.db, mailer, baseUrl: 'https://kaboom.example' });
+  const deps = () => ({ db: t.db, mailer, baseUrl: 'https://kabooom.example' });
 
   it('everyone in the event but the one who wrote it, with their words', async () => {
     const { aina, fariq, mei, eventId } = await trio();
@@ -123,7 +123,7 @@ describe('who is emailed the update', () => {
     expect(mail.text).toContain('Aina posted an update on Steamboat Night.');
     expect(mail.text).toContain('We meet at the lobby at 6:45.');
     expect(mail.text).toContain('Bring a jacket.');
-    expect(mail.text).toContain(`https://kaboom.example/events/${eventId}`);
+    expect(mail.text).toContain(`https://kabooom.example/events/${eventId}`);
   });
 
   it('not someone who muted the event, left it, or turned notice emails off', async () => {

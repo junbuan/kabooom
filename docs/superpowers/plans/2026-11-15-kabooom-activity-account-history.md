@@ -12,7 +12,7 @@
 
 **Tech Stack:** Astro 7 (server output, Actions, ClientRouter), Postgres through Drizzle 0.45, Zod 4, Vitest (unit, components, integration), Playwright with axe.
 
-**Spec:** `docs/superpowers/specs/2026-11-15-kaboom-activity-account-history-design.md`, cited as "§n".
+**Spec:** `docs/superpowers/specs/2026-11-15-kabooom-activity-account-history-design.md`, cited as "§n".
 
 ## Global Constraints
 
@@ -22,7 +22,7 @@
   - Money is written by `formatAmount` ("RM 59.89"), and times in Malaysian time (UTC+8).
 - **No JavaScript needed:** every action is a form post to an Astro Action, and everything works without JavaScript.
 - **Accessibility:** every new or changed page passes `expectAccessible` at desktop and phone sizes.
-- **Migrations:** `drizzle/0007_*.sql` (`npm run db:generate` with `DATABASE_URL=postgres://kaboom:kaboom@localhost:5432/postgres`) only adds things. The live build runs migrations.
+- **Migrations:** `drizzle/0007_*.sql` (`npm run db:generate` with `DATABASE_URL=postgres://kabooom:kabooom@localhost:5432/postgres`) only adds things. The live build runs migrations.
 - **Test database:** Postgres stops between shell commands, so every command that touches the database starts with `bash scripts/setup-test-db.sh >/dev/null 2>&1;` in the same command.
 - **Shipping:** ship each part when green: `npx vitest run`, `npx astro check` and `npx playwright test --trace off`. Push the commit to `claude/nice-goldberg-0zlo2l` and `main`, then confirm kabooom.vercel.app serves it (`get_deployment` on the domain).
 - **Commits:** messages end with the Co-Authored-By and Claude-Session lines this session uses.
@@ -299,7 +299,7 @@
 - Test: `tests/unit/activity-copy.test.ts` (new)
 
 **Interfaces:**
-- `activityText(row: ActivityRow, viewerId: string): string`. It says "You" when the viewer is the actor, "you" or "your" when the viewer is the subject, and names otherwise. "Kaboom" is the actor when `actorUserId` is null.
+- `activityText(row: ActivityRow, viewerId: string): string`. It says "You" when the viewer is the actor, "you" or "your" when the viewer is the subject, and names otherwise. "Kabooom" is the actor when `actorUserId` is null.
 - `activityHref(row: ActivityRow): string | null` gives `/events/{eventId}/bills/{billId}` when the bill exists, otherwise `/events/{eventId}`, otherwise null.
 - `dayLabel(at: Date, now: Date): string` gives "Today", "Yesterday" or `formatEventWhen`-style "Sat, 14 Nov", by Malaysian day.
 - `timeLabel(at: Date): string` gives "3:05 PM".
@@ -310,7 +310,7 @@
   - `answered` (first, via link) gives the organiser "Mei joined Steamboat Night through the invite link: Maybe."
   - `event_edited` gives "You changed Steamboat Night: date Sat, 5 Dec · 7:00 PM → Sat, 12 Dec · 7:00 PM; place Haidilao SS15 → Sunway Pyramid; plan updated."
   - `bill_closed` gives Fariq "Aina closed Haidilao SS15: your share is RM 59.89." and Aina "You closed Haidilao SS15: 4 people owe RM 215.61."
-  - `auto_reminder` gives "Kaboom emailed you a reminder: you owe RM 104.89."
+  - `auto_reminder` gives "Kabooom emailed you a reminder: you owe RM 104.89."
   - `dayLabel` works across midnight in Malaysia (`2026-11-14T16:30Z` with `now` `2026-11-15T02:00Z` is "Today").
   - `todoText` for `owe` gives "You owe Aina RM 59.89 for Haidilao SS15 (Steamboat Night)".
 

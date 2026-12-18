@@ -3,7 +3,7 @@
  * form, and any more are cancelled until the page has changed or ten seconds have gone by without an answer.
  *
  * The buttons are disabled a moment after the send starts, not during it: a disabled button isn't sent with its form,
- * and many of Kaboom's forms tell their buttons apart by their name and value. Forms that only read, that the sign-in
+ * and many of Kabooom's forms tell their buttons apart by their name and value. Forms that only read, that the sign-in
  * page runs itself (`data-auth`), or that mean to be sent again (`data-allow-repeat`) are left alone.
  */
 

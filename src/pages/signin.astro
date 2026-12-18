@@ -15,7 +15,7 @@ const fromInvitation = isInvitationPath(next);
 <PlainLayout title="Sign in">
   <div class="narrow auth" data-next={next}>
     <Logo />
-    <h1>Sign in to Kaboom</h1>
+    <h1>Sign in to Kabooom</h1>
     {fromInvitation && <p class="auth-lead">You'll go straight back to your invitation.</p>}
     <p class="auth-error" role="alert" data-auth="error">{googleFailed ? "Google sign-in didn't finish. Try again." : ''}</p>
 
@@ -48,7 +48,7 @@ const fromInvitation = isInvitationPath(next);
       </div>
     </form>
 
-    {/* What using Kaboom means, and what it keeps: said where the email address is asked for (Malaysia's PDPA, section 7). */}
+    {/* What using Kabooom means, and what it keeps: said where the email address is asked for (Malaysia's PDPA, section 7). */}
     <p class="auth-legal">By signing in you agree to the <a href="/terms">Terms of use</a> and have read the <a href="/privacy">Privacy notice</a> (<a href="/privacy/ms" lang="ms" hreflang="ms">Notis Privasi</a>).</p>
 
     <noscript>Signing in needs JavaScript. Please turn it on and reload.</noscript>

@@ -30,7 +30,7 @@ test('the Bills page offers a summary to send, a spreadsheet and a print', async
   const summary = section.getByLabel('Summary of the bills');
   await expect(summary).toHaveValue(/^Steamboat Night: the bills\nRM 40\.00 spent across 2 bills\.\n/);
   await expect(summary).toHaveValue(/Fariq owes Aina RM 20\.00\n/);
-  await expect(summary).toHaveValue(new RegExp(`See it in Kaboom: http://localhost:4329${new URL(eventUrl).pathname}/bills$`));
+  await expect(summary).toHaveValue(new RegExp(`See it in Kabooom: http://localhost:4329${new URL(eventUrl).pathname}/bills$`));
   const whatsapp = section.getByRole('link', { name: 'Send on WhatsApp' });
   expect(decodeURIComponent((await whatsapp.getAttribute('href')) ?? '')).toContain('Fariq owes Aina RM 20.00');
   await expect(section.getByRole('button', { name: 'Copy summary' })).toBeVisible();

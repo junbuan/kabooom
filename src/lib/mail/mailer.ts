@@ -9,7 +9,7 @@ export interface MailMessage {
   text: string;
 }
 
-/** The one way Kaboom sends email. Rules that send receive a Mailer as an argument. */
+/** The one way Kabooom sends email. Rules that send receive a Mailer as an argument. */
 export interface Mailer {
   readonly kind: 'smtp' | 'capture';
   send(message: MailMessage): Promise<void>;

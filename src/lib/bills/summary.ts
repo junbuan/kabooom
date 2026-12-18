@@ -25,7 +25,7 @@ export function billsSummaryText(
     lines.push(`Still to be paid: ${formatAmount(dash.stillOwedSen)}`);
     for (const debt of dash.debts) lines.push(`${debt.debtor} owes ${debt.payer} ${formatAmount(debt.amountSen)}`);
   }
-  lines.push('', `See it in Kaboom: ${link}`);
+  lines.push('', `See it in Kabooom: ${link}`);
   return lines.join('\n');
 }
 

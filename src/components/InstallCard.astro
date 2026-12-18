@@ -1,5 +1,5 @@
 ---
-// "Add to home screen": shown only where the browser can install Kaboom (or an iPhone can be told how), and only to someone who
+// "Add to home screen": shown only where the browser can install Kabooom (or an iPhone can be told how), and only to someone who
 // hasn't already. See scripts/install.ts. It starts hidden: without a script there is nothing to offer.
 interface Props {
   /** A card with "Not now", for Home; the Account page's stays. */
@@ -8,7 +8,7 @@ interface Props {
 const { dismissible = false } = Astro.props;
 ---
 <section class="install-card" data-install data-install-dismissible={dismissible ? '' : undefined} aria-labelledby="install-heading" hidden>
-  <h2 id="install-heading" class="sub-heading">Keep Kaboom on your home screen</h2>
+  <h2 id="install-heading" class="sub-heading">Keep Kabooom on your home screen</h2>
   <p class="event-note">It opens like an app, full screen, with your events and bills one tap away.</p>
   <p class="event-note" data-install-manual hidden>On an iPhone, tap the Share button in Safari, then <strong>Add to Home Screen</strong>.</p>
   <div class="link-actions">

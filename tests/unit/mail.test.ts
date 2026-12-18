@@ -8,7 +8,7 @@ import { createCaptureMailer, readCaptured } from '../../src/lib/mail/capture';
 import { createSmtpMailer } from '../../src/lib/mail/smtp';
 import { inviteEmail, signInCodeEmail, reminderEmail } from '../../src/lib/mail/templates';
 
-const smtp = { SMTP_HOST: 'smtp.gmail.com', SMTP_PORT: '465', SMTP_USER: 'u', SMTP_PASS: 'p', MAIL_FROM: 'Kaboom <k@example.com>' };
+const smtp = { SMTP_HOST: 'smtp.gmail.com', SMTP_PORT: '465', SMTP_USER: 'u', SMTP_PASS: 'p', MAIL_FROM: 'Kabooom <k@example.com>' };
 const message = { to: 'a@example.com', subject: 'Hi', html: '<p>Hi</p>', text: 'Hi' };
 
 describe('selectMailer', () => {
@@ -28,7 +28,7 @@ describe('selectMailer', () => {
 
 describe('capture mailer', () => {
   it('records messages oldest first, creating the folder', async () => {
-    const dir = join(mkdtempSync(join(tmpdir(), 'kaboom-mail-')), 'nested');
+    const dir = join(mkdtempSync(join(tmpdir(), 'kabooom-mail-')), 'nested');
     const mailer = createCaptureMailer(dir);
     await mailer.send(message);
     await mailer.send({ ...message, subject: 'Second' });
@@ -37,13 +37,13 @@ describe('capture mailer', () => {
     expect(captured[0]).toMatchObject(message);
     expect(new Date(captured[0].sentAt).toISOString()).toBe(captured[0].sentAt);
   });
-  it('reads a missing folder as empty', async () => expect(await readCaptured('/tmp/kaboom-no-such-folder')).toEqual([]));
+  it('reads a missing folder as empty', async () => expect(await readCaptured('/tmp/kabooom-no-such-folder')).toEqual([]));
 });
 
 describe('SMTP mailer', () => {
   const sendMail = vi.fn(async () => ({}));
   const createTransport = vi.fn(() => ({ sendMail })) as never;
-  const config = { host: 'smtp.gmail.com', port: 465, user: 'u', pass: 'p', from: 'Kaboom <k@example.com>' };
+  const config = { host: 'smtp.gmail.com', port: 465, user: 'u', pass: 'p', from: 'Kabooom <k@example.com>' };
 
   it('opens a small pooled, secure connection on port 465', () => {
     createSmtpMailer(config, createTransport);
@@ -59,7 +59,7 @@ describe('SMTP mailer', () => {
   });
   it('sends with the configured From line', async () => {
     await createSmtpMailer(config, createTransport).send(message);
-    expect(sendMail).toHaveBeenCalledWith({ from: 'Kaboom <k@example.com>', ...message });
+    expect(sendMail).toHaveBeenCalledWith({ from: 'Kabooom <k@example.com>', ...message });
   });
   it('passes a delivery failure on', async () => {
     sendMail.mockRejectedValueOnce(new Error('smtp down'));
@@ -69,7 +69,7 @@ describe('SMTP mailer', () => {
 
 describe('signInCodeEmail', () => {
   const email = signInCodeEmail({ code: '482913' });
-  it('leads the subject with the code', () => expect(email.subject).toBe('482913 is your Kaboom sign-in code'));
+  it('leads the subject with the code', () => expect(email.subject).toBe('482913 is your Kabooom sign-in code'));
   it('says when it expires and that it can be ignored', () => {
     for (const body of [email.text, email.html]) {
       expect(body).toContain('482913');
@@ -117,7 +117,7 @@ describe('reminderEmail', () => {
   const steamboat = { amountSen: 5989, payerName: 'Aina', billDescription: 'Haidilao <SS15>', eventTitle: 'Steamboat Night', link: 'http://localhost:4329/events/e1/bills/b1', payDetails: 'Maybank 1234' };
   const karaoke = { amountSen: 4500, payerName: 'Mei', billDescription: 'Bubble tea', eventTitle: 'Karaoke', link: 'http://localhost:4329/events/e2/bills/b2', payDetails: '' };
   const email = reminderEmail({ lines: [steamboat, karaoke], accountLink: 'http://localhost:4329/account' });
-  it('adds up what is owed in the subject', () => expect(email.subject).toBe('Reminder: you owe RM 104.89 on Kaboom'));
+  it('adds up what is owed in the subject', () => expect(email.subject).toBe('Reminder: you owe RM 104.89 on Kabooom'));
   it('lists each share with its link and, when set, how to pay', () => {
     expect(email.text).toContain('RM 59.89 to Aina for Haidilao <SS15> (Steamboat Night)\nhttp://localhost:4329/events/e1/bills/b1\nHow to pay Aina: Maybank 1234');
     expect(email.text).toContain('RM 45.00 to Mei for Bubble tea (Karaoke)\nhttp://localhost:4329/events/e2/bills/b2');
@@ -132,7 +132,7 @@ describe('reminderEmail', () => {
   });
   it('says who sent a reminder by hand, with no way to turn it off', () => {
     const byHand = reminderEmail({ lines: [steamboat], remindedBy: 'Aina' });
-    expect(byHand.subject).toBe('Reminder: you owe RM 59.89 on Kaboom');
+    expect(byHand.subject).toBe('Reminder: you owe RM 59.89 on Kabooom');
     expect(byHand.text).toContain('Aina sent you a reminder.');
     expect(byHand.text).not.toContain('Turn these reminders off');
   });
@@ -140,7 +140,7 @@ describe('reminderEmail', () => {
 
 // Review suggestion 13: "How to pay me" takes several lines, and a reminder must show each on its own line.
 describe('reminders with several ways to pay', () => {
-  const line = { amountSen: 2000, payerName: 'Aina', billDescription: 'Boba', eventTitle: 'Steamboat Night', link: 'https://kaboom.example/events/e/bills/b', payDetails: 'DuitNow 012-345 6789\nMaybank 1140 1234 5678' };
+  const line = { amountSen: 2000, payerName: 'Aina', billDescription: 'Boba', eventTitle: 'Steamboat Night', link: 'https://kabooom.example/events/e/bills/b', payDetails: 'DuitNow 012-345 6789\nMaybank 1140 1234 5678' };
 
   it('keeps each way to pay on its own line in the text, and a break in the HTML', () => {
     const email = reminderEmail({ lines: [line] });

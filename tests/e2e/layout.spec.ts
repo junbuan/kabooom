@@ -229,8 +229,8 @@ test.describe('tap targets', () => {
     tall((await page.getByText('Payment details', { exact: true }).boundingBox())!);
     const out = await (await browser.newContext()).newPage();
     await out.goto('/signin');
-    tall((await out.getByRole('link', { name: 'Kaboom home' }).boundingBox())!);
+    tall((await out.getByRole('link', { name: 'Kabooom home' }).boundingBox())!);
     await out.goto('/');
-    tall((await out.getByRole('link', { name: 'Kaboom home' }).boundingBox())!);
+    tall((await out.getByRole('link', { name: 'Kabooom home' }).boundingBox())!);
   });
 });

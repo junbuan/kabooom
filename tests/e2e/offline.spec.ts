@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { expectAccessible, signIn, uniqueEmail } from './helpers';
 
-// Review #16: offline, tapping a link showed the browser's own error page, and nothing said Kaboom could be put on a phone.
+// Review #16: offline, tapping a link showed the browser's own error page, and nothing said Kabooom could be put on a phone.
 // The service worker is blocked for every other test (playwright.config.ts); these let it in.
 test.use({ serviceWorkers: 'allow' });
 
@@ -19,7 +19,7 @@ test('the site can be installed: its manifest, icons and touch icon open without
   const manifest = await request.get('/manifest.webmanifest');
   expect(manifest.ok()).toBe(true);
   const body = await manifest.json();
-  expect(body).toMatchObject({ name: 'Kaboom', start_url: '/', display: 'standalone' });
+  expect(body).toMatchObject({ name: 'Kabooom', start_url: '/', display: 'standalone' });
   for (const icon of body.icons) {
     const response = await request.get(icon.src);
     expect(response.ok(), icon.src).toBe(true);
@@ -43,7 +43,7 @@ test('with no connection a page that cannot load shows the offline page, and Try
   await context.setOffline(true);
   await page.goto('/events', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { level: 1, name: "You're offline" })).toBeVisible();
-  await expect(page).toHaveTitle("You're offline · Kaboom");
+  await expect(page).toHaveTitle("You're offline · Kabooom");
   // It is the page the tap was for: Try again asks for that same address.
   expect(new URL(page.url()).pathname).toBe('/events');
 
@@ -69,7 +69,7 @@ test('the worker keeps no page for later, so a signed-in page is never shown fro
     for (const name of await caches.keys()) result[name] = (await (await caches.open(name)).keys()).map(entry => new URL(entry.url).pathname);
     return result;
   });
-  expect(kept).toEqual({ 'kaboom-offline-3': ['/offline.html'] });
+  expect(kept).toEqual({ 'kabooom-offline-3': ['/offline.html'] });
 
   // Offline, a page opened a moment ago is not served again: the offline page comes, with nothing of the account in it.
   await context.setOffline(true);

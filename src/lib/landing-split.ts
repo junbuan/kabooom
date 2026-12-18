@@ -2,7 +2,7 @@ import { mealsFromItems } from './bills/item-split';
 import { splitByMeal } from './bills/split';
 
 /**
- * The landing page's live split: a small made-up bill that visitors can tick through. It runs the same arithmetic Kaboom runs
+ * The landing page's live split: a small made-up bill that visitors can tick through. It runs the same arithmetic Kabooom runs
  * on a real bill (a dish several people had is divided among them, then what is left of the total is shared in proportion to
  * what each ate), so what it shows is what a bill does. Nothing here imports `astro:*`, so the page renders it on the server and
  * the script re-runs it in the browser.

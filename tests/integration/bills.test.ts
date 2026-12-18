@@ -309,7 +309,7 @@ describe('meals', () => {
     expect(person(v, 'Jun Hao')).toMatchObject({ status: 'waiting', note: null, mealSen: 5800 });
   });
 
-  it('people not on Kaboom wait for approval, and there are at most 10', async () => {
+  it('people not on Kabooom wait for approval, and there are at most 10', async () => {
     const { eventId } = await freshEvent();
     const billId = await billFor(t.db, fariq, eventId);
     expect(await refusal(addGuest(t.db, fariq, billId, '  ', '30'))).toMatchObject({ kind: 'validation', message: 'Enter their name.' });
@@ -319,11 +319,11 @@ describe('meals', () => {
     expect(person(await view(mei, billId), 'Uncle Lim')).toMatchObject({ status: 'waiting', mealSen: 3000, isGuest: true, isYou: false, isPayer: false });
     for (let i = 2; i <= 10; i++) await addGuest(t.db, aina, billId, `Guest ${i}`, '1');
     expect(await refusal(addGuest(t.db, fariq, billId, 'Guest 11', '1'))).toMatchObject({
-      kind: 'limit', message: 'A bill can have 10 people not on Kaboom at most.',
+      kind: 'limit', message: 'A bill can have 10 people not on Kabooom at most.',
     });
   });
 
-  it('someone not on Kaboom starts waiting, and must be approved before the bill closes', async () => {
+  it('someone not on Kabooom starts waiting, and must be approved before the bill closes', async () => {
     const { eventId } = await eventWithMembers(t.db, aina, []);
     const billId = await billFor(t.db, aina, eventId, { total: '100' });
     await enterMeal(t.db, aina, billId, '60');
@@ -358,7 +358,7 @@ describe('meals', () => {
 
     for (const key of keys) await putBack(t.db, aina, billId, key);
     v = await view(fariq, billId);
-    // Someone not on Kaboom comes back waiting for approval, with the meal they had.
+    // Someone not on Kabooom comes back waiting for approval, with the meal they had.
     expect(['Fariq', 'Mei', 'Uncle Lim'].map(name => person(v, name).status)).toEqual(['not_entered', 'not_entered', 'waiting']);
     expect(person(v, 'Uncle Lim').mealSen).toBe(3000);
 

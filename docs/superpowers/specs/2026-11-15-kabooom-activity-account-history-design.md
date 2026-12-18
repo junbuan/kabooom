@@ -1,16 +1,16 @@
-# Kaboom: Activity, a one-Save Account page, Events with History, and a footer
+# Kabooom: Activity, a one-Save Account page, Events with History, and a footer
 
 **Status:** agreed in conversation on 15 Nov 2026. The owner chose to show what others did that involves you (not only your own actions), chose to record each thing as it happens, and said the log may start fresh. This document writes it down for approval.
 
 **Builds on:**
-- `2026-11-12-kaboom-phase-1-design.md`, cited as "Phase 1 §n".
-- `2026-11-13-kaboom-bill-split-design.md` ("Bill split §n").
-- `2026-11-14-kaboom-home-events-links-design.md` ("Home §n").
-- `2026-11-15-kaboom-rsvp-dates-reminders-design.md` ("RSVP §n").
+- `2026-11-12-kabooom-phase-1-design.md`, cited as "Phase 1 §n".
+- `2026-11-13-kabooom-bill-split-design.md` ("Bill split §n").
+- `2026-11-14-kabooom-home-events-links-design.md` ("Home §n").
+- `2026-11-15-kabooom-rsvp-dates-reminders-design.md` ("RSVP §n").
 
 ## 1. Intent
 
-Kaboom now has invitations, answers, date votes, bills, payments and reminders, but no single place that says what happened and what's waiting on you. **Activity** is that place: a short to-do list you can act on directly, and a log of what you and your friends did in your events.
+Kabooom now has invitations, answers, date votes, bills, payments and reminders, but no single place that says what happened and what's waiting on you. **Activity** is that place: a short to-do list you can act on directly, and a log of what you and your friends did in your events.
 
 This round also fixes four rough edges the owner hit:
 - the payment QR picture that won't update;
@@ -36,7 +36,7 @@ This round also fixes four rough edges the owner hit:
 
 ## 3. Goals, non-goals and anti-goals
 
-**Goal:** everything in §2, on phone and desktop, working without JavaScript like the rest of Kaboom.
+**Goal:** everything in §2, on phone and desktop, working without JavaScript like the rest of Kabooom.
 
 **Non-goals**
 - Unread counts, badges or dots on the nav.
@@ -176,7 +176,7 @@ Worked out live from how things stand, in this order:
 | `user_id` | Whose log this line is in (cascade when the user goes) |
 | `event_id` | The event (nullable; cascade, so deleting an event removes its lines for everyone) |
 | `bill_id` | The bill, if any (nullable; set to null when the bill is deleted, so "deleted the bill" lines stay) |
-| `actor_user_id` | Who did it. Null means Kaboom itself (automatic reminders), or someone whose account is gone |
+| `actor_user_id` | Who did it. Null means Kabooom itself (automatic reminders), or someone whose account is gone |
 | `kind` | One of the kinds below |
 | `details` | jsonb: the names, titles and amounts the line shows, as they were at the time |
 | `created_at` | When |
@@ -190,7 +190,7 @@ Index on `(user_id, id)` for the page.
 
 **Who sees what**
 - "Organiser" is the event's host.
-- "Subject" is the member the action is about. People not on Kaboom have no account, so they only appear by name.
+- "Subject" is the member the action is about. People not on Kabooom have no account, so they only appear by name.
 - Lines below are written from the viewer's side: "You …" for your own actions or when it's about you, the person's name otherwise.
 
 | Kind | Written when | Goes to | Examples |
@@ -209,7 +209,7 @@ Index on `(user_id, id)` for the page.
 | `meal_entered_for` | The payer or organiser enters a member's meal | Actor, subject | "Aina entered your meal on Haidilao SS15: RM 40.00." |
 | `meal_approved` | A meal is approved | Actor, subject | "You approved Fariq's meal on Haidilao SS15: RM 50.00." / "Aina approved your meal on Haidilao SS15: RM 50.00." |
 | `meal_sent_back` | A meal is sent back | Actor, subject | "Aina sent your meal on Haidilao SS15 back: "You had two drinks."" |
-| `guest_added` | Someone not on Kaboom is added | Actor | "You added Uncle Lim to Haidilao SS15 with RM 30.00." |
+| `guest_added` | Someone not on Kabooom is added | Actor | "You added Uncle Lim to Haidilao SS15 with RM 30.00." |
 | `removed_from_bill` | Someone is marked as not on a bill | Actor, subject | "You marked Mei as not on Haidilao SS15." / "Aina marked you as not on Haidilao SS15." / "You marked yourself as not on Haidilao SS15." |
 | `put_back` | Someone is put back on a bill | Actor, subject | "Aina put you back on Haidilao SS15." |
 | `bill_closed` | A bill closes | Actor, organiser, everyone with a share | Someone with a share to pay: "Aina closed Haidilao SS15: your share is RM 59.89." Others: "You closed Haidilao SS15: 4 people owe RM 215.61." |
@@ -220,7 +220,7 @@ Index on `(user_id, id)` for the page.
 | `not_yet` | "Not yet" | Actor, subject | "Aina hasn't received your RM 59.89 for Haidilao SS15 yet." |
 | `payment_undone` | "Undo" on a payment | Actor, subject | "Aina undid your payment of RM 59.89 for Haidilao SS15. It's owed again." |
 | `reminded` | Remind, once the email has gone | Actor, subject | "You reminded Fariq about RM 30.00 for Haidilao SS15." / "Aina reminded you about RM 30.00 for Haidilao SS15." |
-| `auto_reminder` | The daily job emails someone | Subject (actor is Kaboom; no event) | "Kaboom emailed you a reminder: you owe RM 104.89." Written only when the email was sent |
+| `auto_reminder` | The daily job emails someone | Subject (actor is Kabooom; no event) | "Kabooom emailed you a reminder: you owe RM 104.89." Written only when the email was sent |
 
 **Not recorded**
 - Ticks on a date vote, and clearing a meal.
@@ -247,7 +247,7 @@ Index on `(user_id, id)` for the page.
 
 ## 8. Left to the builder
 
-- Layout and CSS within the Kaboom look.
+- Layout and CSS within the Kabooom look.
 - The bell icon and its small animation.
 - Exact wording of lines, within the patterns in §6.6.
 - How `details` is shaped for each kind.

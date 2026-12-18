@@ -72,7 +72,7 @@ test('the last answer tapped wins, and an answer kept for another invitation or 
   await friend.goBack();
   await friend.getByRole('group', { name: 'Your answer' }).getByRole('link', { name: 'Maybe' }).click();
   await friend.waitForURL(/\/signin\?next=/);
-  expect(await friend.evaluate(() => JSON.parse(localStorage.getItem('kaboom:pending-answer')!).answer)).toBe('maybe');
+  expect(await friend.evaluate(() => JSON.parse(localStorage.getItem('kabooom:pending-answer')!).answer)).toBe('maybe');
 
   // Signed in, with an answer kept for some other invitation, or one that went stale: the answers are there to tap, and nothing is sent.
   const path = new URL(link).pathname;
@@ -80,14 +80,14 @@ test('the last answer tapped wins, and an answer kept for another invitation or 
     { path: '/join/someone-elses', answer: 'going', at: Date.now() },
     { path, answer: 'going', at: Date.now() - 2 * 60 * 60 * 1000 },
   ]) {
-    await friend.evaluate(value => localStorage.setItem('kaboom:pending-answer', JSON.stringify(value)), kept);
+    await friend.evaluate(value => localStorage.setItem('kabooom:pending-answer', JSON.stringify(value)), kept);
     await signIn(friend, uniqueEmail('late'), 'Fariq');
     await friend.goto(link);
     await expect(friend.getByRole('button', { name: 'Going', exact: true })).toBeVisible();
     await friend.waitForLoadState('networkidle');
     await expect(friend).toHaveURL(link);
     // A stale one is thrown away, another invitation's is kept for it.
-    expect(await friend.evaluate(() => localStorage.getItem('kaboom:pending-answer') !== null)).toBe(kept.path !== path);
+    expect(await friend.evaluate(() => localStorage.getItem('kabooom:pending-answer') !== null)).toBe(kept.path !== path);
     await friend.context().clearCookies();
   }
 });

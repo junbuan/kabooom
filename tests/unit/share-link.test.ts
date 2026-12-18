@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { initShareLinks } from '../../src/scripts/share-link';
 
-const LINK = 'https://kaboom.example/join/0123456789abcdef0123456789abcdef';
+const LINK = 'https://kabooom.example/join/0123456789abcdef0123456789abcdef';
 function box(): void {
   document.body.innerHTML = `<div data-share-link data-share-title="Steamboat Night">
     <input data-link-input readonly value="${LINK}">
@@ -35,7 +35,7 @@ describe('the invite link box', () => {
     expect(share).toHaveBeenCalledWith({ title: 'Steamboat Night', url: LINK });
   });
 
-  // Review suggestion 4: a message for someone not on Kaboom is copied, or shared, as the words in it.
+  // Review suggestion 4: a message for someone not on Kabooom is copied, or shared, as the words in it.
   it('copies and shares a message as text, and says Copied', async () => {
     const writeText = vi.fn(async () => {});
     const share = vi.fn(async () => {});

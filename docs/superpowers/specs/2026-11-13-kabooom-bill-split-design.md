@@ -1,8 +1,8 @@
-# Kaboom — Bill split design (with the slice of events it needs)
+# Kabooom — Bill split design (with the slice of events it needs)
 
 - **Date:** 2026-11-13
 - **Status:** Approved by the owner, 2026-11-13
-- **Builds on:** the foundation (look, motion, sign-in, account) and the approved Phase 1 spec, `docs/superpowers/specs/2026-11-12-kaboom-phase-1-design.md` (cited below as "Phase 1 §n").
+- **Builds on:** the foundation (look, motion, sign-in, account) and the approved Phase 1 spec, `docs/superpowers/specs/2026-11-12-kabooom-phase-1-design.md` (cited below as "Phase 1 §n").
 
 ## 1. Summary
 
@@ -44,7 +44,7 @@ A bill needs an event and people in it, so this also builds the smallest useful 
 
 ### 2.4 Calls made while writing this (for the owner to check)
 
-- **People not on Kaboom can be put on a bill by name**, with their meal, by the payer or the organiser. Otherwise their meal would land in "what's left" and be paid for by everyone else.
+- **People not on Kabooom can be put on a bill by name**, with their meal, by the payer or the organiser. Otherwise their meal would land in "what's left" and be paid for by everyone else.
 - **Settling up:** after a bill closes, each person taps "I've paid", and the payer taps "Got it". The payer can also mark someone paid directly, for cash.
 - **"How to pay me":** a short note on the Account page (for example a DuitNow number), shown to the people who owe you.
 - **Everyone in the event sees every bill**, every meal amount and the receipt photo. These are friends splitting a bill; openness is the point.
@@ -122,7 +122,7 @@ If Gemini cannot read it, the form says "Couldn't read this receipt — type the
 ### 6.2 Who is on a bill
 
 - Every member of the event (everyone who has joined, §5), while the bill is open. Someone who joins later appears on open bills as "Not entered".
-- Plus anyone the payer or the organiser adds by name as **not on Kaboom** (1–50 characters, up to 10 per bill).
+- Plus anyone the payer or the organiser adds by name as **not on Kabooom** (1–50 characters, up to 10 per bill).
 - The payer or the organiser can mark anyone **Not on this bill**, and put them back.
 - Closing the bill freezes the list.
 
@@ -139,7 +139,7 @@ If Gemini cannot read it, the form says "Couldn't read this receipt — type the
 - An amount entered by someone who may approve on that bill (the payer, or the organiser) is approved at once. This includes their own.
 - While the bill is open, a person can change their own entry or clear it. A Waiting entry stays Waiting; an Approved entry goes back to Waiting; a cleared entry returns to Not entered.
 - A meal is RM 0.00 to the bill's total. A meal larger than the whole bill is refused as a typo.
-- People not on Kaboom have no account, so their entries are always made by the payer or the organiser, and are approved.
+- People not on Kabooom have no account, so their entries are always made by the payer or the organiser, and are approved.
 
 ### 6.4 The pool
 
@@ -172,7 +172,7 @@ Closing computes the shares (§7) and stores them, so later changes to the event
 
 - The payer's own share is Paid from the start: they paid the bill.
 - The payer may be marked Not on this bill, for example when they paid but didn't eat. They then have no share, and everyone on the bill owes their share to them.
-- A person not on Kaboom can only be marked paid by the payer or the organiser.
+- A person not on Kabooom can only be marked paid by the payer or the organiser.
 - The organiser can do anything the payer can on any bill.
 
 ### 6.8 Edits while open
@@ -214,7 +214,7 @@ All amounts are whole numbers of sen. The total is at most 9,999,999 sen, so eve
   1. Each share starts at floor(T × m_i / M).
   2. The sen still missing, T − Σ floors, go one each to the largest remainders, (T × m_i) mod M.
   3. Ties go to the larger meal, then to whoever is listed first on the bill.
-- The bill's list order is: the organiser first, then members in the order they were invited, then people not on Kaboom in the order they were added.
+- The bill's list order is: the organiser first, then members in the order they were invited, then people not on Kabooom in the order they were added.
 - Worked example, used throughout this document:
 
 | Person | Meal | Exact share | Rounded share |
@@ -223,7 +223,7 @@ All amounts are whole numbers of sen. The total is at most 9,999,999 sen, so eve
 | Fariq | RM 50.00 | 59.8913 | **RM 59.89** |
 | Jun Hao | RM 50.00 | 59.8913 | **RM 59.89** |
 | Mei | RM 40.00 | 47.9130 | **RM 47.91** |
-| Uncle Lim (not on Kaboom) | RM 30.00 | 35.9348 | **RM 35.94** |
+| Uncle Lim (not on Kabooom) | RM 30.00 | 35.9348 | **RM 35.94** |
 | **Total** | RM 230.00 | | **RM 275.50** |
 
   The bill total is RM 275.50, so RM 45.50 is shared by meal. The floors add up to 27,548 sen; the two missing sen go to the largest remainders, Aina's and Uncle Lim's.
@@ -303,8 +303,8 @@ You (Aina)   RM 60.00   Approved
 Fariq        RM 50.00   Waiting       [Approve] [Send back]
 Jun Hao      RM 50.00   Approved
 Mei          —          Not entered   [Enter for them] [Not on this bill]
-Uncle Lim    RM 30.00   Approved · not on Kaboom
-+ Add someone not on Kaboom
+Uncle Lim    RM 30.00   Approved · not on Kabooom
++ Add someone not on Kabooom
 
 [ Close bill ]  available once everyone is approved or not on this bill
 ```
@@ -377,7 +377,7 @@ Errors reuse Phase 1 §7.4: `Validation`, `NotFound`, `Forbidden` (shown as 404)
 |---|---|
 | Unit | Reading and showing amounts. The split: the worked example in §7, equal split, ties, a discount, a zero meal; and property tests over thousands of random bills checking that the shares always sum to the total, never go negative, and that a larger meal never pays less. Parsing Gemini's answer |
 | Integration (real Postgres) | Every rule in §11, including permissions for the payer, the organiser, other members and outsiders. Close, reopen and delete; the approve-a-changed-meal conflict; two closes at once; invitations and joining (Phase 1 §7.2) |
-| Browser, phone and desktop | The whole loop with the fake reader: create an event → invite → a second person joins → add a bill from a photo → members enter meals → the payer approves → close → the shares match the worked example → "I've paid" → "Got it". Also: split equally, someone not on Kaboom, sent back, reopen, a non-member gets 404, and the accessibility scan on every new screen |
+| Browser, phone and desktop | The whole loop with the fake reader: create an event → invite → a second person joins → add a bill from a photo → members enter meals → the payer approves → close → the shares match the worked example → "I've paid" → "Got it". Also: split equally, someone not on Kabooom, sent back, reopen, a non-member gets 404, and the accessibility scan on every new screen |
 | Gemini, live | One test, skipped unless `GEMINI_API_KEY` is set, that reads a committed sample receipt image and checks the total |
 
 ## 14. Setup for the owner
@@ -386,7 +386,7 @@ One new step in the README: create a free API key in Google AI Studio, and add i
 
 ## 15. Left to the builder
 
-- The component breakdown and the exact layout within the Kaboom look.
+- The component breakdown and the exact layout within the Kabooom look.
 - The wording of Gemini's instruction and the exact JSON schema.
 - How the photo is shrunk (canvas or `createImageBitmap`).
 - Whether actions or API routes carry each operation. Pages stay plain form posts wherever JavaScript isn't needed.
@@ -399,7 +399,7 @@ One new step in the README: create a free API key in Google AI Studio, and add i
 - [ ] A member photographs a receipt and the total and shop name appear (fake reader in tests; real Gemini with a key).
 - [ ] Without a key, or when reading fails, the total can be typed and the photo is still kept.
 - [ ] Members enter their meals; the payer approves or sends back; the pool updates.
-- [ ] The payer adds someone not on Kaboom, and marks a member as not on the bill.
+- [ ] The payer adds someone not on Kabooom, and marks a member as not on the bill.
 - [ ] Closing produces the worked example's shares exactly, and the shares always sum to the total.
 - [ ] Split equally works, with the extra sen going to whoever is listed first.
 - [ ] A person who owes sees the payer's "How to pay me" note, taps "I've paid", and the payer confirms.

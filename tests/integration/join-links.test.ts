@@ -115,7 +115,7 @@ describe('an event\'s invite link', () => {
   });
 
   it('keeps an email invitation and a link join from both taking the last place', async () => {
-    const deps = { db: t.db, mailer: createCaptureMailer(await mkdtemp(join(tmpdir(), 'kaboom-race-'))), baseUrl: 'http://localhost:4329' };
+    const deps = { db: t.db, mailer: createCaptureMailer(await mkdtemp(join(tmpdir(), 'kabooom-race-'))), baseUrl: 'http://localhost:4329' };
     for (let round = 0; round < 5; round++) {
       const { aina, mei } = await people();
       const { eventId } = await eventWithMembers(t.db, aina, []);

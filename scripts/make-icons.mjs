@@ -45,7 +45,7 @@ html, body { margin: 0; width: 1200px; height: 630px; background: ${CREAM}; over
 .t1 { color: #978B6B; } .t2 { color: #7C7558; } .t3 { color: #605C42; }
 .pitch { margin: 40px 0 0; width: 560px; font: 400 31px/1.45 "Atkinson", system-ui, sans-serif; color: #4A4936; }
 </style><div class="card">
-<div class="brand">${mark}<span class="wordmark">Kaboom</span></div>
+<div class="brand">${mark}<span class="wordmark">Kabooom</span></div>
 <h1 class="steps"><span class="t1">Plan it</span><span class="t2"> · </span><span class="t2">Split it</span><span class="t2"> · </span><span class="t3">Settle it</span></h1>
 <p class="pitch">A free app that helps friends plan outings, split the bill to the sen and settle up.</p></div>`;
 }

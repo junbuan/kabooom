@@ -43,7 +43,7 @@ describe('parseGeminiAnswer', () => {
     ['{"total":"1.000,00","currency":"IDR"}', { total: 1000, currency: 'IDR', merchant: null }],
     ['{"total":"1500.50","currency":"JPY"}', null], ['{"total":"0.00","currency":"JPY"}', null],
     ['{"total":"0","currency":"CHF"}', null], ['{"total":"10000000.00","currency":"CHF"}', null],
-    // A currency Kaboom has no rate for is named, so the person is told rather than left guessing.
+    // A currency Kabooom has no rate for is named, so the person is told rather than left guessing.
     ['{"total":"100000","currency":"VND"}', { unsupportedCurrency: 'VND' }],
     ['{"total":"not an amount","currency":"vnd"}', { unsupportedCurrency: 'VND' }],
     // No total at all (a photo that isn't a receipt) is unreadable, whatever currency the model guessed.
@@ -132,9 +132,9 @@ describe('the Gemini reader', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       expect(await createGeminiReader({ apiKey: 'k', generate: answering('{"total":"about forty"}') }).read(photo)).toBeNull();
-      expect(warn).toHaveBeenCalledWith('Reading a receipt: gemini-3.5-flash answered, but not with a total Kaboom can use:', '{"total":"about forty"}');
+      expect(warn).toHaveBeenCalledWith('Reading a receipt: gemini-3.5-flash answered, but not with a total Kabooom can use:', '{"total":"about forty"}');
       expect(await createGeminiReader({ apiKey: 'k', generate: answering(undefined) }).read(photo)).toBeNull();
-      expect(warn).toHaveBeenLastCalledWith('Reading a receipt: gemini-3.5-flash answered, but not with a total Kaboom can use:', '(nothing)');
+      expect(warn).toHaveBeenLastCalledWith('Reading a receipt: gemini-3.5-flash answered, but not with a total Kabooom can use:', '(nothing)');
     } finally {
       warn.mockRestore();
     }
@@ -234,6 +234,6 @@ describe('choosing the reader', () => {
   it('a fake total that is not an amount is a setup mistake', () => {
     expect(() => createFakeReader('lots')).toThrow('RECEIPT_FAKE_TOTAL must be an amount, like 275.50');
     expect(() => createFakeReader('12.5', 'JPY')).toThrow('RECEIPT_FAKE_TOTAL must be an amount, like 275.50');
-    expect(() => createFakeReader('10', 'XYZ')).toThrow('RECEIPT_FAKE_CURRENCY must be a currency Kaboom lists, like CHF');
+    expect(() => createFakeReader('10', 'XYZ')).toThrow('RECEIPT_FAKE_CURRENCY must be a currency Kabooom lists, like CHF');
   });
 });

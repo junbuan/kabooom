@@ -27,7 +27,7 @@ test('a receipt that lists a service charge and tax fills their boxes, and the b
   await expect(page.getByText('Includes RM 23.85 service charge and RM 13.15 tax')).toBeVisible();
 
   // Before anyone has entered a meal: leave the service charge and tax out, they are added. Then about what a meal comes to.
-  await expect(page.getByText('As printed on the receipt, without the service charge and tax: Kaboom adds your share of them.')).toBeVisible();
+  await expect(page.getByText('As printed on the receipt, without the service charge and tax: Kabooom adds your share of them.')).toBeVisible();
   await page.getByLabel('Your meal').fill('100.00');
   await page.getByRole('button', { name: 'Save' }).first().click();
   await expect(page.getByText('With your share of the service charge and tax, about RM 115.51.')).toBeVisible();

@@ -1,15 +1,15 @@
-# Kaboom: RSVPs, date voting, payment reminders, and a round of fixes
+# Kabooom: RSVPs, date voting, payment reminders, and a round of fixes
 
 **Status:** agreed in conversation on 15 Nov 2026. The owner replied "a, and yes to everything else" to the playback, then left the how to the builder. This document writes it down for approval.
 
 **Builds on:**
-- `2026-11-12-kaboom-phase-1-design.md`, cited as "Phase 1 §n". It first described RSVP, date polling and reminders.
-- `2026-11-13-kaboom-bill-split-design.md` ("Bill split §n").
-- `2026-11-14-kaboom-home-events-links-design.md` ("Home §n").
+- `2026-11-12-kabooom-phase-1-design.md`, cited as "Phase 1 §n". It first described RSVP, date polling and reminders.
+- `2026-11-13-kabooom-bill-split-design.md` ("Bill split §n").
+- `2026-11-14-kabooom-home-events-links-design.md` ("Home §n").
 
 ## 1. Intent
 
-Kaboom already handles inviting friends, planning an event and splitting the bill. This round adds the three features the original pitch promised:
+Kabooom already handles inviting friends, planning an event and splitting the bill. This round adds the three features the original pitch promised:
 - **RSVPs**, so the organiser knows who's coming.
 - **Date voting**, so a group chat doesn't have to settle the date.
 - **Payment reminders**, so nobody has to chase friends for money.
@@ -24,7 +24,7 @@ It also smooths rough edges the owner found while using the live site.
    - New bills only list people who are Going.
 2. **Date voting:** the organiser offers a few dates, friends tick the ones they can make, and the organiser picks one.
 3. **Payment reminders:**
-   - **Automatic:** Kaboom emails people who still owe on a closed bill, every few days.
+   - **Automatic:** Kabooom emails people who still owe on a closed bill, every few days.
    - **Manual:** the payer also gets a **Remind** button.
 
 **Changes**
@@ -38,7 +38,7 @@ It also smooths rough edges the owner found while using the live site.
    - The payer and organiser get a small "I'm not on this bill" link there.
 8. **Plan links:** a hint under the Plan box says links can be pasted in. Addresses typed as `www.…` become links too.
 9. **Payment details:** a section on every bill that opens with a tap and shows the payer's "How to pay me" note and QR code from their profile.
-10. **People not on Kaboom** start as **Waiting** when the payer adds them. The payer taps **Approve** after checking, like everyone else. This was answer "a".
+10. **People not on Kabooom** start as **Waiting** when the payer adds them. The payer taps **Approve** after checking, like everyone else. This was answer "a".
 
 ## 3. Goals, non-goals and anti-goals
 
@@ -56,7 +56,7 @@ It also smooths rough edges the owner found while using the live site.
 - A debt vanishing from a closed bill because someone changed their answer. This is a known risk that must be fixed first; see §6.2.4.
 - Someone who answered Maybe being put on a bill without doing anything.
 - Reminder emails that never stop: they're capped, and each person can turn the automatic ones off.
-- Reminders to people not on Kaboom, who have no email address in Kaboom.
+- Reminders to people not on Kabooom, who have no email address in Kabooom.
 - A form that loses what was typed.
 
 ## 4. Constraints (unchanged unless stated)
@@ -129,7 +129,7 @@ The event page's bill list follows the same rule.
 - The payer and organiser also see a small "I'm not on this bill" link, or "Put me back", next to their status.
 - A member who isn't the payer or organiser and is marked off sees "You're not on this bill." and no meal box.
 
-**People not on Kaboom start as Waiting.**
+**People not on Kabooom start as Waiting.**
 - `addGuest` saves them as `waiting`, with the meal typed in. A guest who is put back returns as `waiting`.
 - In the list, a waiting guest shows **Approve** and **Not on this bill**. There's no Send back: they can't change their own meal.
 - To correct an amount, mark them off and add them again.
@@ -178,7 +178,7 @@ This is the change that must land before anyone can answer Can't go.
 
 | Bill state | Who it lists |
 |---|---|
-| Open | Going members, plus any member who already has an entry on it (a meal, Not on this bill, and so on), whatever their answer now; then people not on Kaboom |
+| Open | Going members, plus any member who already has an entry on it (a meal, Not on this bill, and so on), whatever their answer now; then people not on Kabooom |
 | Closed | Exactly the people with shares, named from their account whatever their answer now |
 
 - Totals, Home's "Bills to sort out" and reminders count shares by person, never through the current answer.
@@ -226,13 +226,13 @@ A vote is open exactly when the event has options.
 - **Who:** a share is due a reminder when all of these are true:
   - its bill is closed;
   - it's `owed` and more than RM 0.00;
-  - its person has a Kaboom account and isn't the payer;
+  - its person has a Kabooom account and isn't the payer;
   - the bill closed at least 3 days ago;
   - the last reminder for it, automatic or manual, was at least 3 days ago;
   - fewer than 5 automatic reminders went out for it;
   - its person hasn't turned automatic reminders off.
 - **What arrives:** each person gets **one email** listing all their due shares.
-  - **Subject:** "Reminder: you owe RM 104.89 on Kaboom".
+  - **Subject:** "Reminder: you owe RM 104.89 on Kabooom".
   - **Body:** one line per share: "RM 59.89 to Aina for Haidilao SS15 (Steamboat Night)", with a link to the bill and the payer's "How to pay me" note when there is one.
   - **Ending:** a line pointing to Account, where reminders can be turned off.
 - **Claiming:** each person's due shares are claimed just before their email, in one statement (`UPDATE … RETURNING`) that sets `reminded_at` and counts the reminder, so a job delivered twice sends nothing twice. People are claimed one at a time, so a run cut short leaves everyone it hadn't reached still due.
@@ -243,7 +243,7 @@ A vote is open exactly when the event has options.
   - The builder creates `CRON_SECRET` in Vercel as a sensitive variable through the Vercel connector.
 
 **Remind button**
-- **Where:** on a closed bill, the payer and organiser see **Remind** beside each person who has a Kaboom account and is still Unpaid.
+- **Where:** on a closed bill, the payer and organiser see **Remind** beside each person who has a Kabooom account and is still Unpaid.
 - **What it does:** it sends that person a reminder for this share now. This counts as the last reminder for the share, but not toward the cap of 5.
 - **Limit:** one manual reminder per share per day ("Reminded today. You can remind again tomorrow.").
 - **Opt-out:** turning off automatic reminders doesn't block a friend's Remind.
@@ -276,7 +276,7 @@ A vote is open exactly when the event has options.
 
 ## 8. Left to the builder
 
-- Layout and CSS within the Kaboom look, including how the three answer buttons look.
+- Layout and CSS within the Kabooom look, including how the three answer buttons look.
 - Small copy within the patterns above.
 - Test file layout.
 - The reminder email's HTML, using the existing email wrapper.

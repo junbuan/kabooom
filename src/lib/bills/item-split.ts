@@ -15,7 +15,7 @@ export const MAX_ITEM_NAME = 60;
 /**
  * One dish divided among those who had it, to the unit. Each gets the whole unit below an equal share, and the spare units
  * go one each to the first in `keys`, which are in bill order (the organiser first, then members as they were invited, then
- * people not on Kaboom): the rule an equal split uses. Someone listed twice counts once. The portions add up to the price.
+ * people not on Kabooom): the rule an equal split uses. Someone listed twice counts once. The portions add up to the price.
  */
 export function itemPortions(amountMinor: number, keys: readonly string[]): Map<string, number> {
   const people = [...new Set(keys)];

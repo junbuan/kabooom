@@ -1,4 +1,4 @@
-# What Kaboom does
+# What Kabooom does
 
 The feature tour. The **Help** page in the app explains each feature to users, and the designs in [`superpowers/specs`](superpowers/specs) say why each was built the way it was.
 
@@ -11,7 +11,7 @@ The feature tour. The **Help** page in the app explains each feature to users, a
 - **Inviting.** By email (English with Bahasa Malaysia beneath), or by an **invite link** to paste into WhatsApp, Telegram or anywhere else; **Send on WhatsApp** opens a ready-made message. Opening a link shows who invited you and the three answers; tap one, sign in, and you're in with that answer. The organiser can resend, withdraw or reset invitations, nudge everyone, and let members share the link too.
 - **Plan again.** Starts a new event from an old one (name, place, plan, times), with **Same day next week/month**, and can email an invitation to the people who came.
 - **Leaving and removing.** Anyone but the organiser can **Leave event** (asks twice); the organiser can **Remove** a member. Nobody can leave or be removed while still tied to an unsettled bill, so no debt disappears. People who answered **Can't go** are taken off the event on its morning, once they owe nothing.
-- **Updates and photos.** The organiser can **Post an update** (1,000 characters, five a day, emailed to everyone). After the event the organiser can link a Google Photos or iCloud album; Kaboom keeps no photos itself.
+- **Updates and photos.** The organiser can **Post an update** (1,000 characters, five a day, emailed to everyone). After the event the organiser can link a Google Photos or iCloud album; Kabooom keeps no photos itself.
 
 ### Bills
 
@@ -27,6 +27,6 @@ The feature tour. The **Help** page in the app explains each feature to users, a
 
 - **Home** shows what's coming up, bills waiting on you, and invitations to answer. **Search** finds events and bills you can already open.
 - **Notifications.** The bell opens your **To do** list and what your friends did. Emails go out for changes that matter (a date picked, an event changed or cancelled, a bill closed, a payment said) and can be turned off on the Account page or by **muting an event**. The day before an event, everyone Going or Maybe gets one reminder email.
-- **Your data.** **Download my data** saves everything Kaboom keeps about you as JSON. **Delete account** asks twice and is refused while you still organise an event others are in or are tied to money; otherwise it anonymises you ("Former member") and removes your sign-ins.
+- **Your data.** **Download my data** saves everything Kabooom keeps about you as JSON. **Delete account** asks twice and is refused while you still organise an event others are in or are tied to money; otherwise it anonymises you ("Former member") and removes your sign-ins.
 - **Help, Privacy, Terms and Contact** are in every footer and readable without signing in. Privacy is in English and Bahasa Malaysia.
 - **On your phone.** Installable to the home screen with its own icon and an "You're offline" page (the service worker never stores signed-in pages). Light and dark follow the phone, with a sun-and-moon button to override.

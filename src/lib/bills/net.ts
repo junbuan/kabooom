@@ -12,7 +12,7 @@ import type { SessionUser } from '../session';
  * who aren't owed it by the person paying, and the bills have no place to say so.
  */
 
-/** `from` owes `to` this much. The keys tell people apart: an account, or a row for someone who isn't on Kaboom. */
+/** `from` owes `to` this much. The keys tell people apart: an account, or a row for someone who isn't on Kabooom. */
 export interface Owing { fromKey: string; fromName: string; toKey: string; toName: string; amountSen: number }
 
 /** Two people who owe each other, set against each other. */
@@ -53,12 +53,12 @@ export function netBetweenPeople(owing: readonly Owing[]): Netted[] {
   return netted.sort((a, b) => b.netSen - a.netSen || a.fromName.localeCompare(b.fromName) || a.toName.localeCompare(b.toName));
 }
 
-/** The key for a person on Kaboom across events. */
+/** The key for a person on Kabooom across events. */
 export const userKey = (userId: string) => `user:${userId}`;
 
 /**
  * Who the actor owes and is owed by, across every event, where it runs both ways: the same people on different bills, or in
- * different events. People who aren't on Kaboom have no account to tell them apart by, and are left out. Reads only.
+ * different events. People who aren't on Kabooom have no account to tell them apart by, and are left out. Reads only.
  */
 export async function listNetBalances(db: Db, actor: SessionUser): Promise<Netted[]> {
   const payer = alias(participants, 'payer_p');
@@ -73,7 +73,7 @@ export async function listNetBalances(db: Db, actor: SessionUser): Promise<Nette
     .innerJoin(billPeople, eq(billPeople.id, billShares.billPersonId))
     .innerJoin(payer, eq(payer.id, bills.payerParticipantId))
     .innerJoin(payerAccount, eq(payerAccount.id, payer.userId))
-    // A person on Kaboom has a place in the event; someone who isn't has none, so the join leaves them out.
+    // A person on Kabooom has a place in the event; someone who isn't has none, so the join leaves them out.
     .innerJoin(debtor, eq(debtor.id, billPeople.participantId))
     .innerJoin(debtorAccount, eq(debtorAccount.id, debtor.userId))
     .where(and(

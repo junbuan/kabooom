@@ -26,7 +26,7 @@ export type TodoItem =
 const payer = alias(participants, 'payer');
 const person = alias(participants, 'person');
 
-/** A person on a bill: a member by their participant, or someone not on Kaboom by their row. */
+/** A person on a bill: a member by their participant, or someone not on Kabooom by their row. */
 const keyOf = (row: { participantId: string | null; billPersonId: string }) =>
   row.participantId ? memberKey(row.participantId) : guestKey(row.billPersonId);
 

@@ -27,7 +27,7 @@ afterAll(async () => { await t.drop(); });
 const now = new Date('2027-01-29T01:00:00Z');
 const sent: MailMessage[] = [];
 const mailer: Mailer = { kind: 'capture', async send(message) { sent.push(message); } };
-const deps = () => ({ db: t.db, mailer, baseUrl: 'https://kaboom.example' });
+const deps = () => ({ db: t.db, mailer, baseUrl: 'https://kabooom.example' });
 beforeEach(() => { sent.length = 0; });
 
 async function trio(db = t.db) {
@@ -173,7 +173,7 @@ describe('the day-before email', () => {
   // The daily job looks at every event that starts tomorrow, so these have a database of their own.
   let own: TestDb;
   let dir: string;
-  beforeEach(async () => { own = await createTestDb(); dir = await mkdtemp(join(tmpdir(), 'kaboom-mute-')); });
+  beforeEach(async () => { own = await createTestDb(); dir = await mkdtemp(join(tmpdir(), 'kabooom-mute-')); });
   afterEach(async () => { await own.drop(); });
 
   it("isn't sent to someone who muted the event, who is still named among those going", async () => {

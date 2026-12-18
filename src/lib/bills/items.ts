@@ -120,7 +120,7 @@ const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b
 
 /**
  * Sets the items a person had, replacing what they ticked before. A member ticks for themselves; the payer and the organiser
- * may tick for anyone on the bill, people not on Kaboom included. Each meal that moves is worked out again (Spec §3.5), and
+ * may tick for anyone on the bill, people not on Kabooom included. Each meal that moves is worked out again (Spec §3.5), and
  * ticking nothing takes the person's entry back. The same ticks again change nothing.
  */
 export async function setClaims(db: Db, actor: SessionUser, billId: string, personKey: string, itemIds: readonly string[]): Promise<void> {

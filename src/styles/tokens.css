@@ -1,4 +1,4 @@
-/* The Kaboom palette, sampled from the poster. tests/unit/tokens.test.ts pins every value and its contrast. */
+/* The Kabooom palette, sampled from the poster. tests/unit/tokens.test.ts pins every value and its contrast. */
 :root {
   /* Both are supported: native controls, scrollbars and the page before its styles arrive follow the phone's own setting. */
   color-scheme: light dark;

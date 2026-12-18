@@ -1,30 +1,30 @@
-# Kaboom: bills in other currencies, settled in ringgit
+# Kabooom: bills in other currencies, settled in ringgit
 
-**Status:** agreed in conversation on 6 Dec 2026. The owner chose to convert everything to ringgit ("we settle in RM"), and chose to have Kaboom fill in the day's rate while the payer can change the ringgit amount to match their bank. Items marked *(my call)* are decisions the owner hasn't made; they are for them to overrule.
+**Status:** agreed in conversation on 6 Dec 2026. The owner chose to convert everything to ringgit ("we settle in RM"), and chose to have Kabooom fill in the day's rate while the payer can change the ringgit amount to match their bank. Items marked *(my call)* are decisions the owner hasn't made; they are for them to overrule.
 
 **Builds on:**
-- `2026-11-13-kaboom-bill-split-design.md` ("Bill split §n"): bills, meals, the split, and receipt reading (§8.2).
-- `2026-11-15-kaboom-activity-account-history-design.md` ("Activity §n"): the lines that show amounts.
+- `2026-11-13-kabooom-bill-split-design.md` ("Bill split §n"): bills, meals, the split, and receipt reading (§8.2).
+- `2026-11-15-kabooom-activity-account-history-design.md` ("Activity §n"): the lines that show amounts.
 
 ## 1. Intent
 
-Kaboom assumes every bill is in ringgit. On a trip abroad that breaks: a Swiss hotel receipt (CHF 54.50) was read correctly by the receipt reader and then refused, because Kaboom would only take ringgit. Friends on a trip pay in francs, baht or yen but **settle up with each other in ringgit**. So a bill can be in another currency, Kaboom turns it into ringgit once, and from then on everything works exactly as it does today.
+Kabooom assumes every bill is in ringgit. On a trip abroad that breaks: a Swiss hotel receipt (CHF 54.50) was read correctly by the receipt reader and then refused, because Kabooom would only take ringgit. Friends on a trip pay in francs, baht or yen but **settle up with each other in ringgit**. So a bill can be in another currency, Kabooom turns it into ringgit once, and from then on everything works exactly as it does today.
 
 ## 2. What the owner asked for and decided
 
 1. **Multiple currencies:** "have multiple currencies".
 2. **Decided:** convert everything to ringgit; the group settles in RM. Nobody owes anyone francs.
-3. **Decided:** Kaboom fills in the day's exchange rate, and the person who paid can change the ringgit amount to match what their bank charged, any time before the bill closes.
+3. **Decided:** Kabooom fills in the day's exchange rate, and the person who paid can change the ringgit amount to match what their bank charged, any time before the bill closes.
 4. **Agreed in the playback** (the owner said "looks good"):
    - A currency choice next to the total, ringgit by default, remembering the last currency used in that event *(proposed by me, agreed)*.
    - A photo of a foreign receipt fills in the total and its currency.
    - If no rate can be found, the payer types the ringgit amount *(proposed by me, agreed)*.
-   - On a bill split by meal, everyone enters their meal in the bill's currency, since that's what's on the receipt, and Kaboom converts at the bill's rate *(proposed by me, agreed)*.
+   - On a bill split by meal, everyone enters their meal in the bill's currency, since that's what's on the receipt, and Kabooom converts at the bill's rate *(proposed by me, agreed)*.
    - After that, everything is ringgit: shares, what you owe, payments, reminders, History. A foreign bill also shows its original amount on its page and in its Activity lines.
 
 ## 3. Goals, non-goals and anti-goals
 
-**Goal:** a bill in any of the supported currencies can be added, split, closed and settled by phone or desktop, working without JavaScript like the rest of Kaboom, and a ringgit bill behaves exactly as before.
+**Goal:** a bill in any of the supported currencies can be added, split, closed and settled by phone or desktop, working without JavaScript like the rest of Kabooom, and a ringgit bill behaves exactly as before.
 
 **Non-goals**
 - Currencies beyond the ones in §6.1.
@@ -35,7 +35,7 @@ Kaboom assumes every bill is in ringgit. On a trip abroad that breaks: a Swiss h
 - Converting "How to pay me" or anything else that isn't a bill.
 
 **Anti-goals** (failures even if it technically works)
-- **A foreign amount added into a ringgit sum.** Everything Kaboom adds up (Home, event totals, History, shares) must stay ringgit.
+- **A foreign amount added into a ringgit sum.** Everything Kabooom adds up (Home, event totals, History, shares) must stay ringgit.
 - **An amount wrong by a factor of 1,000.** "50.000" on an Indonesian receipt is fifty thousand, not fifty.
 - **A rate that moves under people's feet.** The rate suggests the ringgit amount once. After that the stored ringgit amount changes only when the payer or organiser edits it.
 - **Passing the rate off as what the bank charged.** The form says where the rate comes from and when, and invites the payer to change it.
@@ -83,7 +83,7 @@ Rates come from the **Frankfurter** service (free, no key; it republishes the Eu
 ### 6.2 The rate
 
 - **Source:** the Frankfurter service's latest rates, published each working day (on a weekend, the last working day's). A rate is ringgit per one unit of the currency; at about five significant digits it stays accurate to the sen even for rupiah.
-- **Asked of Kaboom, not the service:** the browser asks `/api/rates` (signed-in people only), so the service never sees who is asking and Kaboom can keep the answer for an hour for everyone. The answer is the rate and its date, or "unavailable".
+- **Asked of Kabooom, not the service:** the browser asks `/api/rates` (signed-in people only), so the service never sees who is asking and Kabooom can keep the answer for an hour for everyone. The answer is the rate and its date, or "unavailable".
 - **Time limit** of a few seconds and no retry; the fallback is §6.3's.
 - **Rounding:** the ringgit amount is the foreign amount × the rate, rounded to the nearest sen.
 
@@ -100,7 +100,7 @@ In ringgit   RM [267.30]
 ```
 
 - **With JavaScript:** the box fills in when the currency or total changes, until the person types in it themselves; after that it is left alone, except that choosing a different currency starts it afresh.
-- **Without JavaScript, or if it was left empty:** on save, Kaboom looks up the rate itself.
+- **Without JavaScript, or if it was left empty:** on save, Kabooom looks up the rate itself.
 - **If no rate can be found:** the form comes back holding everything typed, with this beside "In ringgit": "Couldn't look up today's rate. Type the amount in ringgit."
 - **Checks:** the ringgit amount is at least RM 0.01 and within the existing limit (RM 99,999.99); the foreign total is above zero.
 - **Who:** whoever can add a bill today.
@@ -140,7 +140,7 @@ In ringgit   RM [267.30]
 
 - The reader is asked for the currency as an ISO code and returns the total in that currency's units with its code.
 - **A supported currency:** fills the Total and the currency choice (and so the ringgit amount), and the shop's name: "Read CHF 54.50 at Berghotel Grosse Scheidegg. Check it before saving."
-- **A currency not on the list:** nothing is filled in and the form says "This receipt is in NOK, which Kaboom can't convert yet. Type the total in ringgit." (This replaces today's misleading "Couldn't read this receipt" for that case.)
+- **A currency not on the list:** nothing is filled in and the form says "This receipt is in NOK, which Kabooom can't convert yet. Type the total in ringgit." (This replaces today's misleading "Couldn't read this receipt" for that case.)
 - **Not a receipt, or no usable total:** "Couldn't read this receipt — type the total." as today.
 
 ### 6.8 Copy (new strings)
@@ -150,7 +150,7 @@ In ringgit   RM [267.30]
 | Add and edit bill | "In ringgit" · "Today's rate: 1 CHF = RM 4.9046 (European Central Bank, 4 Dec). Change it to what your bank charged." · "Couldn't look up today's rate. Type the amount in ringgit." |
 | Meals | "Your meal (CHF)" |
 | Bill page | "CHF 54.50 · RM 267.30" · "1 CHF = RM 4.9046" · "Your share RM 98.09 · from your meal of CHF 20.00" |
-| Receipt | "This receipt is in NOK, which Kaboom can't convert yet. Type the total in ringgit." |
+| Receipt | "This receipt is in NOK, which Kabooom can't convert yet. Type the total in ringgit." |
 | Activity | the lines in §6.6 |
 
 ## 7. Order of work (each part ships live when its tests pass)

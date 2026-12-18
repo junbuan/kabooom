@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { AINA, expectAccessible } from './helpers';
 
-/** "Add to home screen": offered where the browser can install Kaboom, never forced. */
+/** "Add to home screen": offered where the browser can install Kabooom, never forced. */
 
 test.use({ storageState: AINA });
 
@@ -18,7 +18,7 @@ async function browserOffers(page: Page) {
 
 test('Home offers it once the browser does, and "Not now" keeps it away', async ({ page }) => {
   await page.goto('/');
-  const card = page.getByRole('region', { name: 'Keep Kaboom on your home screen' });
+  const card = page.getByRole('region', { name: 'Keep Kabooom on your home screen' });
   // Nothing to offer until the browser says it can.
   await expect(card).toBeHidden();
   await browserOffers(page);
@@ -34,7 +34,7 @@ test('Home offers it once the browser does, and "Not now" keeps it away', async 
 
 test('the Account page always says how, and asks the browser when tapped', async ({ page }) => {
   await page.goto('/account');
-  const card = page.getByRole('region', { name: 'Keep Kaboom on your home screen' });
+  const card = page.getByRole('region', { name: 'Keep Kabooom on your home screen' });
   await expect(card).toBeHidden();
   await browserOffers(page);
   await expect(card).toBeVisible();
@@ -51,7 +51,7 @@ test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
   test('there is nothing to offer, and nothing in the way', async ({ page }) => {
     await page.goto('/account');
-    await expect(page.getByRole('region', { name: 'Keep Kaboom on your home screen' })).toBeHidden();
+    await expect(page.getByRole('region', { name: 'Keep Kabooom on your home screen' })).toBeHidden();
     await expect(page.getByRole('link', { name: 'Edit profile' })).toBeVisible();
   });
 });

@@ -4,7 +4,7 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { createDb, type Db } from '../../../src/lib/db/client';
 
 /** A Postgres login that may create databases. scripts/setup-test-db.sh creates the default one. */
-const ADMIN_URL = process.env.TEST_DATABASE_URL ?? 'postgres://kaboom:kaboom@localhost:5432/postgres';
+const ADMIN_URL = process.env.TEST_DATABASE_URL ?? 'postgres://kabooom:kabooom@localhost:5432/postgres';
 
 export interface TestDb {
   url: string;
@@ -26,7 +26,7 @@ async function admin(sql: string): Promise<void> {
 
 /** Creates a database of its own for one test file, with every migration applied. */
 export async function createTestDb(): Promise<TestDb> {
-  const name = `kaboom_test_${randomBytes(4).toString('hex')}`;
+  const name = `kabooom_test_${randomBytes(4).toString('hex')}`;
   await admin(`CREATE DATABASE ${name}`);
   const url = new URL(ADMIN_URL);
   url.pathname = `/${name}`;

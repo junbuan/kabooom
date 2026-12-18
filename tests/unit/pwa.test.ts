@@ -19,7 +19,7 @@ function pngSize(path: string): [number, number] {
 
 describe('the web manifest', () => {
   it('names the app, opens it at Home, and wears the page colours', () => {
-    expect(manifest).toMatchObject({ name: 'Kaboom', short_name: 'Kaboom', start_url: '/', scope: '/', display: 'standalone' });
+    expect(manifest).toMatchObject({ name: 'Kabooom', short_name: 'Kabooom', start_url: '/', scope: '/', display: 'standalone' });
     expect(manifest.background_color.toUpperCase()).toBe(bg.toUpperCase());
     expect(manifest.theme_color.toUpperCase()).toBe(bg.toUpperCase());
     // The tab bar colour in the page head says the same.
@@ -145,41 +145,41 @@ describe('the service worker', () => {
   it('keeps the offline page when it is installed, and nothing else', async () => {
     const worker = loadWorker(online);
     await worker.lifecycle('install');
-    expect([...worker.caches.keys()]).toEqual(['kaboom-offline-3']);
-    expect([...worker.caches.get('kaboom-offline-3')!.keys()]).toEqual(['/offline.html']);
+    expect([...worker.caches.keys()]).toEqual(['kabooom-offline-3']);
+    expect([...worker.caches.get('kabooom-offline-3')!.keys()]).toEqual(['/offline.html']);
     expect(worker.self.skipWaiting).toHaveBeenCalled();
   });
 
   it('drops what an older version kept, and takes over the open pages', async () => {
-    const worker = loadWorker(online, { 'kaboom-offline-3': ['/offline.html'], 'old-pages': ['/events'] });
+    const worker = loadWorker(online, { 'kabooom-offline-3': ['/offline.html'], 'old-pages': ['/events'] });
     await worker.lifecycle('activate');
-    expect([...worker.caches.keys()]).toEqual(['kaboom-offline-3']);
+    expect([...worker.caches.keys()]).toEqual(['kabooom-offline-3']);
     expect(worker.self.clients.claim).toHaveBeenCalled();
   });
 
   it('lets a page that loads come from the network, and keeps no copy of it', async () => {
-    const worker = loadWorker(online, { 'kaboom-offline-3': ['/offline.html'] });
+    const worker = loadWorker(online, { 'kabooom-offline-3': ['/offline.html'] });
     const answer = await worker.request({ mode: 'navigate', method: 'GET', url: 'http://localhost/events/abc' });
     expect(await answer!.text()).toBe('network http://localhost/events/abc');
     expect(worker.puts).toEqual([]);
-    expect([...worker.caches.get('kaboom-offline-3')!.keys()]).toEqual(['/offline.html']);
+    expect([...worker.caches.get('kabooom-offline-3')!.keys()]).toEqual(['/offline.html']);
   });
 
   it('shows the offline page when a page cannot be fetched', async () => {
-    const worker = loadWorker(offline, { 'kaboom-offline-3': ['/offline.html'] });
+    const worker = loadWorker(offline, { 'kabooom-offline-3': ['/offline.html'] });
     const answer = await worker.request({ mode: 'navigate', method: 'GET' });
     expect(await answer!.text()).toBe('kept /offline.html');
   });
 
   it("does not hide the site's own error pages behind the offline one: a 500 is still a 500", async () => {
-    const worker = loadWorker(async () => new Response('Something went wrong', { status: 500 }), { 'kaboom-offline-3': ['/offline.html'] });
+    const worker = loadWorker(async () => new Response('Something went wrong', { status: 500 }), { 'kabooom-offline-3': ['/offline.html'] });
     const answer = await worker.request({ mode: 'navigate', method: 'GET' });
     expect(answer!.status).toBe(500);
     expect(await answer!.text()).toBe('Something went wrong');
   });
 
   it('leaves everything that is not a page being opened to the browser', async () => {
-    const worker = loadWorker(offline, { 'kaboom-offline-3': ['/offline.html'] });
+    const worker = loadWorker(offline, { 'kabooom-offline-3': ['/offline.html'] });
     // A script, a photo or a background request; and a form that was sent, which the browser can bring back to what was typed.
     expect(await worker.request({ mode: 'cors', method: 'GET' })).toBeNull();
     expect(await worker.request({ mode: 'no-cors', method: 'GET' })).toBeNull();

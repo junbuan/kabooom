@@ -39,8 +39,8 @@ const features: { icon: IconName; title: string; text: string }[] = [
   { icon: 'users', title: "Who's coming", text: "Friends answer Going, Maybe or Can't go in a tap, and you see everyone's answer at a glance." },
   { icon: 'calendar', title: 'Pick a date together', text: 'Add a few dates, everyone ticks the ones they can make, then you pick one.' },
   { icon: 'receipt', title: 'Split the bill', text: 'Snap the receipt and everyone enters what they ate, or ticks the dishes they had. Service charge and tax are shared to the sen.' },
-  { icon: 'check-circle', title: 'Settle up', text: "See what you owe and how to pay. Tap I've paid, with a photo of the transfer if you like, and the payer confirms. Kaboom emails reminders to anyone who still owes." },
-  { icon: 'bell', title: 'Notifications', text: "See what's waiting on you and what your friends did, and sort it out right there. Kaboom emails you when a date is picked or a bill closes, and works from your home screen." },
+  { icon: 'check-circle', title: 'Settle up', text: "See what you owe and how to pay. Tap I've paid, with a photo of the transfer if you like, and the payer confirms. Kabooom emails reminders to anyone who still owes." },
+  { icon: 'bell', title: 'Notifications', text: "See what's waiting on you and what your friends did, and sort it out right there. Kabooom emails you when a date is picked or a bill closes, and works from your home screen." },
 ];
 ---
 {user ? (
@@ -108,7 +108,7 @@ const features: { icon: IconName; title: string; text: string }[] = [
         <div class="hero-copy">
           {/* The spaces live inside the separators: Astro drops whitespace-only gaps between elements. */}
           <h1 class="tagline"><span class="t1">Plan it</span><span class="dot"> · </span><span class="t2">Split it</span><span class="dot"> · </span><span class="t3">Settle it</span></h1>
-          <p class="pitch">Kaboom is a free app that helps friends plan outings, split the bill to the sen and settle up.</p>
+          <p class="pitch">Kabooom is a free app that helps friends plan outings, split the bill to the sen and settle up.</p>
           <div class="landing-cta">
             <a class="btn" href="/signin" data-lift>Get started, it's free</a>
             <p class="landing-note">{signInWays} <a href="/signin">Already have an account? Sign in</a></p>
@@ -116,7 +116,7 @@ const features: { icon: IconName; title: string; text: string }[] = [
         </div>
         <SplitDemo />
       </header>
-      <ul class="features" aria-label="What Kaboom does">
+      <ul class="features" aria-label="What Kabooom does">
         {features.map(feature => (
           <li class="feature">
             <Icon name={feature.icon} class="feature-icon" />
@@ -127,7 +127,7 @@ const features: { icon: IconName; title: string; text: string }[] = [
       </ul>
       {/* The page used to end after the last blurb with nowhere to go: the way in is here again, for someone who has read it all. */}
       <section class="landing-end" aria-labelledby="landing-end-heading">
-        <h2 id="landing-end-heading">Plan the next one in Kaboom</h2>
+        <h2 id="landing-end-heading">Plan the next one in Kabooom</h2>
         <p>Free, and it takes a minute to start.</p>
         <div class="landing-cta">
           <a class="btn" href="/signin" data-lift>Get started, it's free</a>

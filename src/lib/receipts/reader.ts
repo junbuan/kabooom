@@ -4,7 +4,7 @@ import { createGeminiReader } from './gemini';
 
 /**
  * What a receipt says: the amount payable in the smallest unit of its currency (sen for ringgit, cents for francs, whole
- * yen), which is a currency Kaboom lists, and the shop's name when it could be read.
+ * yen), which is a currency Kabooom lists, and the shop's name when it could be read.
  */
 export interface ReceiptReading {
   total: number;
@@ -24,7 +24,7 @@ export interface ItemsReading {
   items: { name: string; amountMinor: number }[];
 }
 
-/** A receipt in a currency Kaboom has no rate for: said so, rather than guessed at. */
+/** A receipt in a currency Kabooom has no rate for: said so, rather than guessed at. */
 export interface UnsupportedReading {
   unsupportedCurrency: string;
 }

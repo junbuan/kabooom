@@ -16,7 +16,7 @@ export function daysAhead(days: number, from = new Date()): string {
 /** The day of Steamboat Night, the event the helpers create: 60 days from today. */
 export const EVENT_DATE = daysAhead(60);
 
-/** How Kaboom writes an event's time for these When fields, so a test can expect it on any day. */
+/** How Kabooom writes an event's time for these When fields, so a test can expect it on any day. */
 export function writtenWhen(fields: Partial<WhenFields>): string {
   const read = parseEventWhen({ startDate: '', startTime: '', endDate: '', endTime: '', ...fields }, new Date());
   if (!read.ok) throw new Error(`Not a valid When: ${JSON.stringify(read.errors)}`);

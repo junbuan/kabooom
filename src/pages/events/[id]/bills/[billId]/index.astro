@@ -97,7 +97,7 @@ const myShareLine = myShare ? shareStatusLine(myShare, bill.payer.name) : null;
 const others = bill.people.filter(person => !person.isYou);
 // Payment details start open where you still have something to pay.
 const payDetailsOpen = myShare !== null && myShare.paymentStatus !== 'paid';
-// Closed, run by you, with someone on Kaboom still to be reminded: Remind everyone unpaid (review suggestion 4).
+// Closed, run by you, with someone on Kabooom still to be reminded: Remind everyone unpaid (review suggestion 4).
 const canRemindAll = !open && bill.canManage && bill.people.some(person =>
   !person.isGuest && !person.isYou && !person.isPayer && person.share?.paymentStatus === 'owed' && person.share.amountSen > 0);
 // Closed, run by you, and no longer reopenable: someone has paid (or says so). Say so, and how to add what was missed (review F1).
@@ -204,7 +204,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
             <button class="link-btn" type="submit">{you.status === 'not_on_bill' ? 'Put me back' : "I'm not on this bill"}</button>
           </form>
         )}
-        {/* Whether to type the service charge and tax in: no, Kaboom adds each person's share (review #7). */}
+        {/* Whether to type the service charge and tax in: no, Kabooom adds each person's share (review #7). */}
         {showMealForm && <p class="field-hint entry-note" id="meal-hint">{mealHint(bill)} <a href="/help#splitting">How splitting works</a></p>}
         {estimate !== null && <p class="your-estimate entry-note">{mealEstimateLine(estimate)}</p>}
       </section>
@@ -359,7 +359,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                         <input type="hidden" name="expected" value={person.mealSen} />
                         <button class="btn small" type="submit">Approve</button>
                       </form>
-                      {/* Someone not on Kaboom can't change their own meal, so there's nothing to send back to. */}
+                      {/* Someone not on Kabooom can't change their own meal, so there's nothing to send back to. */}
                       {!person.isGuest && <form class="send-back" method="POST" action={act}>
                         <input type="hidden" name="op" value="sendBack" />
                         <input type="hidden" name="billId" value={bill.id} />
@@ -505,7 +505,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                           <input type="hidden" name="personKey" value={person.key} />
                           <button class="btn secondary small" type="submit">Mark paid</button>
                         </form>
-                        {/* Someone on Kaboom who still owes can be reminded by email now, once a day (spec §6.4). */}
+                        {/* Someone on Kabooom who still owes can be reminded by email now, once a day (spec §6.4). */}
                         {!person.isGuest && !person.isYou && (
                           <form method="POST" action={act}>
                             <input type="hidden" name="op" value="remind" />
@@ -548,7 +548,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                     )}
                   </span>
                 )}
-                {/* Someone not on Kaboom has no address here: a message to copy into their chat (review suggestion 4). Someone on Kaboom can be sent the same by WhatsApp, as well as being reminded by email. */}
+                {/* Someone not on Kabooom has no address here: a message to copy into their chat (review suggestion 4). Someone on Kabooom can be sent the same by WhatsApp, as well as being reminded by email. */}
                 {bill.canManage && !person.isYou && !person.isPayer && person.share.paymentStatus === 'owed' && person.share.amountSen > 0 && (() => {
                   const text = guestMessage({ name: person.name, billDescription: bill.description, eventTitle: bill.eventTitle, amountSen: person.share.amountSen, payerName: bill.payer.name, payDetails: bill.payer.payDetails, made: person.parts ? sharePartsText(person.parts, bill.leftover) : undefined });
                   return (
@@ -595,7 +595,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
 
     {manage && (
       <form class="guest-form" method="POST" action={act} aria-labelledby="guest-heading">
-        <h2 id="guest-heading">Add someone not on Kaboom</h2>
+        <h2 id="guest-heading">Add someone not on Kabooom</h2>
         <input type="hidden" name="op" value="addGuest" />
         <input type="hidden" name="billId" value={bill.id} />
         <div class="field-pair">

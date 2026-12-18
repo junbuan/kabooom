@@ -1,4 +1,4 @@
-# Kaboom: a way out of the receipt photo, a way back from an event, and two ways to add a photo
+# Kabooom: a way out of the receipt photo, a way back from an event, and two ways to add a photo
 
 2026-12-12. Approved by the owner in conversation ("Run it") after this design was put to them. Size: a small change (three screens, one new script, no database change). The code goes on the branch `claude/photo-viewer-and-back-link`; nothing is merged to `main`.
 
@@ -10,7 +10,7 @@ The owner asked for three things:
 2. A **button back to the Events tab** from an event opened out of it.
 3. On **Add a bill**, a photo area that offers **take a photo** or **pick a picture from the gallery**.
 
-Why (my reading, put to the owner and not corrected): Kaboom is installed on the home screen (`public/manifest.webmanifest` says `"display": "standalone"`), where there is no browser back button. A bare receipt image and the event page are dead ends there, and the plain file picker does not make it obvious that the camera is an option: what a phone offers for `accept="image/*"` is up to the phone and browser.
+Why (my reading, put to the owner and not corrected): Kabooom is installed on the home screen (`public/manifest.webmanifest` says `"display": "standalone"`), where there is no browser back button. A bare receipt image and the event page are dead ends there, and the plain file picker does not make it obvious that the camera is an option: what a phone offers for `accept="image/*"` is up to the phone and browser.
 
 ## Goals, non-goals, anti-goals
 
@@ -36,7 +36,7 @@ Why (my reading, put to the owner and not corrected): Kaboom is installed on the
 
 ## What exists today
 
-- **Bill page** (`src/pages/events/[id]/bills/[billId]/index.astro`): "Receipt photo" is `<a href=".../photo" data-astro-reload>`. The route (`photo.ts`, members only) answers with the image bytes, so the photo opens as a bare image with no Kaboom page around it. There is nothing to put an X on.
+- **Bill page** (`src/pages/events/[id]/bills/[billId]/index.astro`): "Receipt photo" is `<a href=".../photo" data-astro-reload>`. The route (`photo.ts`, members only) answers with the image bytes, so the photo opens as a bare image with no Kabooom page around it. There is nothing to put an X on.
 - **Event page** (`src/pages/events/[id]/index.astro`): no back link. The bill pages and History each have a `.back-link` ("‹ Parent"); the event page has only the Events item in the nav.
 - **Photo field** (`src/components/BillForm.astro`, `src/scripts/receipt.ts`): one `<input type="file" name="photo" accept="image/*">`. `initReceiptForm` shrinks the pick to under 1 MiB, puts it back in the input, and asks the scan route to read it.
 

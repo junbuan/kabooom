@@ -4,7 +4,7 @@ import { noticeEmail } from '../../src/lib/mail/templates';
 
 /** What each notice says to the person who gets it (review #1). */
 
-const BASE = 'https://kaboom.example';
+const BASE = 'https://kabooom.example';
 const base = { eventId: 'e1', actorUserId: 'u-aina', actorName: 'Aina', eventTitle: 'Steamboat Night', to: ['u-fariq'] };
 
 describe('noticeMessage', () => {
@@ -14,7 +14,7 @@ describe('noticeMessage', () => {
       subject: 'Steamboat Night: the date is Sat, 13 Mar 2027',
       headline: 'Aina picked the date for Steamboat Night.',
       lines: ["It's Sat, 13 Mar 2027."],
-      link: 'https://kaboom.example/events/e1',
+      link: 'https://kabooom.example/events/e1',
       linkLabel: 'View event',
     });
   });
@@ -25,7 +25,7 @@ describe('noticeMessage', () => {
       subject: 'Steamboat Night: an update from Aina',
       headline: 'Aina posted an update on Steamboat Night.',
       lines: ['We meet at the lobby at 6:45.', 'Bring a jacket.'],
-      link: 'https://kaboom.example/events/e1',
+      link: 'https://kabooom.example/events/e1',
       linkLabel: 'View event',
     });
   });
@@ -50,7 +50,7 @@ describe('noticeMessage', () => {
     const message = noticeMessage({ ...base, kind: 'event_cancelled' }, 'u-fariq', BASE);
     expect(message.subject).toBe('Steamboat Night was cancelled');
     expect(message.headline).toBe('Aina cancelled Steamboat Night.');
-    expect(message.lines).toEqual(['If it has bills, you can still settle them in Kaboom.']);
+    expect(message.lines).toEqual(['If it has bills, you can still settle them in Kabooom.']);
   });
 
   it('tells a new organiser what that means', () => {
@@ -67,7 +67,7 @@ describe('noticeMessage', () => {
     const fariq = noticeMessage(closed, 'u-fariq', BASE, 'DuitNow 012-345 6789');
     expect(fariq.subject).toBe('Haidilao SS15: you owe RM 59.89');
     expect(fariq.lines).toEqual(['You owe Aina RM 59.89.', 'How to pay Aina: DuitNow 012-345 6789']);
-    expect(fariq.link).toBe('https://kaboom.example/events/e1/bills/b1');
+    expect(fariq.link).toBe('https://kabooom.example/events/e1/bills/b1');
     const mei = noticeMessage(closed, 'u-mei', BASE);
     expect(mei.subject).toBe('Haidilao SS15: you owe RM 47.91');
     expect(mei.lines).toEqual(['You owe Aina RM 47.91.']);
@@ -89,17 +89,17 @@ describe('noticeMessage', () => {
 });
 
 describe('noticeEmail', () => {
-  const input = { subject: 'Steamboat Night changed', headline: 'Aina changed Steamboat Night.', lines: ['Place: A → B'], link: 'https://kaboom.example/events/e1', linkLabel: 'View event' };
+  const input = { subject: 'Steamboat Night changed', headline: 'Aina changed Steamboat Night.', lines: ['Place: A → B'], link: 'https://kabooom.example/events/e1', linkLabel: 'View event' };
 
   it('has the same words in plain text and HTML, and how to turn these emails off', () => {
-    const email = noticeEmail({ ...input, accountLink: 'https://kaboom.example/account' });
+    const email = noticeEmail({ ...input, accountLink: 'https://kabooom.example/account' });
     expect(email.subject).toBe('Steamboat Night changed');
     expect(email.text).toBe(
-      'Aina changed Steamboat Night.\n\nPlace: A → B\n\nView event: https://kaboom.example/events/e1\n\nTurn these emails off on your Account page: https://kaboom.example/account\n',
+      'Aina changed Steamboat Night.\n\nPlace: A → B\n\nView event: https://kabooom.example/events/e1\n\nTurn these emails off on your Account page: https://kabooom.example/account\n',
     );
     expect(email.html).toContain('Aina changed Steamboat Night.');
-    expect(email.html).toContain('href="https://kaboom.example/events/e1"');
-    expect(email.html).toContain('href="https://kaboom.example/account"');
+    expect(email.html).toContain('href="https://kabooom.example/events/e1"');
+    expect(email.html).toContain('href="https://kabooom.example/account"');
   });
 
   it('leaves out the opt-out line for something a friend sent on purpose', () => {

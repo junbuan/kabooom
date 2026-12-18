@@ -25,7 +25,7 @@ const day = (startDate: string) => ({ startDate, startTime: '', endDate: '', end
 const sent: MailMessage[] = [];
 const mailer: Mailer = { kind: 'capture', async send(message) { sent.push(message); } };
 const broken: Mailer = { kind: 'capture', async send() { throw new Error('SMTP is down'); } };
-const deps = (using: Mailer = mailer) => ({ db: t.db, mailer: using, baseUrl: 'https://kaboom.example' });
+const deps = (using: Mailer = mailer) => ({ db: t.db, mailer: using, baseUrl: 'https://kabooom.example' });
 beforeEach(() => { sent.length = 0; });
 const to = () => sent.map(message => message.to).sort();
 
@@ -107,8 +107,8 @@ describe('deliverNotices', () => {
     await deliverNotices(deps(), [{ ...base([aina, fariq, mei, fariq], eventId, aina.id, 'Aina'), kind: 'date_picked', when: 'Sat, 6 Mar 2027' }]);
     expect(to()).toEqual([fariq.email, mei.email].sort());
     expect(sent[0].subject).toBe('Steamboat Night: the date is Sat, 6 Mar 2027');
-    expect(sent[0].text).toContain('https://kaboom.example/events/' + eventId);
-    expect(sent[0].text).toContain('Turn these emails off on your Account page: https://kaboom.example/account');
+    expect(sent[0].text).toContain('https://kabooom.example/events/' + eventId);
+    expect(sent[0].text).toContain('Turn these emails off on your Account page: https://kabooom.example/account');
 
     const log = await t.db.select().from(emailLog).where(eq(emailLog.participantId, pid(fariq)));
     expect(log).toEqual([expect.objectContaining({ kind: 'notice', toEmail: fariq.email, sentBy: aina.id, status: 'sent', error: null })]);

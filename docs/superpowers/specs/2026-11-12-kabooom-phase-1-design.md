@@ -1,4 +1,4 @@
-# Kaboom — Phase 1 design: accounts, events, invites and RSVP
+# Kabooom — Phase 1 design: accounts, events, invites and RSVP
 
 - **Date:** 2026-11-12
 - **Status:** Awaiting owner review
@@ -6,9 +6,9 @@
 
 ## 1. Summary
 
-Kaboom (first pitched as "Kaboona") is a free web app that helps friends organise outings: plan it, split it, settle it.
+Kabooom (first pitched as "Kaboona") is a free web app that helps friends organise outings: plan it, split it, settle it.
 
-Phase 1 builds the base that every later phase hangs off: the Kaboom look and motion, sign-in, events, email invitations, RSVP and the member list.
+Phase 1 builds the base that every later phase hangs off: the Kabooom look and motion, sign-in, events, email invitations, RSVP and the member list.
 
 **The loop Phase 1 must make work, on a phone, on free hosting tiers:**
 
@@ -28,7 +28,7 @@ Phase 1 builds the base that every later phase hangs off: the Kaboom look and mo
 - Bill splitting with receipt scanning and organiser approval (Phase 2, see Roadmap).
 - From the pitch: date polling, RSVP and attendance tracking, receipt scanning and expense splitting, automatic payment reminders.
 - It is a **real app for friends and classmates**: real logins, real invitation emails. Reliability and low running cost matter most.
-- The product is named **Kaboom**.
+- The product is named **Kabooom**.
 
 ### 2.2 Decisions made during design
 
@@ -51,7 +51,7 @@ Phase 1 builds the base that every later phase hangs off: the Kaboom look and mo
 - Mobile-first responsive web app, deployed on Vercel.
 - Users are in Malaysia. Later phases use MYR.
 - English only.
-- Visual identity comes from the Kaboona poster (palette, typeface, three-circle logo) with the wordmark changed to "Kaboom", written without an exclamation mark.
+- Visual identity comes from the Kaboona poster (palette, typeface, three-circle logo) with the wordmark changed to "Kabooom", written without an exclamation mark.
 
 ## 3. Roadmap
 
@@ -177,7 +177,7 @@ All ids are text. Timestamps are `timestamptz` in UTC.
 
 ### 6.1 Sign-in tables
 
-`user`, `session`, `account`, `verification` and `rate_limit` have the columns the sign-in library requires. They are declared in `db/schema.ts` so that one migration system owns every table. Kaboom reads `user.id`, `user.name`, `user.email` and `user.image`.
+`user`, `session`, `account`, `verification` and `rate_limit` have the columns the sign-in library requires. They are declared in `db/schema.ts` so that one migration system owns every table. Kabooom reads `user.id`, `user.name`, `user.email` and `user.image`.
 
 ### 6.2 `events`
 
@@ -294,7 +294,7 @@ Indexes: `(sent_by, created_at)`; `(to_email, created_at)`. The log enforces the
 
 A submission with more than 20 addresses is refused whole, as a `Validation` error on the invite box.
 
-If the address already belongs to a Kaboom account, the new row is attached to that account immediately. The event then appears in that person's Invitations even if they never open the email.
+If the address already belongs to a Kabooom account, the new row is attached to that account immediately. The event then appears in that person's Invitations even if they never open the email.
 
 Emails are sent during the request, three at a time. A failed send leaves the row in place with `send_status: failed`.
 
@@ -313,7 +313,7 @@ Emails are sent during the request, three at a time. A failed send leaves the ro
 
 Attaching is a single conditional update (`… WHERE user_id IS NULL`), so two people opening the same link at once cannot both be attached.
 
-**`linkInvitesForUser(user)`.** For every unattached row whose `email` equals the user's email: attach it to the user, or delete it if the user is already in that event. Every Kaboom account has a proven email (section 8), so this is safe.
+**`linkInvitesForUser(user)`.** For every unattached row whose `email` equals the user's email: attach it to the user, or delete it if the user is already in that event. Every Kabooom account has a proven email (section 8), so this is safe.
 
 **Limits**
 
@@ -356,9 +356,9 @@ A send that failed, or one still `pending` after two minutes, can be retried at 
 - **Avatar.** The Google picture when there is one; otherwise the first letter of the name on a palette colour.
 - **Account page.** Change the display name, see the email address, sign out.
 
-The sign-in page and the Sign out button use the sign-in library's browser client — send a code, verify a code, start Google sign-in, sign out — so they need JavaScript. Every other form in Kaboom is a plain form post.
+The sign-in page and the Sign out button use the sign-in library's browser client — send a code, verify a code, start Google sign-in, sign out — so they need JavaScript. Every other form in Kabooom is a plain form post.
 
-Kaboom wraps the library's send-code endpoint. Left alone, the library reports success even when the email could not be sent, and it replaces the stored code before sending. The wrapper checks the per-address limits before the library runs, so a refused request never invalidates the code already in the inbox, and it turns a failed send into an error the visitor sees.
+Kabooom wraps the library's send-code endpoint. Left alone, the library reports success even when the email could not be sent, and it replaces the stored code before sending. The wrapper checks the per-address limits before the library runs, so a refused request never invalidates the code already in the inbox, and it turns a failed send into an error the visitor sees.
 
 **Code-sending limits**
 
@@ -382,7 +382,7 @@ The capture transport is chosen only when `MAIL_CAPTURE_DIR` is set; otherwise S
 
 | Email | Subject | Body |
 |---|---|---|
-| Sign-in code | `<code> is your Kaboom sign-in code` | The code, that it expires in 10 minutes, and that it can be ignored if unrequested |
+| Sign-in code | `<code> is your Kabooom sign-in code` | The code, that it expires in 10 minutes, and that it can be ignored if unrequested |
 | Invitation | `<host> invited you to <title>` | Host's name, title, category, date and time in Malaysia time, location, a "View invitation" button linking to `/invite/<token>`, and a line saying it can be ignored if unexpected |
 
 Emails have an HTML part and a plain-text part, use inline styles and load no remote images.
@@ -490,7 +490,7 @@ Sampled from the poster. Values may be nudged to pass the automated contrast che
 
 ### 11.3 Logo
 
-An inline SVG of the poster's three overlapping circles — tan `#CCB496`, khaki `#7E785A`, and olive `#605C42` with a tan ring — beside the wordmark "Kaboom" in Bree Serif, coloured `--brand`. The favicon is the three circles alone.
+An inline SVG of the poster's three overlapping circles — tan `#CCB496`, khaki `#7E785A`, and olive `#605C42` with a tan ring — beside the wordmark "Kabooom" in Bree Serif, coloured `--brand`. The favicon is the three circles alone.
 
 ### 11.4 Layout
 
@@ -577,7 +577,7 @@ Each ink must reach at least 3:1 contrast against its tint. A unit test checks e
 - **Forged form posts are refused.** Astro's origin check stays on, the sign-in library applies its own, and every change is a POST.
 - **Redirects** after sign-in go only to paths on this site.
 - **User text is never rendered as HTML.**
-- **Limits** on invitations and sign-in codes stop Kaboom being used to send spam.
+- **Limits** on invitations and sign-in codes stop Kabooom being used to send spam.
 - **Secrets** live in environment variables. `.env` is git-ignored; `.env.example` lists the names.
 - **Search engines** may index the landing page only.
 
@@ -604,7 +604,7 @@ Google sign-in needs a real Google account and cannot be automated. It is verifi
 | `BETTER_AUTH_URL` | The site's public address; also used to build links in emails |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in; optional outside production |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | Email sending |
-| `MAIL_FROM` | The From line, for example `Kaboom <kaboom.app.mail@gmail.com>` |
+| `MAIL_FROM` | The From line, for example `Kabooom <kaboom.app.mail@gmail.com>` |
 | `MAIL_CAPTURE_DIR` | Development and tests only: switches to the capture transport |
 
 ### 17.2 What the owner sets up once
@@ -621,11 +621,11 @@ The README gives step-by-step instructions. All of it is free.
 
 - The Vercel build command runs the database migrations and then builds the site, so the tables always match the code.
 - Limits worth knowing: a Gmail account can send roughly 500 emails a day; Neon's free database sleeps when idle and wakes on the next visit.
-- Vercel's free plan is, as far as is known at the time of writing, for non-commercial use. That suits an app for friends; check Vercel's terms before Kaboom charges money.
+- Vercel's free plan is, as far as is known at the time of writing, for non-commercial use. That suits an app for friends; check Vercel's terms before Kabooom charges money.
 
 ## 18. Code carried over from the personal site
 
-Files are copied from `junbuan/personal_website` and adapted; Kaboom does not depend on that repository.
+Files are copied from `junbuan/personal_website` and adapted; Kabooom does not depend on that repository.
 
 | From | To | Change |
 |---|---|---|
@@ -634,15 +634,15 @@ Files are copied from `junbuan/personal_website` and adapted; Kaboom does not de
 | `src/scripts/morph.ts` | same | None; the keys in the markup become `event-<id>` |
 | `src/scripts/swap.ts` | same | None |
 | `src/scripts/back.ts`, `BackButton.astro` | same | The fallback list is `/` |
-| `src/scripts/rail.ts` | same | Kaboom's three nav items; no theme button |
+| `src/scripts/rail.ts` | same | Kabooom's three nav items; no theme button |
 | `src/scripts/rail-icons.ts` | `src/scripts/icon-motion.ts` | Keyed by icon name instead of nav section; adds the plus icon and ten category motions |
-| `src/scripts/main.ts` | same | Wires only what Kaboom uses |
+| `src/scripts/main.ts` | same | Wires only what Kabooom uses |
 | `src/components/Icon.astro` | same | Keeps the format; new icon set |
 | `src/components/Rail.astro` | same | Three items; bottom pill on narrow screens; theme toggle removed |
 | `src/components/Card.astro`, `CardGrid.astro` | `EventCard.astro`, `CardGrid.astro` | Cover is a category panel; meta is date, time and location; badge is the role or answer |
 | `src/components/DetailPage.astro` | `src/pages/events/[id].astro` and its components | Adds the answer switch, Drive button, members and host tools |
-| `src/lib/nav.ts` | same | Kaboom's sections |
-| `src/styles/*.css` | same names | Tokens replaced with the Kaboom palette; unused rules dropped |
+| `src/lib/nav.ts` | same | Kabooom's sections |
+| `src/styles/*.css` | same names | Tokens replaced with the Kabooom palette; unused rules dropped |
 | `tests/unit/` tests for spring, lift, morph, swap, back, rail | same | Adapted to the renamed sections |
 
 Not carried over: the theme toggle, clock, weather, sky, media and copy scripts, the content collections and the GIF-stills integration.

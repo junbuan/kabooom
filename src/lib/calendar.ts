@@ -82,7 +82,7 @@ export function eventCalendar(event: CalendarEvent, now: Date): string {
     : [`DTSTART:${utc(event.startsAt)}`, `DTEND:${utc(event.endsAt ?? new Date(event.startsAt.getTime() + HOUR_MS))}`];
   const plan = event.plan.trim();
   const logical = [
-    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Kaboom//Events//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Kabooom//Events//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
     'BEGIN:VEVENT',
     `UID:${event.id}@${host}`,
     `DTSTAMP:${utc(now)}`,
