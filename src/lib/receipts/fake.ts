@@ -7,7 +7,7 @@ import type { ReceiptReader } from './reader';
  * computer only, never on Vercel.
  */
 export function createFakeReader(total: string, currency = 'MYR', items?: string, service?: string, tax?: string): ReceiptReader {
-  if (!isSupportedCurrency(currency)) throw new Error('RECEIPT_FAKE_CURRENCY must be a currency Kaboom lists, like CHF');
+  if (!isSupportedCurrency(currency)) throw new Error('RECEIPT_FAKE_CURRENCY must be a currency Kabooom lists, like CHF');
   const minor = parseMinor(total, currency);
   if (minor === null || minor < 1) throw new Error('RECEIPT_FAKE_TOTAL must be an amount, like 275.50');
   // Items, if given, are the same for every photo too: "Tom yum 38.00;Fried rice 18.50", in the same currency.

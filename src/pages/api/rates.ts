@@ -4,7 +4,7 @@ import { getRates } from '../../lib/rates';
 
 /**
  * Today's rate for a currency, for the Add a bill form to fill in the ringgit amount (spec §6.2). Signed-in
- * people only. The browser asks Kaboom, not the rate service, so the service never sees who is asking and the
+ * people only. The browser asks Kabooom, not the rate service, so the service never sees who is asking and the
  * answer is kept for everyone.
  */
 

@@ -2,7 +2,7 @@ import { env } from './env';
 
 /**
  * How people reach Jun: the Contact page, and the privacy notice's "contact Jun". It is `CONTACT_EMAIL` when that is set, and otherwise
- * the address Kaboom sends its emails from (`MAIL_FROM`, "Kaboom <me@example.com>"), since a reply to any of its emails goes there anyway.
+ * the address Kabooom sends its emails from (`MAIL_FROM`, "Kabooom <me@example.com>"), since a reply to any of its emails goes there anyway.
  */
 
 const ADDRESS = /^[^\s@<>"(),;:]+@[^\s@<>"(),;:]+\.[^\s@<>"(),;:]+$/;
@@ -15,7 +15,7 @@ export function addressIn(text: string | undefined): string | null {
   return ADDRESS.test(candidate) ? candidate : null;
 }
 
-/** The address to write to, or null when this copy of Kaboom has none set up. */
+/** The address to write to, or null when this copy of Kabooom has none set up. */
 export function contactAddress(vars: Record<string, string | undefined> = { CONTACT_EMAIL: env('CONTACT_EMAIL'), MAIL_FROM: env('MAIL_FROM') }): string | null {
   return addressIn(vars.CONTACT_EMAIL) ?? addressIn(vars.MAIL_FROM);
 }
@@ -35,7 +35,7 @@ const REPORT_BODY = [
 
 /** A link that opens a new email to `address`, about a problem, with those questions ready to answer. */
 export function reportLink(address: string): string {
-  return `mailto:${address}?subject=${encodeURIComponent('Kaboom: a problem')}&body=${encodeURIComponent(REPORT_BODY)}`;
+  return `mailto:${address}?subject=${encodeURIComponent('Kabooom: a problem')}&body=${encodeURIComponent(REPORT_BODY)}`;
 }
 
 /** A link that opens a new email to `address` with just a subject. */

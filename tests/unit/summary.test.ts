@@ -20,7 +20,7 @@ const dash = (over: Partial<BillsDashboard> = {}): Pick<BillsDashboard, 'eventTi
 
 describe('billsSummaryText', () => {
   it('says what was spent, each bill, and who still owes whom, by name, ending on the link', () => {
-    expect(billsSummaryText(dash(), 'https://kaboom.example/events/e1/bills')).toBe([
+    expect(billsSummaryText(dash(), 'https://kabooom.example/events/e1/bills')).toBe([
       'Steamboat Night: the bills',
       'RM 365.50 spent across 2 bills.',
       '',
@@ -30,7 +30,7 @@ describe('billsSummaryText', () => {
       'Still to be paid: RM 83.20',
       'Fariq owes Aina RM 83.20',
       '',
-      'See it in Kaboom: https://kaboom.example/events/e1/bills',
+      'See it in Kabooom: https://kabooom.example/events/e1/bills',
     ].join('\n'));
   });
 

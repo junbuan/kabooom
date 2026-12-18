@@ -6,7 +6,7 @@ test.describe('landing page', () => {
 
   test('shows the tagline, the pitch and a way in', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Plan it · Split it · Settle it');
-    await expect(page.getByText('Kaboom is a free app that helps friends plan outings, split the bill to the sen and settle up.')).toBeVisible();
+    await expect(page.getByText('Kabooom is a free app that helps friends plan outings, split the bill to the sen and settle up.')).toBeVisible();
     // One way in, said as what it gets you, with what signing in takes under it: no password.
     const start = page.getByRole('link', { name: "Get started, it's free" });
     await expect(start.first()).toHaveAttribute('href', '/signin');
@@ -16,7 +16,7 @@ test.describe('landing page', () => {
 
   // The page used to end after the last blurb with nowhere to go.
   test('ends with the way in again, after everything it says', async ({ page }) => {
-    const closing = page.getByRole('region', { name: 'Plan the next one in Kaboom' });
+    const closing = page.getByRole('region', { name: 'Plan the next one in Kabooom' });
     await expect(closing.getByRole('link', { name: "Get started, it's free" })).toHaveAttribute('href', '/signin');
     await expect(closing).toContainText('Free, and it takes a minute to start.');
     const [last, button] = await Promise.all([
@@ -31,7 +31,7 @@ test.describe('landing page', () => {
     for (const title of ['Invite by email or link', "Who's coming", 'Pick a date together', 'Split the bill', 'Settle up', 'Notifications'])
       await expect(page.getByRole('heading', { level: 2, name: title })).toBeVisible();
     await expect(page.getByText("Friends answer Going, Maybe or Can't go in a tap", { exact: false })).toBeVisible();
-    await expect(page.getByText('Kaboom emails reminders to anyone who still owes.', { exact: false })).toBeVisible();
+    await expect(page.getByText('Kabooom emails reminders to anyone who still owes.', { exact: false })).toBeVisible();
     // RSVPs, date voting and reminders are here now, so nothing is announced as coming soon.
     await expect(page.getByText(/coming soon/i)).toHaveCount(0);
     // Nothing unbuilt is described as working: no Drive folder yet.
@@ -57,7 +57,7 @@ test.describe('landing page', () => {
 
   test('is described to search engines and link previews as it describes itself', async ({ page, request }) => {
     const meta = (selector: string) => page.locator(`head meta[${selector}]`).getAttribute('content');
-    const pitch = 'Kaboom is a free app that helps friends plan outings, split the bill to the sen and settle up.';
+    const pitch = 'Kabooom is a free app that helps friends plan outings, split the bill to the sen and settle up.';
     expect(await meta('name="description"')).toBe(pitch);
     expect(await meta('property="og:description"')).toBe(pitch);
     expect(await meta('property="og:title"')).toBe(await page.title());

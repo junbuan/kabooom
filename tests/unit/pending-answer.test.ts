@@ -51,7 +51,7 @@ describe('rememberAnswer and takeAnswer', () => {
   it('throw away anything that is not an answer, or is from the future, or is not even JSON', () => {
     const k = keeper();
     for (const raw of ['not json', '{}', JSON.stringify({ path: PATH, answer: 'invited', at: 1000 }), JSON.stringify({ path: PATH, answer: 'going', at: 9e12 }), JSON.stringify({ path: PATH, answer: 'going' }), 'null', '[]']) {
-      k.setItem('kaboom:pending-answer', raw);
+      k.setItem('kabooom:pending-answer', raw);
       expect(takeAnswer(k, PATH, 2000), raw).toBeNull();
       expect(k.kept.size, raw).toBe(0);
     }

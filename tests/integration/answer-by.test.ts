@@ -24,7 +24,7 @@ afterAll(async () => { await t.drop(); });
 const now = new Date('2027-01-22T01:00:00Z');
 const sent: MailMessage[] = [];
 const mailer: Mailer = { kind: 'capture', async send(message) { sent.push(message); } };
-const deps = () => ({ db: t.db, mailer, baseUrl: 'https://kaboom.example' });
+const deps = () => ({ db: t.db, mailer, baseUrl: 'https://kabooom.example' });
 beforeEach(() => { sent.length = 0; });
 
 const base = { title: 'Steamboat Night', startDate: '2027-01-30', startTime: '19:00', place: 'Haidilao SS15' };
@@ -84,7 +84,7 @@ describe('the nudge the day before', () => {
     expect(mail.subject).toBe('Steamboat Night: please answer by tomorrow');
     expect(mail.text).toContain('Aina would like your answer for Steamboat Night by tomorrow, Sat, 23 Jan.');
     expect(mail.text).toContain('Sat, 30 Jan · 7:00 PM · Haidilao SS15');
-    expect(mail.text).toContain(`Answer: https://kaboom.example/events/${eventId}`);
+    expect(mail.text).toContain(`Answer: https://kabooom.example/events/${eventId}`);
     expect(mail.text).not.toContain(aina.email);
     // Written down, as sent, and never twice, however often the job runs.
     const logged = await t.db.select().from(emailLog).where(eq(emailLog.kind, 'answer_by_nudge'));

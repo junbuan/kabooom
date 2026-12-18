@@ -53,9 +53,9 @@ describe('activityText', () => {
   it('keeps the name of someone whose account is gone', () => {
     const gone = row('meal_approved', null, { amountSen: 5000, ...fariqAsSubject, actorName: 'Aina' });
     expect(activityText(gone, FARIQ)).toBe('Aina approved your meal on Haidilao SS15: RM 50.00.');
-    // Only Kaboom's own lines have no name: those are Kaboom's.
-    const kabooms = row('meal_approved', null, { amountSen: 5000, ...fariqAsSubject, actorName: '' });
-    expect(activityText(kabooms, FARIQ)).toBe('Kaboom approved your meal on Haidilao SS15: RM 50.00.');
+    // Only Kabooom's own lines have no name: those are Kabooom's.
+    const kaboooms = row('meal_approved', null, { amountSen: 5000, ...fariqAsSubject, actorName: '' });
+    expect(activityText(kaboooms, FARIQ)).toBe('Kabooom approved your meal on Haidilao SS15: RM 50.00.');
   });
 
   it('words invitations for the organiser and the person invited', () => {
@@ -144,7 +144,7 @@ describe('activityText', () => {
     expect(activityText(reminded, FARIQ)).toBe('Aina reminded you about RM 30.00 for Haidilao SS15.');
     expect(activityText(reminded, MEI)).toBe('Aina reminded Fariq about RM 30.00 for Haidilao SS15.');
     expect(activityText(row('auto_reminder', null, { amountSen: 10489 }, { eventId: null, billId: null }), FARIQ))
-      .toBe('Kaboom emailed you a reminder: you owe RM 104.89.');
+      .toBe('Kabooom emailed you a reminder: you owe RM 104.89.');
   });
 });
 
@@ -177,7 +177,7 @@ describe('lines about a bill in another currency', () => {
     expect(activityText(row('meal_entered', FARIQ, { amountSen: 2000 }), FARIQ)).toBe('You entered RM 20.00 for your meal on Haidilao SS15.');
   });
 
-  it('does not fail on a currency Kaboom no longer lists', () => {
+  it('does not fail on a currency Kabooom no longer lists', () => {
     expect(activityText(row('meal_entered', FARIQ, { currency: 'XYZ', amountSen: 2000 }), FARIQ)).toBe('You entered RM 20.00 for your meal on Haidilao SS15.');
   });
 });
@@ -261,9 +261,9 @@ describe('todoText', () => {
     expect(todoText({ kind: 'confirm', ...bill, personKey: 'member:p1', name: 'Fariq', amountSen: 5989 })).toBe('Fariq marked RM 59.89 for Haidilao SS15 as paid to you');
     expect(todoText({ kind: 'approve', ...bill, personKey: 'member:p1', name: 'Fariq', mealSen: 5000, currency: 'MYR' })).toBe('Fariq entered RM 50.00 on Haidilao SS15');
     expect(todoText({ kind: 'approve', ...bill, personKey: 'member:p1', name: 'Fariq', mealSen: 2000, currency: 'CHF' })).toBe('Fariq entered CHF 20.00 on Haidilao SS15');
-    // Someone not on Kaboom enters nothing: the payer typed their meal in, so it doesn't say they entered it (review F3).
+    // Someone not on Kabooom enters nothing: the payer typed their meal in, so it doesn't say they entered it (review F3).
     expect(todoText({ kind: 'approve', ...bill, personKey: 'guest:g1', name: 'Uncle Tan', mealSen: 2500, currency: 'MYR' }))
-      .toBe('Uncle Tan (not on Kaboom) was added to Haidilao SS15 with RM 25.00, ready for you to approve');
+      .toBe('Uncle Tan (not on Kabooom) was added to Haidilao SS15 with RM 25.00, ready for you to approve');
     expect(todoText({ kind: 'enter_meal', ...bill })).toBe('Enter your meal on Haidilao SS15');
     expect(todoText({ kind: 'close', ...bill })).toBe('Haidilao SS15 is ready to close');
     expect(todoText({ kind: 'vote', eventId: 'e1', eventTitle: 'Steamboat Night' })).toBe('Tick the dates you can make for Steamboat Night');
@@ -327,7 +327,7 @@ describe('split by item', () => {
     expect(activityText(edited('split by item (7 items read from the receipt)'), AINA)).toBe('You changed Haidilao SS15: split by item (7 items read from the receipt).');
   });
 
-  it('says someone not on Kaboom was added to a bill without a meal, when there is none yet', () => {
+  it('says someone not on Kabooom was added to a bill without a meal, when there is none yet', () => {
     expect(activityText(row('guest_added', AINA, { subjectName: 'Uncle Lim', subjectUserId: null }), AINA)).toBe('You added Uncle Lim to Haidilao SS15.');
     expect(activityText(row('guest_added', AINA, { subjectName: 'Uncle Lim', subjectUserId: null, amountSen: 2500 }), AINA)).toBe('You added Uncle Lim to Haidilao SS15 with RM 25.00.');
   });

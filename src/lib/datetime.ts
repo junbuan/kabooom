@@ -1,5 +1,5 @@
 /**
- * Kaboom's people are in Malaysia: times are stored in UTC and always read and shown in Malaysian time,
+ * Kabooom's people are in Malaysia: times are stored in UTC and always read and shown in Malaysian time,
  * which is UTC+8 all year (no daylight saving).
  */
 const OFFSET_MS = 8 * 60 * 60 * 1000;
@@ -172,7 +172,7 @@ function timeText(at: Date): string {
   return `${parts.hour}:${parts.minute} ${parts.dayPeriod.toUpperCase()}`;
 }
 
-/** A moment's time of day in Malaysia, as Kaboom writes it: "3:05 PM". */
+/** A moment's time of day in Malaysia, as Kabooom writes it: "3:05 PM". */
 export function formatTime(at: Date): string {
   return timeText(at);
 }

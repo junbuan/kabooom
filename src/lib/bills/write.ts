@@ -450,7 +450,7 @@ export async function enterMealFor(db: Db, actor: SessionUser, billId: string, p
 }
 
 /**
- * The payer or the organiser adds someone who isn't on Kaboom, with their meal. It waits for approval like
+ * The payer or the organiser adds someone who isn't on Kabooom, with their meal. It waits for approval like
  * anyone else's, so the payer checks it before the bill closes (spec §6.1).
  */
 export async function addGuest(db: Db, actor: SessionUser, billId: string, name: string, meal: string): Promise<void> {
@@ -468,7 +468,7 @@ export async function addGuest(db: Db, actor: SessionUser, billId: string, name:
     settled(fields);
     const [{ n }] = await tx.select({ n: count() }).from(billPeople)
       .where(and(eq(billPeople.billId, bill.billId), isNotNull(billPeople.guestName)));
-    if (n >= MAX_GUESTS) throw limitExceeded('A bill can have 10 people not on Kaboom at most.');
+    if (n >= MAX_GUESTS) throw limitExceeded('A bill can have 10 people not on Kabooom at most.');
     const me = bill.actorParticipantId;
     await tx.insert(billPeople).values({
       id: newId(), billId: bill.billId, guestName, mealSen, status: itemised ? 'not_entered' : 'waiting', enteredByParticipantId: me, decidedByParticipantId: null,

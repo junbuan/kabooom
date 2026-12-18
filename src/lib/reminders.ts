@@ -74,7 +74,7 @@ async function deliver(deps: ReminderDeps, to: string, content: ReturnType<typeo
 
 /**
  * Whether a share is due an automatic reminder (spec §6.4): owed on a bill closed at least three days ago, by someone on
- * Kaboom other than the payer, not reminded about it in three days, fewer than five automatic reminders so far, and
+ * Kabooom other than the payer, not reminded about it in three days, fewer than five automatic reminders so far, and
  * they haven't turned them off. Written over the share `s`, its bill `b`, its person `bp`, their place in the event
  * `p` and their account `u`.
  */
@@ -156,7 +156,7 @@ export async function remindNow(deps: ReminderDeps, actor: SessionUser, billId: 
     if (!bill.canManage) throw forbidden();
     if (bill.status !== 'closed') throw conflict('This bill is still open.');
     const { kind, id } = parsePersonKey(personKey);
-    if (kind !== 'member') throw conflict('Only people on Kaboom can be reminded.');
+    if (kind !== 'member') throw conflict('Only people on Kabooom can be reminded.');
     const [share] = await tx.select({
       billPersonId: billShares.billPersonId, paymentStatus: billShares.paymentStatus, amountSen: billShares.amountSen,
       remindedAt: billShares.remindedAt, email: user.email, userId: user.id, name: user.name,
@@ -198,8 +198,8 @@ export async function remindNow(deps: ReminderDeps, actor: SessionUser, billId: 
 }
 
 /**
- * Remind everyone unpaid (review suggestion 4): Remind, for each person on Kaboom who still owes on a closed bill, in one go. Each
- * is reminded as Remind does it, so someone already reminded today is left, not reminded twice. Someone not on Kaboom has no
+ * Remind everyone unpaid (review suggestion 4): Remind, for each person on Kabooom who still owes on a closed bill, in one go. Each
+ * is reminded as Remind does it, so someone already reminded today is left, not reminded twice. Someone not on Kabooom has no
  * address here, and the payer and the actor are never reminded. Says how many were reminded, how many had been already today,
  * and how many couldn't be reached.
  */
@@ -230,7 +230,7 @@ export async function remindEveryone(
 }
 
 /**
- * Nudge (review suggestion 3): the payer or the organiser emails someone on Kaboom who hasn't entered their meal on an open bill
+ * Nudge (review suggestion 3): the payer or the organiser emails someone on Kabooom who hasn't entered their meal on an open bill
  * split by meal, once a day for each person and bill. It goes though they turned the automatic emails off: a friend asked.
  * It is written down as pending under the bill's lock, so a double tap sends one, and sent after the lock is released.
  */

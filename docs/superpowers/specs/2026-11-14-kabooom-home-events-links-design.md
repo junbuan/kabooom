@@ -1,11 +1,11 @@
-# Kaboom — Home, Events tabs, date ranges, invite links and plans
+# Kabooom — Home, Events tabs, date ranges, invite links and plans
 
 Status: approved in conversation on 14 Nov 2026 ("yes to everything u said"); this document writes it down.
-Builds on: `2026-11-12-kaboom-phase-1-design.md` ("Phase 1 §n") and `2026-11-13-kaboom-bill-split-design.md` ("Bill split §n").
+Builds on: `2026-11-12-kabooom-phase-1-design.md` ("Phase 1 §n") and `2026-11-13-kabooom-bill-split-design.md` ("Bill split §n").
 
 ## 1. Intent
 
-Kaboom is stretching from single dinners to trips and outings planned in group chats. Friends need to:
+Kabooom is stretching from single dinners to trips and outings planned in group chats. Friends need to:
 
 - see at a glance what's coming up, which bills need them, and which invitations are waiting;
 - plan multi-day or all-day outings, not only "Saturday at 7 PM";
@@ -189,7 +189,7 @@ The year is added to a date that isn't in the current year ("Sat, 30 Jan 2027"),
 
 ```
 Invite link
-[ https://kaboom-beta.vercel.app/join/Xk3…   ]  [Copy link]  [Share…]
+[ https://kabooom-beta.vercel.app/join/Xk3…   ]  [Copy link]  [Share…]
 Anyone with this link can join after signing in.          Reset link
 ```
 
@@ -233,7 +233,7 @@ Other notes:
 
 ## 8. Left to the builder
 
-- Layout and CSS within the Kaboom look.
+- Layout and CSS within the Kabooom look.
 - The `home` icon's drawing and motion.
 - Which test files hold which cases.
 - Small copy within the patterns above.

@@ -44,7 +44,7 @@ describe('parseGeminiItems', () => {
     }
   });
 
-  it('is nothing for a currency that is not one Kaboom lists, or is not a code', () => {
+  it('is nothing for a currency that is not one Kabooom lists, or is not a code', () => {
     expect(parseGeminiItems('{"currency":"VND","items":[{"name":"Pho","price":"50000"}]}')).toBeNull();
     expect(parseGeminiItems('{"currency":"S$","items":[{"name":"Pho","price":"5"}]}')).toBeNull();
     expect(parseGeminiItems('{"currency":7,"items":[{"name":"Pho","price":"5"}]}')).toBeNull();
@@ -94,7 +94,7 @@ describe('the Gemini reader reading items', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       expect(await createGeminiReader({ apiKey: 'k', generate: answering('Sorry, no items.') }).readItems!(photo)).toBeNull();
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('but not with items Kaboom can use'), 'Sorry, no items.');
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('but not with items Kabooom can use'), 'Sorry, no items.');
     } finally {
       warn.mockRestore();
     }

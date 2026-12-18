@@ -22,7 +22,7 @@ let dir: string;
 let deps: EventReminderDeps;
 beforeEach(async () => {
   t = await createTestDb();
-  dir = await mkdtemp(join(tmpdir(), 'kaboom-event-reminders-'));
+  dir = await mkdtemp(join(tmpdir(), 'kabooom-event-reminders-'));
   deps = { db: t.db, mailer: createCaptureMailer(dir), baseUrl: 'http://localhost:4329' };
 });
 afterEach(async () => { await t.drop(); });

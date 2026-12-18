@@ -87,7 +87,7 @@ export function noticeMessage(notice: Notice, recipientUserId: string, baseUrl: 
     case 'event_cancelled':
       return {
         subject: `${notice.eventTitle} was cancelled`, headline: `${who} cancelled ${notice.eventTitle}.`,
-        lines: ['If it has bills, you can still settle them in Kaboom.'], link: event, linkLabel: 'View event',
+        lines: ['If it has bills, you can still settle them in Kabooom.'], link: event, linkLabel: 'View event',
       };
     case 'organiser_changed':
       return {

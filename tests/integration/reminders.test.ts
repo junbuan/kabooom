@@ -25,7 +25,7 @@ let dir: string;
 let deps: ReminderDeps;
 beforeEach(async () => {
   t = await createTestDb();
-  dir = await mkdtemp(join(tmpdir(), 'kaboom-reminders-'));
+  dir = await mkdtemp(join(tmpdir(), 'kabooom-reminders-'));
   deps = { db: t.db, mailer: createCaptureMailer(dir), baseUrl: 'http://localhost:4329' };
 });
 afterEach(async () => { await t.drop(); });
@@ -87,7 +87,7 @@ describe('the daily reminders', () => {
 
     const mail = (await sent()).at(-1)!;
     expect(mail.to).toBe(fariq.email);
-    expect(mail.subject).toBe('Reminder: you owe RM 30.00 on Kaboom');
+    expect(mail.subject).toBe('Reminder: you owe RM 30.00 on Kabooom');
     expect(mail.text).toContain('RM 30.00 to Aina for Haidilao SS15 (Steamboat Night)');
     expect(mail.text).toContain(`http://localhost:4329/events/${eventId}/bills/${billId}`);
     expect(mail.text).toContain('Turn these reminders off on your Account page: http://localhost:4329/account');
@@ -95,7 +95,7 @@ describe('the daily reminders', () => {
     expect(log.map(row => [row.toEmail, row.status])).toEqual(Array(5).fill([fariq.email, 'sent']));
   });
 
-  it("skips shares said to be paid, the payer's own share, people not on Kaboom, bills closed under 3 days ago, and anyone who turned reminders off", async () => {
+  it("skips shares said to be paid, the payer's own share, people not on Kabooom, bills closed under 3 days ago, and anyone who turned reminders off", async () => {
     const [aina, fariq, mei, sam] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq'), await addUser(t.db, 'Mei'), await addUser(t.db, 'Sam')];
     const { eventId } = await eventWithMembers(t.db, aina, [fariq, mei, sam]);
     const billId = await billFor(t.db, aina, eventId, { total: '100.00', splitMode: 'equal' });
@@ -114,7 +114,7 @@ describe('the daily reminders', () => {
     expect(await sendDueReminders(deps, now)).toEqual({ emails: 1, shares: 1 });
     const [mail] = await sent();
     expect(mail.to).toBe(sam.email);
-    expect(mail.subject).toBe('Reminder: you owe RM 20.00 on Kaboom');
+    expect(mail.subject).toBe('Reminder: you owe RM 20.00 on Kabooom');
     expect(mail.text).not.toContain('Bubble tea');
   });
 
@@ -128,7 +128,7 @@ describe('the daily reminders', () => {
 
     expect(await sendDueReminders(deps, now)).toEqual({ emails: 1, shares: 2 });
     const [mail] = await sent();
-    expect(mail.subject).toBe('Reminder: you owe RM 40.00 on Kaboom');
+    expect(mail.subject).toBe('Reminder: you owe RM 40.00 on Kabooom');
     expect(mail.text).toContain('RM 30.00 to Aina for Haidilao SS15 (Steamboat Night)');
     expect(mail.text).toContain('How to pay Aina: Maybank 1234');
     expect(mail.text).toContain('RM 10.00 to Mei for Bubble tea (Karaoke)');
@@ -240,7 +240,7 @@ describe('Remind', () => {
     await remindNow(deps, aina, billId, memberKey(pid(fariq)), now);
     const [mail] = await sent();
     expect(mail.to).toBe(fariq.email);
-    expect(mail.subject).toBe('Reminder: you owe RM 30.00 on Kaboom');
+    expect(mail.subject).toBe('Reminder: you owe RM 30.00 on Kabooom');
     expect(mail.text).toContain('Aina sent you a reminder.');
     expect(mail.text).toContain('RM 30.00 to Aina for Haidilao SS15 (Steamboat Night)');
     expect(mail.text).not.toContain('Turn these reminders off');
@@ -291,7 +291,7 @@ describe('Remind', () => {
     expect(log.map(row => row.status)).toEqual(['failed', 'sent']);
   });
 
-  it('only reminds people on Kaboom, on a closed bill', async () => {
+  it('only reminds people on Kabooom, on a closed bill', async () => {
     const aina = await addUser(t.db, 'Aina');
     const fariq = await addUser(t.db, 'Fariq');
     const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq]);
@@ -302,7 +302,7 @@ describe('Remind', () => {
     await approveMeal(t.db, aina, open, guest.key, 1000);
     await closeBill(t.db, aina, open);
     expect((await refusal(remindNow(deps, aina, open, guest.key, now))).message)
-      .toBe('Only people on Kaboom can be reminded.');
+      .toBe('Only people on Kabooom can be reminded.');
     expect(await sent()).toHaveLength(0);
   });
 });
@@ -326,10 +326,10 @@ describe('Remind everyone unpaid', () => {
     expect(await remindEveryone(deps, aina, billId, plusDays(now, 1))).toEqual({ reminded: 2, already: 0, failed: 0 });
   });
 
-  it('leaves out people not on Kaboom, the payer, and the organiser who asked', async () => {
+  it('leaves out people not on Kabooom, the payer, and the organiser who asked', async () => {
     const [aina, fariq] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq')];
     const { eventId } = await eventWithMembers(t.db, aina, [fariq]);
-    // Fariq paid. Aina, the organiser, and Uncle Tan, who isn't on Kaboom, owe him; Aina asks to remind everyone.
+    // Fariq paid. Aina, the organiser, and Uncle Tan, who isn't on Kabooom, owe him; Aina asks to remind everyone.
     const billId = await billFor(t.db, fariq, eventId, { total: '60.00' });
     const { enterMeal } = await import('../../src/lib/bills/write');
     await enterMeal(t.db, fariq, billId, '20.00');

@@ -2,7 +2,7 @@
  * Money is whole sen everywhere (RM 12.50 is 1250). Floating point never touches an amount.
  */
 
-/** The largest bill total Kaboom accepts: RM 99,999.99. */
+/** The largest bill total Kabooom accepts: RM 99,999.99. */
 export const MAX_TOTAL_SEN = 9_999_999;
 
 // Digits with optional comma groups of three ("1,234"), then up to two decimal places.

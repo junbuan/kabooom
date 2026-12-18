@@ -73,7 +73,7 @@ interface Scene {
 }
 
 /**
- * A busy corner of Kaboom: an event of fifteen people with an invitation still out, a closed bill with a payment waiting on its
+ * A busy corner of Kabooom: an event of fifteen people with an invitation still out, a closed bill with a payment waiting on its
  * slip and another still owed, two people who owe each other across events, a long History, a cancelled event and a date vote.
  */
 async function scene(browser: Browser): Promise<Scene> {

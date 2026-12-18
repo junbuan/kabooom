@@ -9,7 +9,7 @@ import { RATE_UNAVAILABLE } from '../lib/messages';
 
 interface RateAnswer { rate: number; text: string; dateText: string }
 
-/** Today's rate for a currency, or null when Kaboom has none or can't be reached. */
+/** Today's rate for a currency, or null when Kabooom has none or can't be reached. */
 async function lookUp(code: string): Promise<RateAnswer | null> {
   try {
     const response = await fetch(`/api/rates?from=${encodeURIComponent(code)}`, { credentials: 'same-origin', headers: { accept: 'application/json' } });

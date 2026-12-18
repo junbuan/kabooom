@@ -1,4 +1,4 @@
-# Kaboom: six quick wins
+# Kabooom: six quick wins
 
 2026-12-18. The owner asked for a list of quality-of-life improvements still missing after the review round, then said "build quick wins except the live character count". Six small changes follow. Each decision marked *(my call)* was not discussed and can be overruled.
 

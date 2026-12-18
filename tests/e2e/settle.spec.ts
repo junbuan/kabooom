@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { expectAccessible, joinedFriend, mailArrives, mailsTo, newEventAsOrganiser, seedMember, signIn, uniqueEmail } from './helpers';
 
 test('the design example, from receipt to paid', async ({ browser }) => {
-  // Aina organises and pays; Fariq joins by link; Jun Hao and Mei are seeded members; Uncle Lim isn't on Kaboom.
+  // Aina organises and pays; Fariq joins by link; Jun Hao and Mei are seeded members; Uncle Lim isn't on Kabooom.
   const aina = await (await browser.newContext()).newPage();
   const eventUrl = await newEventAsOrganiser(aina, 'Aina');
   await aina.goto('/account/edit');
@@ -171,7 +171,7 @@ test('the payer approves everyone who is waiting in one tap, and the To do says 
 
   // The To do says the guest was added, not that they entered anything.
   await aina.goto('/notifications');
-  await expect(aina.getByText('Uncle Tan (not on Kaboom) was added to Haidilao SS15 with RM 25.00, ready for you to approve')).toBeVisible();
+  await expect(aina.getByText('Uncle Tan (not on Kabooom) was added to Haidilao SS15 with RM 25.00, ready for you to approve')).toBeVisible();
   await expect(aina.getByText('Fariq entered RM 30.00 on Haidilao SS15')).toBeVisible();
 
   await aina.goto(billUrl);

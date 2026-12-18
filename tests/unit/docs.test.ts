@@ -107,5 +107,5 @@ describe('help and terms', () => {
     const splitting = HELP.sections.find(section => section.id === 'splitting')!.blocks.flatMap(linesOf).join(' ');
     expect(splitting).toContain('without the service charge and tax');
   });
-  it('says Kaboom never handles money', () => expect(TERMS.sections.flatMap(section => section.blocks).flatMap(linesOf).join(' ')).toContain('never touches money'));
+  it('says Kabooom never handles money', () => expect(TERMS.sections.flatMap(section => section.blocks).flatMap(linesOf).join(' ')).toContain('never touches money'));
 });

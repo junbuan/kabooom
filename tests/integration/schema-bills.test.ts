@@ -46,7 +46,7 @@ describe('tables for events and bills', () => {
     await t.db.insert(participants).values({ id: newId(), eventId: event.id, email: 'b@example.com', role: 'guest' });
   });
 
-  it('a person on a bill is a member or someone not on Kaboom, never both or neither', async () => {
+  it('a person on a bill is a member or someone not on Kabooom, never both or neither', async () => {
     const { event, hostRow } = await eventWithHost();
     const bill = await billOn(event.id, hostRow.id);
     await expect(t.db.insert(billPeople).values({ id: newId(), billId: bill.id })).rejects.toMatchObject(broken);

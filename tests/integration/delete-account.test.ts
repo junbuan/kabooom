@@ -209,7 +209,7 @@ describe('what stops it', () => {
     expect((await userRow(fariq)).name).toBe(FORMER_MEMBER);
   });
 
-  it('refuses an event they organise on their own while someone not on Kaboom still owes on it, then deletes it', async () => {
+  it('refuses an event they organise on their own while someone not on Kabooom still owes on it, then deletes it', async () => {
     const aina = await addUser(t.db, 'Aina');
     const { eventId } = await eventWithMembers(t.db, aina, [], 'Solo dinner');
     const billId = await billFor(t.db, aina, eventId, { total: '100.00' });

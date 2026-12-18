@@ -70,10 +70,10 @@ export interface Driver {
  * (Spec §3.5). It is the only place a meal that comes from ticks is written, so a person with ticks always has the meal their
  * ticks give.
  *
- * - Nothing ticked any more: a member's entry goes, as Clear does; someone not on Kaboom is "not entered" again.
+ * - Nothing ticked any more: a member's entry goes, as Clear does; someone not on Kabooom is "not entered" again.
  * - The driver (the person whose entry was just written, or the one ticked for) is entered as a typed meal would be: waiting,
  *   unless the payer or the organiser (approved), or the payer or organiser ticking for someone, which approves a member at once
- *   and leaves someone not on Kaboom waiting.
+ *   and leaves someone not on Kabooom waiting.
  * - Anyone else whose meal moved because a dish they share changed hands is changed with it: an approved meal goes back to
  *   waiting, so the payer approves the amount they actually see; a meal that is waiting or sent back stays so. The payer's and
  *   the organiser's own stay approved.

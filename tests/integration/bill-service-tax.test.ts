@@ -193,9 +193,9 @@ describe('how a closed bill says each share comes about', () => {
     expect(closed).toBeDefined();
     if (closed?.kind !== 'bill_closed') throw new Error('not a bill_closed notice');
     expect(Object.keys(closed.breakdowns ?? {}).sort()).toEqual([fariq.id, mei.id].sort());
-    const message = noticeMessage(closed, fariq.id, 'https://kaboom.test');
+    const message = noticeMessage(closed, fariq.id, 'https://kabooom.test');
     expect(message.lines).toEqual(['You owe Aina RM 34.98.', 'That is meal RM 30.00 + service charge RM 3.00 + tax RM 1.98.']);
-    expect(message.link).toBe(`https://kaboom.test/events/${eventId}/bills/${billId}`);
+    expect(message.link).toBe(`https://kabooom.test/events/${eventId}/bills/${billId}`);
   });
 
   it('keeps the email as it was when there is nothing to break down', async () => {
@@ -203,6 +203,6 @@ describe('how a closed bill says each share comes about', () => {
     const closed = outbox.find(notice => notice.kind === 'bill_closed');
     if (closed?.kind !== 'bill_closed') throw new Error('not a bill_closed notice');
     expect(closed.breakdowns).toBeUndefined();
-    expect(noticeMessage(closed, fariq.id, 'https://kaboom.test').lines).toEqual(['You owe Aina RM 34.98.']);
+    expect(noticeMessage(closed, fariq.id, 'https://kabooom.test').lines).toEqual(['You owe Aina RM 34.98.']);
   });
 });

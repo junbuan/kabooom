@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { expectAccessible, joinedFriend, newEventAsOrganiser, signIn, uniqueEmail } from './helpers';
 
-// Review #19: there was no way to leave Kaboom.
+// Review #19: there was no way to leave Kabooom.
 
 test('someone with nothing in the way deletes their account after asking twice, and is signed out everywhere', async ({ page }) => {
   const email = uniqueEmail('leaving');

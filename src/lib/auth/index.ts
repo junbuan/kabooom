@@ -9,7 +9,7 @@ import { getMailer, type Mailer } from '../mail/mailer';
 import { sendOutcome, sendSignInCode } from './send-code';
 
 export interface AuthConfig {
-  /** The site's public address, e.g. https://kaboom.example. Also the base of the Google redirect address. */
+  /** The site's public address, e.g. https://kabooom.example. Also the base of the Google redirect address. */
   baseURL: string;
   secret: string;
   google?: { clientId: string; clientSecret: string };
@@ -60,7 +60,7 @@ export function createAuth(deps: { db: Db; mailer: Mailer; config: AuthConfig })
         },
       },
     },
-    // The library's own "update my profile" endpoint takes any name and picture URL unchecked. Kaboom
+    // The library's own "update my profile" endpoint takes any name and picture URL unchecked. Kabooom
     // changes names only through its account action, which applies the 1–50 character rule. Server code
     // calling auth.api.updateUser is not affected: this only closes the public /api/auth/update-user.
     disabledPaths: ['/update-user'],

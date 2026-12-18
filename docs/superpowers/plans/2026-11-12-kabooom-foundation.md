@@ -1,14 +1,14 @@
-# Kaboom Foundation Implementation Plan
+# Kabooom Foundation Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A deployable Kaboom shell — the Kaboom look and motion, a Postgres database, email, sign-in with Google or an emailed code, a display name, an account page and an empty "Your events" home.
+**Goal:** A deployable Kabooom shell — the Kabooom look and motion, a Postgres database, email, sign-in with Google or an emailed code, a display name, an account page and an empty "Your events" home.
 
 **Architecture:** Server-rendered Astro 7 pages on Vercel. Better Auth keeps users and sessions in our own Postgres through Drizzle. Email goes through a `Mailer` interface with an SMTP transport and a capture transport for tests. The motion scripts are ported from the owner's personal site. Infrastructure is built from factories (`createDb`, `createAuth`, `createCaptureMailer`) so integration tests run it against a real local Postgres.
 
 **Tech Stack:** Astro 7, `@astrojs/vercel` / `@astrojs/node`, Better Auth 1.7, Drizzle ORM + drizzle-kit, `pg`, Nodemailer, Zod 4, Bree Serif (Fontsource), Vitest, Playwright, axe.
 
-**Spec:** `docs/superpowers/specs/2026-11-12-kaboom-phase-1-design.md`. This plan implements the foundation half of it: §5, §6.1, §6.4, §8, §9 (sign-in email), §10.1–10.4, §11, §12 (spring, lift, rail, icon motion, page transitions), §13.1–13.2 (the icons used here), §14, §15, §16, §17. The events plan, written once this one is built, covers §6.2–6.3, §7, §10.5–10.8, §13.3 and the rest of §12–13.
+**Spec:** `docs/superpowers/specs/2026-11-12-kabooom-phase-1-design.md`. This plan implements the foundation half of it: §5, §6.1, §6.4, §8, §9 (sign-in email), §10.1–10.4, §11, §12 (spring, lift, rail, icon motion, page transitions), §13.1–13.2 (the icons used here), §14, §15, §16, §17. The events plan, written once this one is built, covers §6.2–6.3, §7, §10.5–10.8, §13.3 and the rest of §12–13.
 
 **Left for the events plan**, because nothing in the foundation uses them yet: the "New event" nav item, avatars, the Back button, the Going / Maybe / Can't go switch, the invitation email, category icons and covers, and the `plus`, `pin`, `folder` and `mail` icons.
 
@@ -19,7 +19,7 @@
 - Node ≥ 22.23.4. `"type": "module"`. TypeScript strict (`astro/tsconfigs/strict`).
 - Dependencies: `astro ^7.4.11`, `@astrojs/vercel ^11.0.21`, `@astrojs/node ^11.1.12`, `better-auth ^1.7.22`, `drizzle-orm ^0.45.4`, `pg ^8.23.1`, `nodemailer ^10.5.0`, `zod ^4.6.7`, `@fontsource/bree-serif ^5.3.0`.
 - Dev dependencies: `drizzle-kit ^0.31.11`, `typescript ^6.0.3`, `@astrojs/check ^0.9.12`, `vitest ^5.1.0`, `happy-dom ^21.0.4`, `@axe-core/playwright ^4.14.0`, `@types/pg`, `@types/nodemailer`, and `@playwright/test` pinned to exactly `1.63.0` — it matches the Chromium already installed in the sandbox. Never run `playwright install` in the sandbox.
-- The product name is "Kaboom", without an exclamation mark.
+- The product name is "Kabooom", without an exclamation mark.
 - No client-side UI framework and no CSS framework. Light theme only.
 - User text is never rendered as HTML. `set:html` is used only for the icon markup in `src/lib/icons.ts`.
 - Every scripted animation is off when the device asks for reduced motion.
@@ -27,7 +27,7 @@
 - Do not enable Better Auth's session cookie cache. A cached session would keep showing an empty display name after `/welcome` and loop the redirect.
 - Do not set `advanced.backgroundTasks` in Better Auth. Without it the library awaits the code email before answering, which serverless hosting needs.
 - Secrets live only in environment variables. `.env` is git-ignored.
-- Local test database: `postgres://kaboom:kaboom@localhost:5432/postgres`, overridable with `TEST_DATABASE_URL`. In a fresh sandbox run `bash scripts/setup-test-db.sh` first (Task 5 creates it).
+- Local test database: `postgres://kabooom:kabooom@localhost:5432/postgres`, overridable with `TEST_DATABASE_URL`. In a fresh sandbox run `bash scripts/setup-test-db.sh` first (Task 5 creates it).
 - One commit per task, message `type: summary`.
 
 ## Review Focus
@@ -60,19 +60,19 @@ Conditions the spec implies but does not spell out, most likely to bite a real p
 import { describe, it, expect, afterEach } from 'vitest';
 import { env, requireEnv } from '../../src/lib/env';
 
-afterEach(() => { delete process.env.KABOOM_TEST_VALUE; });
+afterEach(() => { delete process.env.KABOOOM_TEST_VALUE; });
 
 describe('env', () => {
   it('reads a value from the process environment', () => {
-    process.env.KABOOM_TEST_VALUE = 'yes';
-    expect(env('KABOOM_TEST_VALUE')).toBe('yes');
+    process.env.KABOOOM_TEST_VALUE = 'yes';
+    expect(env('KABOOOM_TEST_VALUE')).toBe('yes');
   });
   it('treats an empty value as missing', () => {
-    process.env.KABOOM_TEST_VALUE = '';
-    expect(env('KABOOM_TEST_VALUE')).toBeUndefined();
+    process.env.KABOOOM_TEST_VALUE = '';
+    expect(env('KABOOOM_TEST_VALUE')).toBeUndefined();
   });
   it('requireEnv names the missing variable', () => {
-    expect(() => requireEnv('KABOOM_TEST_VALUE')).toThrow('Missing environment variable KABOOM_TEST_VALUE');
+    expect(() => requireEnv('KABOOOM_TEST_VALUE')).toThrow('Missing environment variable KABOOOM_TEST_VALUE');
   });
 });
 ```
@@ -84,13 +84,13 @@ import { test, expect } from '@playwright/test';
 test('the site answers', async ({ page }) => {
   const response = await page.goto('/');
   expect(response?.status()).toBe(200);
-  await expect(page).toHaveTitle(/Kaboom/);
+  await expect(page).toHaveTitle(/Kabooom/);
 });
 ```
 
 - [ ] **Step 2: Create the project files**
 
-`package.json`: name `kaboom`, `private`, `"type": "module"`, `"engines": { "node": ">=22.23.4" }`, the dependencies from Global Constraints, and these scripts:
+`package.json`: name `kabooom`, `private`, `"type": "module"`, `"engines": { "node": ">=22.23.4" }`, the dependencies from Global Constraints, and these scripts:
 
 ```json
 {
@@ -140,7 +140,7 @@ export default defineConfig({
 
 `src/env.d.ts`: `/// <reference path="../.astro/types.d.ts" />`.
 
-`src/pages/index.astro`: a minimal HTML page with `<title>Kaboom</title>` and `<h1>Kaboom</h1>`.
+`src/pages/index.astro`: a minimal HTML page with `<title>Kabooom</title>` and `<h1>Kabooom</h1>`.
 
 - [ ] **Step 3: Implement `env` and `requireEnv` in `src/lib/env.ts`**
 
@@ -160,7 +160,7 @@ git commit -m "chore: scaffold Astro project with unit and browser test harness"
 
 ---
 
-### Task 2: The Kaboom look and the landing page
+### Task 2: The Kabooom look and the landing page
 
 **Files:**
 - Create: `src/styles/tokens.css`, `src/styles/global.css`, `src/styles/pages.css`, `src/lib/color.ts`, `src/components/BaseHead.astro`, `src/components/Logo.astro`, `src/layouts/PlainLayout.astro`, `public/favicon.svg`, `tests/components/helpers.ts`, `tests/e2e/helpers.ts`
@@ -228,9 +228,9 @@ describe('Logo', () => {
   it('draws three circles beside the wordmark and links home', async () => {
     const html = await render(Logo);
     expect(html.match(/<circle/g)).toHaveLength(3);
-    expect(html).toContain('Kaboom');
-    expect(html).not.toContain('Kaboom!');
-    expect(html).toMatch(/<a[^>]+href="\/"[^>]+aria-label="Kaboom home"/);
+    expect(html).toContain('Kabooom');
+    expect(html).not.toContain('Kabooom!');
+    expect(html).toMatch(/<a[^>]+href="\/"[^>]+aria-label="Kabooom home"/);
     expect(html).toMatch(/<svg[^>]+aria-hidden="true"/);
   });
 });
@@ -246,7 +246,7 @@ test.describe('landing page', () => {
 
   test('shows the tagline, the pitch and a way in', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Plan it · Split it · Settle it');
-    await expect(page.getByText('Kaboom is a free app that helps friends plan outings, see who\'s coming and keep every detail in one place.')).toBeVisible();
+    await expect(page.getByText('Kabooom is a free app that helps friends plan outings, see who\'s coming and keep every detail in one place.')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/signin');
   });
 
@@ -274,7 +274,7 @@ test.describe('landing page', () => {
 - [ ] **Step 2: Run the tests to verify they fail**
 
 Run: `npx vitest run --project unit --project components; npx playwright test tests/e2e/landing.spec.ts`
-Expected: FAIL — `color` module, `tokens.css` and `Logo.astro` do not exist; the landing heading is "Kaboom".
+Expected: FAIL — `color` module, `tokens.css` and `Logo.astro` do not exist; the landing heading is "Kabooom".
 
 - [ ] **Step 3: Implement `contrastRatio` in `src/lib/color.ts`**
 
@@ -299,9 +299,9 @@ One `:root` block holding every token in the test's `palette` with those exact v
 
 - [ ] **Step 6: Write `BaseHead.astro`, `Logo.astro`, `PlainLayout.astro` and `public/favicon.svg`**
 
-`BaseHead`: charset; viewport `width=device-width, initial-scale=1, viewport-fit=cover`; `theme-color` `#FDF7EA`; title `<title> · Kaboom` or, without a title, `Kaboom — Less planning, more hanging out`; description defaulting to the pitch sentence in the landing test; favicon link; imports `@fontsource/bree-serif/400.css`, `tokens.css`, `global.css`, `pages.css`.
+`BaseHead`: charset; viewport `width=device-width, initial-scale=1, viewport-fit=cover`; `theme-color` `#FDF7EA`; title `<title> · Kabooom` or, without a title, `Kabooom — Less planning, more hanging out`; description defaulting to the pitch sentence in the landing test; favicon link; imports `@fontsource/bree-serif/400.css`, `tokens.css`, `global.css`, `pages.css`.
 
-`Logo`: an `<a class="logo" href={href} aria-label="Kaboom home">` holding this SVG and `<span class="wordmark">Kaboom</span>` in `--display`, coloured `--brand`:
+`Logo`: an `<a class="logo" href={href} aria-label="Kabooom home">` holding this SVG and `<span class="wordmark">Kabooom</span>` in `--display`, coloured `--brand`:
 
 ```html
 <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">
@@ -334,7 +334,7 @@ Expected: PASS in both viewports.
 
 ```bash
 git add src public tests package.json package-lock.json
-git commit -m "feat: add Kaboom palette, typeface, logo and landing page"
+git commit -m "feat: add Kabooom palette, typeface, logo and landing page"
 ```
 
 ---
@@ -569,7 +569,7 @@ git commit -m "feat: add icon component and per-icon motion registry"
   - `getDb(): Db` — a lazy singleton built from `requireEnv('DATABASE_URL')`
   - `isConnectionError(error: unknown): boolean`
   - `withRetry<T>(fn: () => Promise<T>, opts?: { retries?: number; delayMs?: number; sleep?: (ms: number) => Promise<void> }): Promise<T>` — defaults: one retry, 500 ms
-- Produces from `tests/integration/helpers/db.ts`: `createTestDb(): Promise<{ url: string; db: Db; pool: pg.Pool; drop(): Promise<void> }>` — creates a database named `kaboom_test_<8 hex>`, applies the migrations in `drizzle/`, and `drop()` closes the pool and drops it.
+- Produces from `tests/integration/helpers/db.ts`: `createTestDb(): Promise<{ url: string; db: Db; pool: pg.Pool; drop(): Promise<void> }>` — creates a database named `kabooom_test_<8 hex>`, applies the migrations in `drizzle/`, and `drop()` closes the pool and drops it.
 
 - [ ] **Step 1: Write `scripts/setup-test-db.sh` and run it**
 
@@ -578,11 +578,11 @@ git commit -m "feat: add icon component and per-icon motion registry"
 # Starts the sandbox's Postgres and creates the role the tests use. Safe to run again.
 set -euo pipefail
 pg_ctlcluster 16 main start 2>/dev/null || true
-su postgres -c "psql -v ON_ERROR_STOP=1 -Atc \"DO \\\$\\\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='kaboom') THEN CREATE ROLE kaboom LOGIN PASSWORD 'kaboom' CREATEDB; END IF; END \\\$\\\$;\""
+su postgres -c "psql -v ON_ERROR_STOP=1 -Atc \"DO \\\$\\\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='kabooom') THEN CREATE ROLE kabooom LOGIN PASSWORD 'kabooom' CREATEDB; END IF; END \\\$\\\$;\""
 ```
 
-Run: `bash scripts/setup-test-db.sh && PGPASSWORD=kaboom psql -h localhost -U kaboom -d postgres -Atc "select current_user"`
-Expected: `kaboom`
+Run: `bash scripts/setup-test-db.sh && PGPASSWORD=kabooom psql -h localhost -U kabooom -d postgres -Atc "select current_user"`
+Expected: `kabooom`
 
 - [ ] **Step 2: Write the failing tests**
 
@@ -704,10 +704,10 @@ Every `id` is `text` and the primary key unless noted. Every timestamp is `times
 
 `drizzle.config.ts`: call `process.loadEnvFile()` inside a `try` (no `.env` is fine), then `defineConfig({ dialect: 'postgresql', schema: './src/lib/db/schema.ts', out: './drizzle', dbCredentials: { url: process.env.DATABASE_URL! } })`.
 
-Run: `DATABASE_URL=postgres://kaboom:kaboom@localhost:5432/postgres npm run db:generate`
+Run: `DATABASE_URL=postgres://kabooom:kabooom@localhost:5432/postgres npm run db:generate`
 Expected: one new SQL file under `drizzle/` creating six tables.
 
-`.env.example`: a commented line per variable; for now `DATABASE_URL=postgres://kaboom:kaboom@localhost:5432/kaboom_dev`.
+`.env.example`: a commented line per variable; for now `DATABASE_URL=postgres://kabooom:kabooom@localhost:5432/kabooom_dev`.
 
 - [ ] **Step 6: Write `src/lib/db/client.ts`**
 
@@ -715,7 +715,7 @@ Expected: one new SQL file under `drizzle/` creating six tables.
 
 - [ ] **Step 7: Write `tests/integration/helpers/db.ts`**
 
-Connect to `process.env.TEST_DATABASE_URL ?? 'postgres://kaboom:kaboom@localhost:5432/postgres'` to create the database, then `createDb` on it and run `migrate(db, { migrationsFolder: 'drizzle' })` from `drizzle-orm/node-postgres/migrator`. `drop()` ends the pool and runs `DROP DATABASE ... WITH (FORCE)`.
+Connect to `process.env.TEST_DATABASE_URL ?? 'postgres://kabooom:kabooom@localhost:5432/postgres'` to create the database, then `createDb` on it and run `migrate(db, { migrationsFolder: 'drizzle' })` from `drizzle-orm/node-postgres/migrator`. `drop()` ends the pool and runs `DROP DATABASE ... WITH (FORCE)`.
 
 - [ ] **Step 8: Run the tests to verify they pass**
 
@@ -764,7 +764,7 @@ import { createCaptureMailer, readCaptured } from '../../src/lib/mail/capture';
 import { createSmtpMailer } from '../../src/lib/mail/smtp';
 import { signInCodeEmail } from '../../src/lib/mail/templates';
 
-const smtp = { SMTP_HOST: 'smtp.gmail.com', SMTP_PORT: '465', SMTP_USER: 'u', SMTP_PASS: 'p', MAIL_FROM: 'Kaboom <k@example.com>' };
+const smtp = { SMTP_HOST: 'smtp.gmail.com', SMTP_PORT: '465', SMTP_USER: 'u', SMTP_PASS: 'p', MAIL_FROM: 'Kabooom <k@example.com>' };
 const message = { to: 'a@example.com', subject: 'Hi', html: '<p>Hi</p>', text: 'Hi' };
 
 describe('selectMailer', () => {
@@ -782,7 +782,7 @@ describe('selectMailer', () => {
 
 describe('capture mailer', () => {
   it('records messages oldest first, creating the folder', async () => {
-    const dir = join(mkdtempSync(join(tmpdir(), 'kaboom-mail-')), 'nested');
+    const dir = join(mkdtempSync(join(tmpdir(), 'kabooom-mail-')), 'nested');
     const mailer = createCaptureMailer(dir);
     await mailer.send(message);
     await mailer.send({ ...message, subject: 'Second' });
@@ -791,13 +791,13 @@ describe('capture mailer', () => {
     expect(captured[0]).toMatchObject(message);
     expect(new Date(captured[0].sentAt).toISOString()).toBe(captured[0].sentAt);
   });
-  it('reads a missing folder as empty', async () => expect(await readCaptured('/tmp/kaboom-no-such-folder')).toEqual([]));
+  it('reads a missing folder as empty', async () => expect(await readCaptured('/tmp/kabooom-no-such-folder')).toEqual([]));
 });
 
 describe('SMTP mailer', () => {
   const sendMail = vi.fn(async () => ({}));
   const createTransport = vi.fn(() => ({ sendMail })) as never;
-  const config = { host: 'smtp.gmail.com', port: 465, user: 'u', pass: 'p', from: 'Kaboom <k@example.com>' };
+  const config = { host: 'smtp.gmail.com', port: 465, user: 'u', pass: 'p', from: 'Kabooom <k@example.com>' };
 
   it('opens a small pooled, secure connection on port 465', () => {
     createSmtpMailer(config, createTransport);
@@ -809,7 +809,7 @@ describe('SMTP mailer', () => {
   });
   it('sends with the configured From line', async () => {
     await createSmtpMailer(config, createTransport).send(message);
-    expect(sendMail).toHaveBeenCalledWith({ from: 'Kaboom <k@example.com>', ...message });
+    expect(sendMail).toHaveBeenCalledWith({ from: 'Kabooom <k@example.com>', ...message });
   });
   it('passes a delivery failure on', async () => {
     sendMail.mockRejectedValueOnce(new Error('smtp down'));
@@ -819,7 +819,7 @@ describe('SMTP mailer', () => {
 
 describe('signInCodeEmail', () => {
   const email = signInCodeEmail({ code: '482913' });
-  it('leads the subject with the code', () => expect(email.subject).toBe('482913 is your Kaboom sign-in code'));
+  it('leads the subject with the code', () => expect(email.subject).toBe('482913 is your Kabooom sign-in code'));
   it('says when it expires and that it can be ignored', () => {
     for (const body of [email.text, email.html]) {
       expect(body).toContain('482913');
@@ -882,7 +882,7 @@ Each message becomes one JSON file named `<epoch ms>-<zero-padded counter>.json`
 Exact copy for the text part:
 
 ```
-Your Kaboom sign-in code is 482913
+Your Kabooom sign-in code is 482913
 
 It expires in 10 minutes.
 
@@ -931,7 +931,7 @@ git commit -m "feat: add mailer with SMTP and capture transports and an email lo
 - Produces from `handle.ts`: `handleAuthRequest(deps: { auth: Auth; db: Db }, request: Request): Promise<Response>`.
 - Produces from `tests/integration/helpers/auth.ts`: `createTestAuth(opts?: { mailer?: Mailer; google?: AuthConfig['google'] }): Promise<TestAuth>` where `TestAuth` has `auth`, `db`, `pool`, `mailDir`, `request(path: string, body?: unknown, init?: { cookie?: string; ip?: string }): Promise<Response>` (a POST with JSON through `handleAuthRequest`, origin `http://localhost:4329`, `x-forwarded-for` defaulting to `203.0.113.7`), `codeFor(email: string): Promise<string>` (the newest captured code for that address), `ageEmailLog(interval: string): Promise<void>` (moves every `email_log.created_at` back by a Postgres interval) and `cleanup(): Promise<void>`.
 
-**Why the wrapper exists.** Better Auth awaits the `sendVerificationOTP` callback but swallows anything it throws and answers `{ "success": true }` (verified). It also replaces the stored code before calling it. So Kaboom checks the per-address limits before the library runs, and reads a failed send out of an `AsyncLocalStorage` after it.
+**Why the wrapper exists.** Better Auth awaits the `sendVerificationOTP` callback but swallows anything it throws and answers `{ "success": true }` (verified). It also replaces the stored code before calling it. So Kabooom checks the per-address limits before the library runs, and reads a failed send out of an `AsyncLocalStorage` after it.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -955,7 +955,7 @@ describe('signing in with an emailed code', () => {
     expect((await send('aina@example.com')).status).toBe(200);
     const [mail] = await readCaptured(t.mailDir);
     expect(mail.to).toBe('aina@example.com');
-    expect(mail.subject).toMatch(/^\d{6} is your Kaboom sign-in code$/);
+    expect(mail.subject).toMatch(/^\d{6} is your Kabooom sign-in code$/);
 
     const res = await signIn('aina@example.com', await t.codeFor('aina@example.com'));
     expect(res.status).toBe(200);
@@ -1043,7 +1043,7 @@ describe('sending limits', () => {
 describe('a failed send', () => {
   it('is reported, logged, and does not count toward the limits', async () => {
     await t.cleanup();
-    const capture = createCaptureMailer(`${process.env.TMPDIR ?? '/tmp'}/kaboom-flaky-${Date.now()}`);
+    const capture = createCaptureMailer(`${process.env.TMPDIR ?? '/tmp'}/kabooom-flaky-${Date.now()}`);
     const flaky = { kind: 'capture' as const, send: vi.fn().mockRejectedValueOnce(new Error('smtp down')).mockImplementation(m => capture.send(m)) };
     t = await createTestAuth({ mailer: flaky });
 
@@ -1150,7 +1150,7 @@ git commit -m "feat: add sign-in by emailed code and Google with sending limits"
   - `classifyPath(pathname: string): Access`
   - `decide(input: { access: Access; user: SessionUser | null; method: string; pathname: string; search: string }): { kind: 'continue' } | { kind: 'redirect'; to: string }`
 - Produces: `Astro.locals.user: SessionUser | null` on every page and action.
-- Produces: the browser-test server now runs on a clean `kaboom_e2e` database with the capture mailer writing to `.test-mail/`.
+- Produces: the browser-test server now runs on a clean `kabooom_e2e` database with the capture mailer writing to `.test-mail/`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1274,7 +1274,7 @@ If loading the session throws, set `locals.user = null` and `locals.sessionFaile
 
 - [ ] **Step 5: Extend `tests/e2e/server.mjs`**
 
-Before importing the server: drop and recreate the database `kaboom_e2e` (admin URL as in `createTestDb`), apply the migrations in `drizzle/`, empty the `.test-mail/` folder, and set `DATABASE_URL`, `BETTER_AUTH_URL=http://localhost:4329`, `BETTER_AUTH_SECRET` (any fixed 32-character string) and `MAIL_CAPTURE_DIR=.test-mail`.
+Before importing the server: drop and recreate the database `kabooom_e2e` (admin URL as in `createTestDb`), apply the migrations in `drizzle/`, empty the `.test-mail/` folder, and set `DATABASE_URL`, `BETTER_AUTH_URL=http://localhost:4329`, `BETTER_AUTH_SECRET` (any fixed 32-character string) and `MAIL_CAPTURE_DIR=.test-mail`.
 
 - [ ] **Step 6: Run the tests to verify they pass**
 
@@ -1371,7 +1371,7 @@ test.beforeEach(async () => { await resetRateLimits(); });
 test('a signed-out visitor is sent to sign in', async ({ page }) => {
   await page.goto('/account');
   await expect(page).toHaveURL('/signin?next=%2Faccount');
-  await expect(page.getByRole('heading', { level: 1, name: 'Sign in to Kaboom' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Sign in to Kabooom' })).toBeVisible();
 });
 
 test('signs in with an emailed code, even typed untidily, and picks a name', async ({ page }) => {
@@ -1489,7 +1489,7 @@ Expected: FAIL — the modules and pages do not exist.
 
 `signin.astro`, in `PlainLayout` with title `Sign in`, inside `<div class="narrow" data-next={safeNext(next)}>`:
 
-- `Logo`, then `<h1>Sign in to Kaboom</h1>`.
+- `Logo`, then `<h1>Sign in to Kabooom</h1>`.
 - `<p role="alert" data-auth="error">` — empty, or `Google sign-in didn't finish. Try again.` when the query has `error=google`.
 - When `googleEnabled()`: `<button type="button" data-auth="google">` reading `Continue with Google`, styled to Google's sign-in rules — white background, 1px `#747775` border, `#1F1F1F` text, 40px tall, this mark at 18px on the left:
 
@@ -1531,7 +1531,7 @@ The form's `action` is `` `${actions.account.updateName.queryString}&next=${enco
 
 - [ ] **Step 8: Write the browser-test helpers and the `setup` project**
 
-Extend `tests/e2e/helpers.ts` with the functions listed under Produces. `codeFor` reads `.test-mail/` with `readCaptured` and takes the six digits from the newest subject for that address, polling for up to five seconds. `ageEmailLog` and `resetRateLimits` run SQL on `kaboom_e2e` with `pg`.
+Extend `tests/e2e/helpers.ts` with the functions listed under Produces. `codeFor` reads `.test-mail/` with `readCaptured` and takes the six digits from the newest subject for that address, polling for up to five seconds. `ageEmailLog` and `resetRateLimits` run SQL on `kabooom_e2e` with `pg`.
 
 `playwright.config.ts`: add a `setup` project matching `auth.setup.ts`, and `dependencies: ['setup']` on `desktop` and `phone`.
 
@@ -1850,9 +1850,9 @@ git commit -m "feat: add account page with display name and sign out"
 import { test, expect, type Page } from '@playwright/test';
 import { AINA, signIn, uniqueEmail } from './helpers';
 
-type Tagged = { kaboomTag?: number };
-const tag = (selector: string) => { (document.querySelector(selector) as unknown as Tagged).kaboomTag = 1; };
-const tagged = (selector: string) => (document.querySelector(selector) as unknown as Tagged).kaboomTag === 1;
+type Tagged = { kabooomTag?: number };
+const tag = (selector: string) => { (document.querySelector(selector) as unknown as Tagged).kabooomTag = 1; };
+const tagged = (selector: string) => (document.querySelector(selector) as unknown as Tagged).kabooomTag === 1;
 const account = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Account' });
 
 test.describe('between signed-in pages', () => {
@@ -1904,7 +1904,7 @@ test('leaving the signed-in pages drops the nav', async ({ page }) => {
 - [ ] **Step 2: Run the tests to verify they fail**
 
 Run: `npx vitest run --project unit tests/unit/swap.test.ts tests/unit/morph.test.ts; npx playwright test tests/e2e/transitions.spec.ts --project desktop`
-Expected: FAIL — `swap` and `morph` modules are missing, and the first browser test fails on `body`: Astro's own swap replaces the whole `<body>`, where Kaboom's replaces only `<main>`. The other browser tests may already pass; they guard the behaviour once `main.ts` takes over the swap.
+Expected: FAIL — `swap` and `morph` modules are missing, and the first browser test fails on `body`: Astro's own swap replaces the whole `<body>`, where Kabooom's replaces only `<main>`. The other browser tests may already pass; they guard the behaviour once `main.ts` takes over the swap.
 
 - [ ] **Step 3: Copy `swap.ts` and `morph.ts`**
 
@@ -1948,10 +1948,10 @@ import ErrorPanel from '../../src/components/ErrorPanel.astro';
 
 describe('ErrorPanel', () => {
   it('shows a heading, an explanation and one way forward', async () => {
-    const html = await render(ErrorPanel, { heading: 'Page not found', text: 'Nothing here.', href: '/', label: 'Back to Kaboom' });
+    const html = await render(ErrorPanel, { heading: 'Page not found', text: 'Nothing here.', href: '/', label: 'Back to Kabooom' });
     expect(html).toMatch(/<h1[^>]*>Page not found<\/h1>/);
     expect(html).toContain('Nothing here.');
-    expect(html).toMatch(/<a[^>]+href="\/"[^>]*>Back to Kaboom<\/a>/);
+    expect(html).toMatch(/<a[^>]+href="\/"[^>]*>Back to Kabooom<\/a>/);
     expect(html).not.toContain('data-astro-reload');
   });
   it('can ask for a full reload of the same address', async () => {
@@ -1996,7 +1996,7 @@ test('an unknown address shows the 404 page', async ({ page }) => {
   const response = await page.goto('/nope');
   expect(response?.status()).toBe(404);
   await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
-  await page.getByRole('link', { name: 'Back to Kaboom' }).click();
+  await page.getByRole('link', { name: 'Back to Kabooom' }).click();
   await expect(page).toHaveURL('/');
   await expectAccessible(page);
 });
@@ -2015,8 +2015,8 @@ Both pages render one `ErrorPanel` inside `PlainLayout`:
 
 | Page | Heading | Text | Link |
 |---|---|---|---|
-| `404.astro` | `Page not found` | `That page doesn't exist, or you don't have access to it.` | `/`, labelled `Back to Kaboom` |
-| `500.astro` | `Something went wrong` | `Kaboom couldn't load this page. It may just be waking up.` | `Astro.url.pathname + Astro.url.search`, labelled `Try again`, with `reload` |
+| `404.astro` | `Page not found` | `That page doesn't exist, or you don't have access to it.` | `/`, labelled `Back to Kabooom` |
+| `500.astro` | `Something went wrong` | `Kabooom couldn't load this page. It may just be waking up.` | `Astro.url.pathname + Astro.url.search`, labelled `Try again`, with `reload` |
 
 `500.astro` never prints the `error` prop Astro passes it. Astro keeps the original address in `Astro.url` when it renders this page (verified), so `Try again` repeats the request that failed.
 
@@ -2034,11 +2034,11 @@ Written for the owner, in plain language, with these sections:
    - Vercel: import the `outing-website` repository.
    - Database: Storage tab → Neon → connect to the project, which adds `DATABASE_URL`.
    - Google: Google Cloud Console → OAuth consent screen → Credentials → OAuth client ID (Web application); authorised JavaScript origin `<site>`; authorised redirect URI `<site>/api/auth/callback/google`; copy the client ID and secret.
-   - Email: a Gmail account with 2-Step Verification on → App passwords → create one; `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER` the address, `SMTP_PASS` the app password, `MAIL_FROM=Kaboom <the address>`.
+   - Email: a Gmail account with 2-Step Verification on → App passwords → create one; `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER` the address, `SMTP_PASS` the app password, `MAIL_FROM=Kabooom <the address>`.
    - Environment variables: a table of every name, what it is and where its value comes from. `BETTER_AUTH_SECRET` is generated with `openssl rand -base64 32`. `MAIL_CAPTURE_DIR` must not be set on Vercel.
 4. **After the first deploy, check by hand** — a checklist: sign in with an email code; sign out; sign in with Google using the same address and confirm the display name is still there (one account); ask for a second code within a minute and see the wait message.
 5. **Tests** — `npm test`, `npm run test:e2e`; that integration and browser tests need the local Postgres (`bash scripts/setup-test-db.sh` in the sandbox; elsewhere any Postgres 16 and `TEST_DATABASE_URL`); that other machines run `npx playwright install chromium` once.
-6. **Good to know** — a Gmail account sends roughly 500 emails a day; the Neon free database sleeps when idle and wakes on the next visit; Vercel's free plan is for non-commercial use, so check its terms before Kaboom charges money.
+6. **Good to know** — a Gmail account sends roughly 500 emails a day; the Neon free database sleeps when idle and wakes on the next visit; Vercel's free plan is for non-commercial use, so check its terms before Kabooom charges money.
 
 - [ ] **Step 6: Run the whole suite**
 

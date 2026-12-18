@@ -35,7 +35,7 @@ Object.assign(process.env, {
   // The secret the daily reminders job must send (spec §6.4).
   CRON_SECRET: 'test-cron-secret',
   // Where the Contact page says to write.
-  CONTACT_EMAIL: 'hello@kaboom.test',
+  CONTACT_EMAIL: 'hello@kabooom.test',
 });
 
 await import('../../dist/server/entry.mjs');

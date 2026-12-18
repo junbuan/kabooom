@@ -8,7 +8,7 @@ import type { SessionUser } from './session';
 
 /**
  * The photos of an event: the organiser adds a link to wherever they are (a Google Photos or iCloud album, say), usually once it
- * is over, and every member sees a button to open it. Kaboom keeps no photos itself, only the address.
+ * is over, and every member sees a button to open it. Kabooom keeps no photos itself, only the address.
  */
 
 /** The longest a link may be; the database holds the same limit. */

@@ -126,19 +126,19 @@ test('meals wait for approval, and changes or a send-back are clear to both side
   await expectAccessible(fariq);
 });
 
-test('the payer adds someone not on Kaboom and marks a member off', async ({ browser }) => {
+test('the payer adds someone not on Kabooom and marks a member off', async ({ browser }) => {
   const { page, eventUrl, eventId } = await organiser(browser);
   await seedMember(eventId, 'Mei');
   await addBill(page, eventUrl);
   await page.getByLabel('Name', { exact: true }).fill('Uncle Lim');
   await page.getByLabel('Their meal').fill('30.00');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  // Someone not on Kaboom waits for approval like everyone else.
-  await expect(page.getByRole('row', { name: /Uncle Lim/ })).toContainText('Waiting · not on Kaboom');
+  // Someone not on Kabooom waits for approval like everyone else.
+  await expect(page.getByRole('row', { name: /Uncle Lim/ })).toContainText('Waiting · not on Kabooom');
   await expect(page.getByRole('row', { name: /Uncle Lim/ }).locator('.status svg[data-icon="clock"]')).toHaveCount(1);
   await expect(page.getByRole('row', { name: /Uncle Lim/ }).getByRole('button', { name: 'Send back' })).toHaveCount(0);
   await page.getByRole('row', { name: /Uncle Lim/ }).getByRole('button', { name: 'Approve' }).click();
-  await expect(page.getByRole('row', { name: /Uncle Lim/ })).toContainText('Approved · not on Kaboom');
+  await expect(page.getByRole('row', { name: /Uncle Lim/ })).toContainText('Approved · not on Kabooom');
   await expect(page.getByRole('row', { name: /Uncle Lim/ }).locator('.status svg[data-icon="check"]')).toHaveCount(1);
   await expect(page.getByRole('row', { name: /Aina/ })).toHaveCount(0);
   await page.getByRole('row', { name: /Mei/ }).getByRole('button', { name: 'Not on this bill' }).click();
@@ -217,7 +217,7 @@ test('a meal typed as a sum, with the + key, is saved as what it comes to', asyn
   await expect(page.locator('.meal-form').getByLabel('Your meal')).toHaveValue('28.40');
   await expect(page.locator('.meal-form .sum-line')).toHaveText('');
 
-  // Someone not on Kaboom, too.
+  // Someone not on Kabooom, too.
   await page.getByLabel('Name', { exact: true }).fill('Uncle Lim');
   await page.getByLabel('Their meal').fill('20 + 5.50');
   await expect(page.locator('#guest-meal-sum')).toHaveText('= RM 25.50');

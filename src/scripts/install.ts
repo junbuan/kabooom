@@ -1,7 +1,7 @@
 /**
- * "Add to home screen": the browser offers to install Kaboom with a `beforeinstallprompt` event (Chrome and most Android browsers); an
+ * "Add to home screen": the browser offers to install Kabooom with a `beforeinstallprompt` event (Chrome and most Android browsers); an
  * iPhone has no such event, so it is told how to do it by hand. A card marked `data-install` shows only where one of those is true
- * and Kaboom isn't already installed. Its button asks the browser's own question; "Not now" (on a card that has it) hides the card
+ * and Kabooom isn't already installed. Its button asks the browser's own question; "Not now" (on a card that has it) hides the card
  * until the person clears their browser's data. Nothing is stored beyond that choice, and without scripts there is no card.
  */
 
@@ -11,13 +11,13 @@ interface InstallOffer extends Event {
 }
 
 /** What is remembered when someone says "Not now". */
-export const INSTALL_HIDDEN_KEY = 'kaboom:install-hidden';
+export const INSTALL_HIDDEN_KEY = 'kabooom:install-hidden';
 
 let offer: InstallOffer | null = null;
 let installed = false;
 let listening = false;
 
-/** Whether Kaboom is already open as an installed app. */
+/** Whether Kabooom is already open as an installed app. */
 export function isInstalled(): boolean {
   return installed
     || (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches)

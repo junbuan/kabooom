@@ -5,7 +5,7 @@ import { activity, billPeople, bills, billShares, emailLog, events, participants
 import type { SessionUser } from './session';
 
 /**
- * "Download my data": everything Kaboom keeps about one person, as one file they can keep, read or take elsewhere (the access
+ * "Download my data": everything Kabooom keeps about one person, as one file they can keep, read or take elsewhere (the access
  * Malaysia's PDPA gives, done without asking anyone). It holds the person's own account and settings, their place in each event,
  * their share of each bill, their notifications and a record of the emails sent to them: what they can already see in the app,
  * and nothing that belongs to somebody else, such as another person's address or pay details, or a receipt photo or transfer slip.
@@ -73,7 +73,7 @@ export async function exportMyData(db: Db, actor: SessionUser, now = new Date())
 
   return {
     exportedAt: now.toISOString(),
-    about: 'Everything Kaboom keeps about you. Amounts are in ringgit unless a bill says another currency. Times are UTC.',
+    about: 'Everything Kabooom keeps about you. Amounts are in ringgit unless a bill says another currency. Times are UTC.',
     account: { name: account.name, email: account.email, emailVerified: account.emailVerified, joined: account.createdAt.toISOString() },
     settings: {
       howToPayMe: profile?.payDetails ?? '',

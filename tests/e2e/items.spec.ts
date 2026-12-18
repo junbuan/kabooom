@@ -118,7 +118,7 @@ test('a list that cannot be read is refused with the line named, and what was ty
   await expect(aina.getByLabel('Your meal')).toBeVisible();
 });
 
-test('the payer edits and removes items, ticks for someone not on Kaboom, and can stop splitting by item', async ({ browser }) => {
+test('the payer edits and removes items, ticks for someone not on Kabooom, and can stop splitting by item', async ({ browser }) => {
   const aina = await (await browser.newContext()).newPage();
   const eventUrl = await newEventAsOrganiser(aina, 'Aina');
   const fariq = await joinedFriend(browser, aina, eventUrl, 'Fariq');

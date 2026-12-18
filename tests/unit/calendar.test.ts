@@ -5,7 +5,7 @@ import { appleMapsLink, googleMapsLink, wazeLink } from '../../src/lib/places';
 /** The calendar file an event offers its members (review suggestion 6). */
 
 const NOW = new Date('2026-12-08T04:00:00Z');
-const base = { id: 'ev1abc', title: 'Steamboat Night', place: 'Haidilao SS15', plan: '', baseUrl: 'https://kaboom.example' };
+const base = { id: 'ev1abc', title: 'Steamboat Night', place: 'Haidilao SS15', plan: '', baseUrl: 'https://kabooom.example' };
 /** The file's lines, unfolded. */
 const lines = (ics: string) => ics.replace(/\r\n[ \t]/g, '').split('\r\n');
 const line = (ics: string, name: string) => lines(ics).find(l => l.startsWith(name));
@@ -15,9 +15,9 @@ describe('eventCalendar', () => {
     // 7 PM to 10 PM on 5 December 2026, Malaysian time.
     const ics = eventCalendar({ ...base, startsAt: new Date('2026-12-05T11:00:00Z'), endsAt: new Date('2026-12-05T14:00:00Z'), allDay: false }, NOW);
     expect(lines(ics)).toEqual([
-      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Kaboom//Events//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
-      'BEGIN:VEVENT', 'UID:ev1abc@kaboom.example', 'DTSTAMP:20261208T040000Z', 'SUMMARY:Steamboat Night', 'LOCATION:Haidilao SS15',
-      'DESCRIPTION:https://kaboom.example/events/ev1abc', 'URL:https://kaboom.example/events/ev1abc',
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Kabooom//Events//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+      'BEGIN:VEVENT', 'UID:ev1abc@kabooom.example', 'DTSTAMP:20261208T040000Z', 'SUMMARY:Steamboat Night', 'LOCATION:Haidilao SS15',
+      'DESCRIPTION:https://kabooom.example/events/ev1abc', 'URL:https://kabooom.example/events/ev1abc',
       'DTSTART:20261205T110000Z', 'DTEND:20261205T140000Z',
       'END:VEVENT', 'END:VCALENDAR', '',
     ]);
@@ -53,7 +53,7 @@ describe('eventCalendar', () => {
     const ics = eventCalendar({ ...base, title: 'Dinner, drinks; fun', place: 'A\\B', plan: 'Meet at 6\nBring snacks, a jacket; a hat', startsAt: new Date('2026-12-05T11:00:00Z'), endsAt: null, allDay: false }, NOW);
     expect(line(ics, 'SUMMARY')).toBe('SUMMARY:Dinner\\, drinks\; fun');
     expect(line(ics, 'LOCATION')).toBe('LOCATION:A\\\\B');
-    expect(line(ics, 'DESCRIPTION')).toBe('DESCRIPTION:Meet at 6\\nBring snacks\\, a jacket\; a hat\\n\\nhttps://kaboom.example/events/ev1abc');
+    expect(line(ics, 'DESCRIPTION')).toBe('DESCRIPTION:Meet at 6\\nBring snacks\\, a jacket\; a hat\\n\\nhttps://kabooom.example/events/ev1abc');
   });
 
   it('never lets a title with a line break start a new property', () => {
@@ -87,14 +87,14 @@ describe('calendarFileName', () => {
 });
 
 describe('googleCalendarLink', () => {
-  const base = { id: 'abc123def456', title: 'Steamboat Night', place: 'Haidilao SS15', plan: 'Meet at the lobby.', baseUrl: 'https://kaboom.example' };
+  const base = { id: 'abc123def456', title: 'Steamboat Night', place: 'Haidilao SS15', plan: 'Meet at the lobby.', baseUrl: 'https://kabooom.example' };
   const parse = (link: string): Record<string, string> => { const url = new URL(link); return { origin: url.origin + url.pathname, ...Object.fromEntries(url.searchParams) }; };
 
   it('opens Google Calendar with the title, the times in UTC, the place and the plan with a link back', () => {
     const link = googleCalendarLink({ ...base, startsAt: new Date('2027-01-30T11:00:00Z'), endsAt: new Date('2027-01-30T14:00:00Z'), allDay: false });
     expect(parse(link)).toEqual({
       origin: 'https://calendar.google.com/calendar/render', action: 'TEMPLATE', text: 'Steamboat Night', dates: '20270130T110000Z/20270130T140000Z',
-      details: 'Meet at the lobby.\n\nhttps://kaboom.example/events/abc123def456', location: 'Haidilao SS15', ctz: 'Asia/Kuala_Lumpur',
+      details: 'Meet at the lobby.\n\nhttps://kabooom.example/events/abc123def456', location: 'Haidilao SS15', ctz: 'Asia/Kuala_Lumpur',
     });
   });
 
@@ -114,7 +114,7 @@ describe('googleCalendarLink', () => {
   it('is the link alone when there is no plan, and keeps odd characters in the words as they are', () => {
     const link = googleCalendarLink({ ...base, title: 'Ah Kow & Co: "Dinner" #1', place: 'Jalan Ampang, KL', plan: '  ', startsAt: new Date('2027-01-30T11:00:00Z'), endsAt: null, allDay: false });
     const parsed = parse(link);
-    expect(parsed.details).toBe('https://kaboom.example/events/abc123def456');
+    expect(parsed.details).toBe('https://kabooom.example/events/abc123def456');
     expect(parsed.text).toBe('Ah Kow & Co: "Dinner" #1');
     expect(parsed.location).toBe('Jalan Ampang, KL');
   });

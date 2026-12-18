@@ -28,7 +28,7 @@ afterAll(async () => { await t.drop(); });
 
 const now = new Date('2026-11-15T04:00:00Z');
 const day = (startDate: string) => ({ startDate, startTime: '', endDate: '', endTime: '' });
-const mailDeps = (): InviteDeps => ({ db: t.db, mailer: createCaptureMailer('/tmp/kaboom-cancel-test-mail'), baseUrl: 'https://kaboom.example' });
+const mailDeps = (): InviteDeps => ({ db: t.db, mailer: createCaptureMailer('/tmp/kabooom-cancel-test-mail'), baseUrl: 'https://kabooom.example' });
 const invite = (eventId: string, who: SessionUser) =>
   t.db.insert(participants).values({ id: newId(), eventId, email: who.email, userId: who.id, role: 'guest', answer: 'invited', sendStatus: 'sent' });
 const cancelledAt = async (eventId: string) => (await t.db.select({ at: events.cancelledAt }).from(events).where(eq(events.id, eventId)))[0].at;
@@ -111,8 +111,8 @@ describe('a cancelled event', () => {
     const { eventId } = await eventWithMembers(t.db, aina, [fariq]);
     const [{ token: linkToken }] = await t.db.select({ token: events.joinToken }).from(events).where(eq(events.id, eventId));
     // An email invitation, with its own token, which only the email has.
-    const mailDir = await mkdtemp(join(tmpdir(), 'kaboom-cancel-'));
-    await inviteByEmail({ db: t.db, mailer: createCaptureMailer(mailDir), baseUrl: 'https://kaboom.example' }, aina, eventId, sam.email, now);
+    const mailDir = await mkdtemp(join(tmpdir(), 'kabooom-cancel-'));
+    await inviteByEmail({ db: t.db, mailer: createCaptureMailer(mailDir), baseUrl: 'https://kabooom.example' }, aina, eventId, sam.email, now);
     const inviteToken = (await readCaptured(mailDir))[0].text.match(/\/invite\/([A-Za-z0-9_-]+)/)![1];
     expect(await openInvite(t.db, inviteToken, sam)).toEqual({ kind: 'ok', eventId });
     await cancelEvent(t.db, aina, eventId, now);

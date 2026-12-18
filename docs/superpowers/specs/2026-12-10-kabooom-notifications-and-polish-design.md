@@ -1,4 +1,4 @@
-# Kaboom: notifications, service charge and tax, legal pages, reminders, and a round of polish
+# Kabooom: notifications, service charge and tax, legal pages, reminders, and a round of polish
 
 2026-12-10. What was asked for (a numbered list of five musts, then "should" and "later" lists), what was built, the choices that were made on the way, and what was left out and why. The code is on the branch `claude/notifications-and-review-fixes`; nothing was merged to `main`.
 
@@ -14,7 +14,7 @@ Activity became **Notifications** (`/notifications`; `/activity` goes on to it).
 
 ### 2. "After Gemini scans the bill, split the tax and service charge into everyone's share, and show how"
 
-Gemini now reads the receipt's **service charge** and **tax** as well as the total (`bills.service_minor`, `bills.tax_minor`, migration 0017; both can be typed or corrected on the bill form). Nothing about *who owes what* changed: `split.ts` already shared the leftover over the total in proportion to meals, to the sen. What was added is **saying how**: `bills/breakdown.ts` (pure) turns a share into "meal RM 40.00 + service charge RM 4.00 + tax RM 2.64" using the same largest-remainder rounding, so the parts always add to the share exactly, and it never changes a share. It shows on the bill (top line, the hint under the meal box with an estimate, each closed share), in the email to whoever owes, and in the message to copy for someone not on Kaboom. A bill in another currency, or one whose numbers don't allow saying it honestly, says nothing rather than something wrong.
+Gemini now reads the receipt's **service charge** and **tax** as well as the total (`bills.service_minor`, `bills.tax_minor`, migration 0017; both can be typed or corrected on the bill form). Nothing about *who owes what* changed: `split.ts` already shared the leftover over the total in proportion to meals, to the sen. What was added is **saying how**: `bills/breakdown.ts` (pure) turns a share into "meal RM 40.00 + service charge RM 4.00 + tax RM 2.64" using the same largest-remainder rounding, so the parts always add to the share exactly, and it never changes a share. It shows on the bill (top line, the hint under the meal box with an estimate, each closed share), in the email to whoever owes, and in the message to copy for someone not on Kabooom. A bill in another currency, or one whose numbers don't allow saying it honestly, says nothing rather than something wrong.
 
 ### 3. Privacy notice, terms, help, a way to reach the owner
 
@@ -34,7 +34,7 @@ Opening a shared invite link now shows the three answers first, with the going-c
 
 | # | What | Where it is |
 |---|------|-------------|
-| 4 | WhatsApp-ready sharing | `lib/share.ts`: a pre-written message and a `wa.me` link for an invite, and for a bill message to someone who owes (any member, not only guests). Kaboom sends nothing itself. |
+| 4 | WhatsApp-ready sharing | `lib/share.ts`: a pre-written message and a `wa.me` link for an invite, and for a bill message to someone who owes (any member, not only guests). Kabooom sends nothing itself. |
 | 5 | Settle with one person | `lib/bills/settle-with.ts`: on "Who still owes", one tap says "I've paid" for every bill owed to one person, and the payer's "Got it" / "Mark as paid" settles theirs. Each bill still goes through its own rule, so nothing can be done in bulk that couldn't be done bill by bill. |
 | 6 | Copy buttons on payment details | `lib/bills/pay-copy.ts`, `scripts/copy-text.ts`: one per account/phone number in the payer's note, and "Copy amount" (just `157.43`). |
 | 7 | Explain the bill page | A bar saying what to do next, "Not yet claimed", Edit/Delete under "⋯", a new bill starts split the way the last one was, a "How splitting works" link. |

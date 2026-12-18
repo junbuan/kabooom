@@ -45,7 +45,7 @@ export async function accountsOf(tx: Db, participantIds: string[]): Promise<Map<
   return new Map(rows.map(row => [row.participantId, { userId: row.userId, name: row.name }]));
 }
 
-/** Who a line is about: a member (with their account) or someone not on Kaboom (by name only). */
+/** Who a line is about: a member (with their account) or someone not on Kabooom (by name only). */
 export async function subjectOf(tx: Db, person: { participantId?: string | null; name: string }): Promise<Pick<ActivityDetails, 'subjectUserId' | 'subjectName'>> {
   if (!person.participantId) return { subjectUserId: null, subjectName: person.name };
   const account = (await accountsOf(tx, [person.participantId])).get(person.participantId);

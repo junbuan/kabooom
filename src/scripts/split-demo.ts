@@ -3,7 +3,7 @@ import { formatAmount } from '../lib/money';
 
 /**
  * The landing page's live split (src/components/SplitDemo.astro): pick a friend, tick the dishes they had, and each friend's
- * share is worked out again with Kaboom's own sums (src/lib/landing-split.ts). The page already shows the settled bill, so this
+ * share is worked out again with Kabooom's own sums (src/lib/landing-split.ts). The page already shows the settled bill, so this
  * only changes what is there: nothing is drawn from scratch.
  */
 const attached = new WeakSet<Element>();

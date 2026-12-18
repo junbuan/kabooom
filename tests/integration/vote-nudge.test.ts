@@ -18,7 +18,7 @@ afterAll(async () => { await t.drop(); });
 const now = new Date('2026-11-13T04:00:00Z');
 const sent: MailMessage[] = [];
 const mailer: Mailer = { kind: 'capture', async send(message) { sent.push(message); } };
-const deps = () => ({ db: t.db, mailer, baseUrl: 'https://kaboom.example' });
+const deps = () => ({ db: t.db, mailer, baseUrl: 'https://kabooom.example' });
 beforeEach(() => { sent.length = 0; });
 const day = (startDate: string) => ({ startDate, startTime: '', endDate: '', endTime: '' });
 
@@ -50,9 +50,9 @@ describe('nudging the ones who have not voted', () => {
     const mail = sent[0];
     expect(mail.subject).toBe('Which dates work for Steamboat Night?');
     expect(mail.text).toContain('Aina is waiting for you to pick the dates that work for Steamboat Night.');
-    expect(mail.text).toContain(`Pick your dates: https://kaboom.example/events/${eventId}`);
+    expect(mail.text).toContain(`Pick your dates: https://kabooom.example/events/${eventId}`);
     // Muting stops these, so the email says how, with a link to the event page's Mute button.
-    expect(mail.text).toContain(`Mute this event to stop its emails: https://kaboom.example/events/${eventId}#mute`);
+    expect(mail.text).toContain(`Mute this event to stop its emails: https://kabooom.example/events/${eventId}#mute`);
     // Each is written down, as sent.
     const logged = await t.db.select().from(emailLog).where(and(eq(emailLog.kind, 'vote_nudge'), eq(emailLog.sentBy, aina.id)));
     expect(logged.map(row => row.status)).toEqual(['sent', 'sent']);

@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="public/og.png" alt="Kaboom: Plan it, split it, settle it" width="640">
+<img src="public/og.png" alt="Kabooom: Plan it, split it, settle it" width="640">
 
-# Kaboom
+# Kabooom
 
 **Plan it. Split it. Settle it.**
 A free web app that helps friends plan outings, split the bill to the sen and settle up.
@@ -13,7 +13,7 @@ A free web app that helps friends plan outings, split the bill to the sen and se
 
 ## For users
 
-Planning a dinner or a weekend away usually means a group chat that never agrees on a date and one friend who ends up chasing everyone for money. Kaboom puts the whole outing in one place.
+Planning a dinner or a weekend away usually means a group chat that never agrees on a date and one friend who ends up chasing everyone for money. Kabooom puts the whole outing in one place.
 
 1. **Plan it.** Create an event with a place and a date, or let everyone vote on up to six dates. Invite friends by email or by a link you paste into WhatsApp. They tap Going, Maybe or Can't go, and they're in.
 2. **Split it.** Snap the receipt and Google Gemini reads it. Everyone enters what they ate, or ticks the dishes they had, and the payer approves. Service charge, tax and rounding are shared in proportion, exactly to the sen.
@@ -23,14 +23,14 @@ Good to know:
 
 - **Free, and no password.** Sign in with Google or a 6-digit code sent to your email.
 - **Made for the phone.** Add it to your home screen and it opens like an app, in light or dark. It's also readable on a computer.
-- **Your data is yours.** Download everything Kaboom keeps about you, or delete your account, from the Account page. The privacy notice is in English and Bahasa Malaysia, as Malaysia's PDPA asks.
+- **Your data is yours.** Download everything Kabooom keeps about you, or delete your account, from the Account page. The privacy notice is in English and Bahasa Malaysia, as Malaysia's PDPA asks.
 - **Amounts are in ringgit.** A bill can be in any of 30 currencies; everyone settles in RM.
 
 The full tour is in [docs/features.md](docs/features.md).
 
 ## For employers and reviewers
 
-Kaboom is a complete, deployed product: sign-in, email, a database, receipt reading by an AI model, a daily background job, an installable PWA, and a test suite that runs in CI. It is built to be correct about money and careful with people's data, and the repository is organised so that a stranger can follow how.
+Kabooom is a complete, deployed product: sign-in, email, a database, receipt reading by an AI model, a daily background job, an installable PWA, and a test suite that runs in CI. It is built to be correct about money and careful with people's data, and the repository is organised so that a stranger can follow how.
 
 | | |
 |---|---|
@@ -80,7 +80,7 @@ Open http://localhost:4321. Locally, emails are written to a `.mail/` folder ins
 
 ## Documentation
 
-- [Features](docs/features.md): the full tour of what Kaboom does.
+- [Features](docs/features.md): the full tour of what Kabooom does.
 - [Developing](docs/development.md): running it, the fake receipt settings, tests, and how the code is laid out.
 - [Deploying](docs/deploying.md): putting it online for free, every environment variable, a by-hand checklist, and operating limits.
 - [Design specs](docs/superpowers/specs) and [plans](docs/superpowers/plans): why each feature is built the way it is.

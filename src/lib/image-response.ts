@@ -1,5 +1,5 @@
 /**
- * A picture Kaboom stored (a receipt photo or a payment QR code), served only as the image type its bytes showed when
+ * A picture Kabooom stored (a receipt photo or a payment QR code), served only as the image type its bytes showed when
  * it was saved, and never run as anything else.
  */
 export function imageResponse(image: { contentType: string; data: Buffer }, cacheControl: string): Response {

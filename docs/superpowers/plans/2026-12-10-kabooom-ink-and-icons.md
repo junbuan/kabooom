@@ -1,4 +1,4 @@
-# Kaboom: ink and icons Implementation Plan
+# Kabooom: ink and icons Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. (This run is inline with executing-plans: the owner asked for no subagents.)
 
@@ -8,7 +8,7 @@
 
 **Tech Stack:** Astro 7 SSR, plain CSS tokens, vitest (unit, components, integration), Playwright (e2e, light and dark), Chromium via `@playwright/test` for the icon script.
 
-**Spec:** `docs/superpowers/specs/2026-12-10-kaboom-ink-and-icons-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-10-kabooom-ink-and-icons-design.md`
 
 ## Global Constraints
 
@@ -19,7 +19,7 @@
 - The mark has the same colours in both themes: tile `#364224`, ticket `#FDF7EA`, tear line `#CCB496`, dot `#F6A426`, K `#364224`.
 - Quiet-red rules must out-rank `.btn.secondary` (0,2,0), `.btn.secondary:not([disabled]):hover` (0,4,0) and `.confirm[open] summary` (0,2,1).
 - The `" · "` between split spans stays a JSX string (Astro drops whitespace-only text between elements).
-- Service worker cache name becomes `kaboom-offline-3`.
+- Service worker cache name becomes `kabooom-offline-3`.
 - Commits end with `Co-Authored-By: Claude <noreply@anthropic.com>` and `Claude-Session: https://claude.ai/code/session_011DCP5vXbST4n1iquuyetGZ`. No model name anywhere.
 - Stop the test server I started (`kill $(cat /tmp/claude-0/s/516866567228/scratchpad/server.pid)`, PID 602) before `npm run build` and before any e2e run.
 
@@ -96,9 +96,9 @@ receipt: '<path d="M6 3.5h12v17l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4z"/><path d=
  <circle cx="132" cy="256" r="30" fill="#F6A426"/></g></svg>
 ```
 
-- [ ] **Step 1: Failing tests.** `logo.test.ts`: renders one `<circle` (the dot), contains `M96 150H168A28 28 0 0 0 224 150H416`, "Kaboom", not "Kaboom!", `<a … href="/" … aria-label="Kaboom home">`, `<svg … aria-hidden="true">`. `mark.test.ts`: reads `favicon.svg`, `Logo.astro`, `offline.html`; the ticket path `d` (regex `d="(M96 150H[^"]+)"`) is identical in all three; each contains the four colours; `favicon.svg` ends `</g></svg>` after `<g id="ticket"`. `pwa.test.ts`: replace every `kaboom-offline-2` with `kaboom-offline-3`.
+- [ ] **Step 1: Failing tests.** `logo.test.ts`: renders one `<circle` (the dot), contains `M96 150H168A28 28 0 0 0 224 150H416`, "Kabooom", not "Kabooom!", `<a … href="/" … aria-label="Kabooom home">`, `<svg … aria-hidden="true">`. `mark.test.ts`: reads `favicon.svg`, `Logo.astro`, `offline.html`; the ticket path `d` (regex `d="(M96 150H[^"]+)"`) is identical in all three; each contains the four colours; `favicon.svg` ends `</g></svg>` after `<g id="ticket"`. `pwa.test.ts`: replace every `kabooom-offline-2` with `kabooom-offline-3`.
 - [ ] **Step 2:** `npx vitest run tests/components/logo.test.ts tests/unit/mark.test.ts tests/unit/pwa.test.ts` → FAIL.
-- [ ] **Step 3: Implement.** Replace the three-circle svgs in `Logo.astro` (viewBox `0 0 512 512`, still `aria-hidden focusable="false"`, 40 px) and `offline.html` (72 px via its existing `svg` rule; no image, no `url(`); rewrite `favicon.svg`; set `KEPT = 'kaboom-offline-3'` in `sw.js`.
+- [ ] **Step 3: Implement.** Replace the three-circle svgs in `Logo.astro` (viewBox `0 0 512 512`, still `aria-hidden focusable="false"`, 40 px) and `offline.html` (72 px via its existing `svg` rule; no image, no `url(`); rewrite `favicon.svg`; set `KEPT = 'kabooom-offline-3'` in `sw.js`.
 - [ ] **Step 4:** same command → PASS; `npx vitest run tests/unit/pwa.test.ts` also proves the offline page still stands alone.
 - [ ] **Step 5: Commit** `feat: the ticket mark replaces the three discs`.
 
@@ -106,7 +106,7 @@ receipt: '<path d="M6 3.5h12v17l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4z"/><path d=
 
 **Files:** Modify `scripts/make-icons.mjs`; regenerate `public/icons/icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `public/apple-touch-icon.png`, `public/og.png`.
 
-- [ ] **Step 1: Rewrite the script.** Read `public/favicon.svg`; `ticket = svg.slice(svg.indexOf('<g id="ticket"'), svg.lastIndexOf('</svg>'))`. For each icon render an HTML page of one `<svg viewBox="0 0 512 512">` sized to the icon: a full-bleed `<rect fill="#364224">` (no rounding, no tile inside a tile) and the ticket inside `<g transform="translate(256 256) scale(S) translate(-256 -256)">`, S = 1 for 192, 512 and apple-touch, 0.85 for maskable (the ticket's corners reach about 201 px from the middle of 512; the safe circle is 204.8). Then draw `og.png` (1200×630): cream `#FDF7EA`, the favicon mark (64 px, rounded tile) left of "Kaboom" in Bree Serif `#90623C`, "Plan it · Split it · Settle it" in Bree Serif at about 84 px with the three tagline colours `#978B6B` `#7C7558` `#605C42`, and "A free app that helps friends plan outings, split the bill to the sen and settle up." in Atkinson Hyperlegible Next `#4A4936` at about 30 px, laid out like the current card. Load the fonts as base64 `@font-face` from `node_modules/@fontsource/bree-serif/files/` and `…/atkinson-hyperlegible-next/files/` (latin, 400 normal woff2; confirm the file names) because a `setContent` page cannot read `file://`.
+- [ ] **Step 1: Rewrite the script.** Read `public/favicon.svg`; `ticket = svg.slice(svg.indexOf('<g id="ticket"'), svg.lastIndexOf('</svg>'))`. For each icon render an HTML page of one `<svg viewBox="0 0 512 512">` sized to the icon: a full-bleed `<rect fill="#364224">` (no rounding, no tile inside a tile) and the ticket inside `<g transform="translate(256 256) scale(S) translate(-256 -256)">`, S = 1 for 192, 512 and apple-touch, 0.85 for maskable (the ticket's corners reach about 201 px from the middle of 512; the safe circle is 204.8). Then draw `og.png` (1200×630): cream `#FDF7EA`, the favicon mark (64 px, rounded tile) left of "Kabooom" in Bree Serif `#90623C`, "Plan it · Split it · Settle it" in Bree Serif at about 84 px with the three tagline colours `#978B6B` `#7C7558` `#605C42`, and "A free app that helps friends plan outings, split the bill to the sen and settle up." in Atkinson Hyperlegible Next `#4A4936` at about 30 px, laid out like the current card. Load the fonts as base64 `@font-face` from `node_modules/@fontsource/bree-serif/files/` and `…/atkinson-hyperlegible-next/files/` (latin, 400 normal woff2; confirm the file names) because a `setContent` page cannot read `file://`.
 - [ ] **Step 2:** `node scripts/make-icons.mjs` → prints each file and size.
 - [ ] **Step 3: Look.** View each PNG; composite the maskable one under a circle of radius 40% of its side and confirm the ticket sits inside; view `og.png`.
 - [ ] **Step 4:** `npx vitest run tests/unit/pwa.test.ts` → PASS (sizes still 192, 512, 512, 180).

@@ -6,7 +6,7 @@ test.beforeEach(async () => { await resetRateLimits(); });
 test('a signed-out visitor is sent to sign in', async ({ page }) => {
   await page.goto('/account');
   await expect(page).toHaveURL('/signin?next=%2Faccount');
-  await expect(page.getByRole('heading', { level: 1, name: 'Sign in to Kaboom' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Sign in to Kabooom' })).toBeVisible();
 });
 
 test('signs in with an emailed code, even typed untidily, and picks a name', async ({ page }) => {

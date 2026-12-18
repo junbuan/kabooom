@@ -27,7 +27,7 @@ export interface ActivityDetails {
   actorName?: string;
   eventTitle?: string;
   billDescription?: string;
-  /** The member the action is about; null or absent for someone not on Kaboom. */
+  /** The member the action is about; null or absent for someone not on Kabooom. */
   subjectUserId?: string | null;
   /** The name of the person the action is about, member or not. */
   subjectName?: string;
@@ -45,7 +45,7 @@ export interface ActivityDetails {
   via?: 'link';
   /** How many people were invited. */
   count?: number;
-  /** A date, written as Kaboom writes event times. */
+  /** A date, written as Kabooom writes event times. */
   when?: string;
   note?: string | null;
   changes?: { field: string; from?: string; to?: string }[];

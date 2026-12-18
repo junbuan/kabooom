@@ -1,6 +1,6 @@
-# Deploying Kaboom
+# Deploying Kabooom
 
-How to put Kaboom online for free (Vercel, Neon and a Gmail account), what to check afterwards, and the limits to know about. To run it on your own computer, see [development.md](development.md).
+How to put Kabooom online for free (Vercel, Neon and a Gmail account), what to check afterwards, and the limits to know about. To run it on your own computer, see [development.md](development.md).
 
 ## Put it online
 
@@ -20,7 +20,7 @@ In the Vercel project's **Storage** tab: **Create Database → Neon**, accept th
 
 ### 3. Google sign-in
 
-1. In [Google Cloud Console](https://console.cloud.google.com), create a project called Kaboom.
+1. In [Google Cloud Console](https://console.cloud.google.com), create a project called Kabooom.
 2. **APIs & Services → OAuth consent screen**: External, fill in the app name and your email, publish it.
 3. **Credentials → Create Credentials → OAuth client ID**, type **Web application**.
 4. **Authorised JavaScript origins**: your site's address, e.g. `https://your-site.vercel.app`.
@@ -29,8 +29,8 @@ In the Vercel project's **Storage** tab: **Create Database → Neon**, accept th
 
 ### 4. Email (Gmail)
 
-1. Use a Gmail account for Kaboom and turn on **2-Step Verification**.
-2. Create an [app password](https://myaccount.google.com/apppasswords) named Kaboom and copy the 16 characters.
+1. Use a Gmail account for Kabooom and turn on **2-Step Verification**.
+2. Create an [app password](https://myaccount.google.com/apppasswords) named Kabooom and copy the 16 characters.
 
 ### 5. Receipt reading (Gemini, optional)
 
@@ -50,13 +50,13 @@ In the Vercel project: **Settings → Environment Variables**. Add these, then *
 | `SMTP_PORT` | Email server port | `465` |
 | `SMTP_USER` | The Gmail address | Step 4 |
 | `SMTP_PASS` | The Gmail app password | Step 4 (the 16 characters, not the account password) |
-| `MAIL_FROM` | Who emails come from | `Kaboom <your.address@gmail.com>` |
+| `MAIL_FROM` | Who emails come from | `Kabooom <your.address@gmail.com>` |
 | `GEMINI_API_KEY` | Reads receipts (optional) | Step 5 |
 | `GEMINI_MODEL` | Which Gemini model (optional) | Unset means `gemini-3.5-flash` |
 | `CONTACT_EMAIL` | Where the Contact page's mail goes (optional) | Any inbox you read; unset uses `MAIL_FROM` |
 | `CRON_SECRET` | Lets only Vercel's daily job run | `openssl rand -hex 32`, marked **Sensitive** |
 
-Do **not** set `MAIL_CAPTURE_DIR`, `RECEIPT_FAKE_TOTAL` (or the other `RECEIPT_FAKE_*` settings) or `RATES_FAKE` on Vercel. They are for your own computer and the tests, and Kaboom refuses to send email, read a receipt or look up a rate there while they are set, so real email, receipts and rates can't be switched off by mistake.
+Do **not** set `MAIL_CAPTURE_DIR`, `RECEIPT_FAKE_TOTAL` (or the other `RECEIPT_FAKE_*` settings) or `RATES_FAKE` on Vercel. They are for your own computer and the tests, and Kabooom refuses to send email, read a receipt or look up a rate there while they are set, so real email, receipts and rates can't be switched off by mistake.
 
 If you later move to your own domain, update `BETTER_AUTH_URL` and the two addresses in step 3.
 
@@ -88,8 +88,8 @@ Google sign-in and the phone behaviours can't be tested automatically. Try these
 
 **Phone**
 - [ ] The nav sits at the bottom on a phone and at the top, centred, on a computer.
-- [ ] **Add to Home Screen** (Chrome says **Install app**): it opens full-screen with the Kaboom icon. In airplane mode you see "You're offline" with **Try again**.
-- [ ] Set the phone to dark: Kaboom, its nav and the browser bar turn dark and stay readable. With the phone on light, press the sun-and-moon button: every page turns dark and stays dark after reload. Clear the site's data and Kaboom follows the phone again.
+- [ ] **Add to Home Screen** (Chrome says **Install app**): it opens full-screen with the Kabooom icon. In airplane mode you see "You're offline" with **Try again**.
+- [ ] Set the phone to dark: Kabooom, its nav and the browser bar turn dark and stay readable. With the phone on light, press the sun-and-moon button: every page turns dark and stays dark after reload. Clear the site's data and Kabooom follows the phone again.
 - [ ] In the installed app, open an event from **Events** and tap **‹ Events**: you're back on the Events page.
 
 **Account**
@@ -100,9 +100,9 @@ If a page shows "Something went wrong", open the Vercel project's **Logs** tab. 
 ## Good to know
 
 **Limits**
-- **Email.** A Gmail account sends roughly 500 emails a day, plenty for friends. A custom domain with an email provider lifts it with no code change, since Kaboom only needs the `SMTP_*` and `MAIL_FROM` settings. Reminders, day-before emails and change emails all count toward it (a table of 40 is 40 day-before emails).
+- **Email.** A Gmail account sends roughly 500 emails a day, plenty for friends. A custom domain with an email provider lifts it with no code change, since Kabooom only needs the `SMTP_*` and `MAIL_FROM` settings. Reminders, day-before emails and change emails all count toward it (a table of 40 is 40 day-before emails).
 - **Sending limits.** One sign-in code per address per minute, five per hour, three tries per code; 100 invitations a day per organiser; five updates a day per event.
-- **Vercel's free plan** is for non-commercial use. Check its terms before Kaboom charges money.
+- **Vercel's free plan** is for non-commercial use. Check its terms before Kabooom charges money.
 
 **The daily job** (`/api/cron/reminders`, 01:00 UTC, about 9 AM in Malaysia; on the free plan it may start any time within that hour) does all of these:
 - payment reminders: one email per person who owes, however many bills; a failed one waits for the next round;

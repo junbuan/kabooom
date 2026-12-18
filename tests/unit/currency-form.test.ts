@@ -9,7 +9,7 @@ const RATES: Record<string, { rate: number; date: string; text: string; dateText
   THB: { rate: 0.13, date: '2026-12-04', text: '1 THB = RM 0.1300', dateText: '4 Dec' },
 };
 const CHF_HINT = "Today's rate: 1 CHF = RM 4.9046 (European Central Bank, 4 Dec). Change it to what your bank charged.";
-const ONLY_FOREIGN = "Only for a bill in another currency. Left empty, Kaboom uses today's rate.";
+const ONLY_FOREIGN = "Only for a bill in another currency. Left empty, Kabooom uses today's rate.";
 
 let form: HTMLFormElement;
 const select = () => form.querySelector<HTMLSelectElement>('select[name="currency"]')!;

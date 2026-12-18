@@ -37,7 +37,7 @@ const { action, eventId, billId, scanUrl, values, errors, formError, payers, has
 const fixedName = currencies.find(currency => currency.code === values.currency);
 // A ringgit bill has no ringgit box to edit: its total is the ringgit amount.
 const showRinggit = !(fixedCurrency && values.currency === RINGGIT);
-const ringgitHint = rateHint ?? "Only for a bill in another currency. Left empty, Kaboom uses today's rate.";
+const ringgitHint = rateHint ?? "Only for a bill in another currency. Left empty, Kabooom uses today's rate.";
 const ringgitDescribedBy = ['field-ringgit-hint', errors.ringgit ? 'field-ringgit-error' : null].filter(Boolean).join(' ');
 const photoHelp = [scanUrl ? 'photo-hint' : null, errors.photo ? 'field-photo-error' : null].filter(Boolean).join(' ') || undefined;
 ---
@@ -55,7 +55,7 @@ const photoHelp = [scanUrl ? 'photo-hint' : null, errors.photo ? 'field-photo-er
     <input id="field-photo" class="file-input" name="photo" type="file" accept="image/*" aria-invalid={errors.photo ? 'true' : undefined} aria-describedby={photoHelp} />
     {/* Which photo is in the form, once there is one (scripts/receipt.ts): the plain picker said so itself, and is hidden when the buttons show. */}
     <p class="photo-attached" data-photo-attached aria-live="polite"></p>
-    {scanUrl && <p class="field-hint" id="photo-hint">Receipt photos are read by Google Gemini. On Google's free tier, Google may use them to improve its products, so don't photograph anything private. <a href="/privacy#receipts">How Kaboom handles photos</a></p>}
+    {scanUrl && <p class="field-hint" id="photo-hint">Receipt photos are read by Google Gemini. On Google's free tier, Google may use them to improve its products, so don't photograph anything private. <a href="/privacy#receipts">How Kabooom handles photos</a></p>}
     <p class="field-error" id="field-photo-error">{errors.photo}</p>
     {hasPhoto && <label class="check"><input type="checkbox" name="removePhoto" /> Remove photo</label>}
   </div>
@@ -93,11 +93,11 @@ const photoHelp = [scanUrl ? 'photo-hint' : null, errors.photo ? 'field-photo-er
       <p class="field-error" id="field-ringgit-error">{errors.ringgit}</p>
     </div>
   )}
-  {/* What the receipt lists besides the food, already in the Total (scripts/receipt.ts fills them in from the photo). Kaboom uses them to
+  {/* What the receipt lists besides the food, already in the Total (scripts/receipt.ts fills them in from the photo). Kabooom uses them to
        show each person how their share comes about. Open when there is something in them to see. */}
   <details class="extras" data-extras open={values.service !== '' || values.tax !== '' || errors.service || errors.tax ? true : undefined}>
     <summary class="link-btn">Service charge and tax <span class="extras-note">(optional)</span></summary>
-    <p class="field-hint" id="extras-hint">Already in the total. Kaboom reads them off the receipt photo, and uses them to show each person how their share comes about.</p>
+    <p class="field-hint" id="extras-hint">Already in the total. Kabooom reads them off the receipt photo, and uses them to show each person how their share comes about.</p>
     <div class="amount-row">
       <Field label="Service charge" name="service" value={values.service} inputmode="decimal" autocomplete="off" placeholder="0.00" error={errors.service} />
       <Field label="Tax" name="tax" value={values.tax} inputmode="decimal" autocomplete="off" placeholder="0.00" error={errors.tax} />
