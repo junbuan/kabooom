@@ -56,7 +56,7 @@ In the Vercel project: **Settings → Environment Variables**. Add these, then *
 | `CONTACT_EMAIL` | Where the Contact page's mail goes (optional) | Any inbox you read; unset uses `MAIL_FROM` |
 | `CRON_SECRET` | Lets only Vercel's daily job run | `openssl rand -hex 32`, marked **Sensitive** |
 
-Do **not** set `MAIL_CAPTURE_DIR`, `RECEIPT_FAKE_*` or `RATES_FAKE` on Vercel. They are for your own computer and the tests, and Kaboom refuses to send email, read a receipt or look up a rate there while they are set, so real email, receipts and rates can't be switched off by mistake.
+Do **not** set `MAIL_CAPTURE_DIR`, `RECEIPT_FAKE_TOTAL` (or the other `RECEIPT_FAKE_*` settings) or `RATES_FAKE` on Vercel. They are for your own computer and the tests, and Kaboom refuses to send email, read a receipt or look up a rate there while they are set, so real email, receipts and rates can't be switched off by mistake.
 
 If you later move to your own domain, update `BETTER_AUTH_URL` and the two addresses in step 3.
 
