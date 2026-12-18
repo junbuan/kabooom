@@ -20,6 +20,8 @@ test('the organiser plans again: the old event fills the form, a date is one tap
   await expect(aina.getByLabel('Place')).toHaveValue('Haidilao SS15');
   await expect(aina.getByLabel('Start time')).toHaveValue('19:00');
   await expect(aina.getByLabel('Start date')).toHaveValue('');
+  // Cancel goes back to the event being planned again, not to Events.
+  await expect(aina.getByRole('link', { name: 'Cancel' })).toHaveAttribute('href', new URL(eventUrl).pathname);
   await expectAccessible(aina);
 
   // One tap on a suggestion fills the date; the event was 60 days ahead, so next week is 7 days on from it.

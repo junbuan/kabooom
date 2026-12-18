@@ -107,6 +107,22 @@ describe('noticeEmail', () => {
     expect(noticeEmail(input).html).not.toContain('Account page');
   });
 
+  it('offers to mute just this event, before the line that turns every one off, when given where its Mute button is', () => {
+    const email = noticeEmail({ ...input, accountLink: 'https://kabooom.example/account', muteLink: 'https://kabooom.example/events/e1#mute' });
+    expect(email.text).toBe(
+      'Aina changed Steamboat Night.\n\nPlace: A → B\n\nView event: https://kabooom.example/events/e1\n\n' +
+      'Mute this event to stop its emails: https://kabooom.example/events/e1#mute\n\n' +
+      'Turn these emails off on your Account page: https://kabooom.example/account\n',
+    );
+    expect(email.html).toContain('href="https://kabooom.example/events/e1#mute"');
+    expect(email.html).toContain('>Mute this event</a> to stop its emails.');
+    expect(email.html.indexOf('Mute this event')).toBeLessThan(email.html.indexOf('Account page'));
+    // Without a link (money, a cancellation, a new organiser: muting never silences them), no such line.
+    const plain = noticeEmail({ ...input, accountLink: 'https://kabooom.example/account' });
+    expect(plain.text).not.toContain('Mute');
+    expect(plain.html).not.toContain('Mute');
+  });
+
   it('shows what people typed as text, never as markup', () => {
     const email = noticeEmail({ ...input, headline: '<b>Aina</b> changed it', lines: ['“<script>alert(1)</script>”'] });
     expect(email.html).not.toContain('<script>');

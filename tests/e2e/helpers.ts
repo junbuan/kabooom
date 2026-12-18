@@ -88,8 +88,8 @@ export async function signIn(page: Page, email: string, name?: string): Promise<
   await page.getByLabel('Email').fill(email);
   await page.getByRole('button', { name: 'Send code' }).click();
   await expect(page.getByLabel('6-digit code')).toBeVisible();
+  // The box sends itself once six digits are in: no tap on Sign in.
   await page.getByLabel('6-digit code').fill(await codeFor(email));
-  await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForURL(url => !url.pathname.startsWith('/signin'));
   if (name !== undefined) {
     await expect(page).toHaveURL(/\/welcome/);

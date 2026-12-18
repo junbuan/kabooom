@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   parseMalaysiaDateTime, startOfMalaysiaDay, isWithinFiveYears,
-  parseEventWhen, whenFields, formatEventWhen, isPastEvent, isHappeningNow, eventWhenText, type WhenFields,
+  parseEventWhen, whenFields, formatEventWhen, isPastEvent, isHappeningNow, eventWhenText, soonLabel, type WhenFields,
 } from '../../src/lib/datetime';
 
 describe('Malaysia time', () => {
@@ -113,6 +113,34 @@ describe('happening now', () => {
     ['tonight', { startsAt: at('2026-11-14T11:00:00Z'), endsAt: null }, false],
     ['yesterday', { startsAt: at('2026-11-13T11:00:00Z'), endsAt: null }, false],
   ])('%s: %s', (_, when, happening) => expect(isHappeningNow(when, now)).toBe(happening));
+});
+
+// Quick wins: how soon an event is, by Malaysian calendar days, for the tag on its tile. `now` is noon in Malaysia on Sat 14 Nov.
+describe('how soon', () => {
+  it.each([
+    ['tonight', '2026-11-14T11:00:00Z', 'Today'],
+    ['a minute before midnight tonight', '2026-11-14T15:59:00Z', 'Today'],
+    ['just after midnight', '2026-11-14T16:00:00Z', 'Tomorrow'],
+    ['an all-day event tomorrow', '2026-11-14T16:00:00Z', 'Tomorrow'],
+    ['tomorrow night', '2026-11-15T11:00:00Z', 'Tomorrow'],
+    ['the day after', '2026-11-16T01:00:00Z', 'In 2 days'],
+    ['six days on', '2026-11-20T11:00:00Z', 'In 6 days'],
+  ])('%s (%s) says %s', (_, startsAt, label) => expect(soonLabel({ startsAt: at(startsAt) }, now)).toBe(label));
+
+  it.each([
+    ['a week on: the date is enough', '2026-11-21T11:00:00Z'],
+    ['started an hour ago', '2026-11-14T03:00:00Z'],
+    ['starting this very minute', '2026-11-14T04:00:00Z'],
+    ['an all-day event today, which has started', '2026-11-13T16:00:00Z'],
+    ['yesterday', '2026-11-13T11:00:00Z'],
+  ])('%s (%s) has no tag', (_, startsAt) => expect(soonLabel({ startsAt: at(startsAt) }, now)).toBeNull());
+
+  it('counts calendar days, not 24 hours: at 11:59 PM, an event at 12:30 AM is tomorrow', () => {
+    const lateNight = at('2026-11-14T15:59:00Z');
+    expect(soonLabel({ startsAt: at('2026-11-14T16:30:00Z') }, lateNight)).toBe('Tomorrow');
+    expect(soonLabel({ startsAt: at('2026-11-15T15:30:00Z') }, lateNight)).toBe('Tomorrow');
+    expect(soonLabel({ startsAt: at('2026-11-15T16:30:00Z') }, lateNight)).toBe('In 2 days');
+  });
 });
 
 describe('when a vote is open', () => {

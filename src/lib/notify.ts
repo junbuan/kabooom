@@ -49,6 +49,14 @@ export type Notice =
 /** The notices a muted event stops sending. Everything else (money, a cancellation, a new organiser) is sent whatever is muted. */
 export const QUIET_NOTICES: ReadonlySet<Notice['kind']> = new Set<Notice['kind']>(['date_picked', 'event_changed', 'update_posted']);
 
+/** The id of the event page's Mute form, which the emails that muting stops link to. */
+export const MUTE_FORM_ID = 'mute';
+
+/** The event page at its Mute button. Opening it mutes nothing: the person presses the button there. */
+export function muteLink(baseUrl: string, eventId: string): string {
+  return `${baseUrl}/events/${eventId}#${MUTE_FORM_ID}`;
+}
+
 export interface NoticeMessage { subject: string; headline: string; lines: string[]; link: string; linkLabel: string }
 
 /** What an event change is called in the email. */
@@ -136,7 +144,7 @@ async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   }
 }
 
-interface Job { to: string; userId: string; participantId: string | null; sentBy: string; message: NoticeMessage }
+interface Job { to: string; userId: string; participantId: string | null; sentBy: string; message: NoticeMessage; muteLink?: string }
 
 async function sendAll(deps: NoticeDeps, notices: readonly Notice[]): Promise<void> {
   const wanted = notices
@@ -150,12 +158,16 @@ async function sendAll(deps: NoticeDeps, notices: readonly Notice[]): Promise<vo
   const [accounts, places] = await Promise.all([
     deps.db.select({ id: user.id, email: user.email, off: profiles.noticesOff }).from(user)
       .leftJoin(profiles, eq(profiles.userId, user.id)).where(inArray(user.id, userIds)),
-    deps.db.select({ id: participants.id, eventId: participants.eventId, userId: participants.userId, mutedAt: participants.mutedAt }).from(participants)
+    deps.db.select({
+      id: participants.id, eventId: participants.eventId, userId: participants.userId, mutedAt: participants.mutedAt, answer: participants.answer, leftAt: participants.leftAt,
+    }).from(participants)
       .where(inArray(participants.eventId, eventIds)),
   ]);
   const accountOf = new Map(accounts.map(account => [account.id, account]));
   const placeOf = new Map(places.filter(place => place.userId).map(place => [`${place.eventId}:${place.userId}`, place.id]));
   const mutedIn = new Set(places.filter(place => place.userId && place.mutedAt).map(place => `${place.eventId}:${place.userId}`));
+  // Who could mute: a member (answered, still in it). Someone only invited hears the news but has no Mute button to press.
+  const memberIn = new Set(places.filter(place => place.userId && place.answer !== 'invited' && !place.leftAt).map(place => `${place.eventId}:${place.userId}`));
   const payDetails = new Map<string, string>();
 
   const jobs: Job[] = [];
@@ -166,11 +178,14 @@ async function sendAll(deps: NoticeDeps, notices: readonly Notice[]): Promise<vo
     for (const userId of to) {
       const account = accountOf.get(userId);
       if (!account || account.off) continue;
-      if (QUIET_NOTICES.has(notice.kind) && mutedIn.has(`${notice.eventId}:${userId}`)) continue;
+      const place = `${notice.eventId}:${userId}`;
+      if (QUIET_NOTICES.has(notice.kind) && mutedIn.has(place)) continue;
       const details = notice.kind === 'bill_closed' && notice.payerUserId ? payDetails.get(notice.payerUserId) ?? '' : '';
       jobs.push({
-        to: account.email, userId, participantId: placeOf.get(`${notice.eventId}:${userId}`) ?? null, sentBy: notice.actorUserId,
+        to: account.email, userId, participantId: placeOf.get(place) ?? null, sentBy: notice.actorUserId,
         message: noticeMessage(notice, userId, deps.baseUrl, details),
+        // News that muting would stop says how to mute just this event (money, a cancellation and a new organiser can't be muted).
+        muteLink: QUIET_NOTICES.has(notice.kind) && memberIn.has(place) ? muteLink(deps.baseUrl, notice.eventId) : undefined,
       });
     }
   }
@@ -186,7 +201,7 @@ async function sendAll(deps: NoticeDeps, notices: readonly Notice[]): Promise<vo
         continue;
       }
       const { message } = job;
-      const content = noticeEmail({ ...message, accountLink: `${deps.baseUrl}/account` });
+      const content = noticeEmail({ ...message, accountLink: `${deps.baseUrl}/account`, muteLink: job.muteLink });
       try {
         await withTimeout(deps.mailer.send({ to: job.to, ...content }), SEND_TIMEOUT_MS);
         attempts.push({ ...base, status: 'sent' });

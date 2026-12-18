@@ -64,7 +64,7 @@ export const HELP: Doc = {
       id: 'splitting',
       heading: 'How splitting works',
       blocks: [
-        { p: '**By what each person ate.** Everyone enters their own meal **as printed on the receipt, without the service charge and tax**. Kabooom adds each person\'s share of those for you, so do not type them in. The person who paid (or the organiser) checks each meal and taps **Approve**, or sends it back with a note. When every meal is in, they **close the bill**.' },
+        { p: '**By what each person ate.** Everyone enters their own meal **as printed on the receipt, without the service charge and tax**. Kabooom adds each person\'s share of those for you, so do not type them in. Had more than one thing? Type them as a sum, like **18.90 + 6.50**, and Kabooom adds them up (on a phone, the **+** key beside the box types the plus). The person who paid (or the organiser) checks each meal and taps **Approve**, or sends it back with a note. When every meal is in, they **close the bill**.' },
         { p: 'Each share is the whole total times your meal, divided by everyone\'s meals added up, to the sen. So the service charge, tax and rounding are shared in proportion to what each person ate. If the receipt lists the service charge and tax, the bill says how each share comes about, like "meal RM 40.00 + service charge RM 4.00 + tax RM 2.64".' },
         { p: '**Equally.** Everyone going pays the same, and the spare sen go to whoever is first on the list.' },
         { p: '**By item.** The payer lists what was ordered (typed, pasted, or read off the receipt photo for them to check), and everyone ticks what they had. A dish several people had is divided among them. Each person\'s meal is worked out from their ticks, and the rest is as above.' },

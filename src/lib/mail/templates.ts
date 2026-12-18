@@ -96,18 +96,34 @@ export function reminderEmail(input: { lines: ReminderLine[]; accountLink?: stri
 }
 
 /**
- * A note that something changed or is waiting (review #1): what happened, a few lines about it, and one button. It ends with
- * how to turn these emails off, unless it is one a friend sent on purpose (`accountLink` left out).
+ * The line offering to mute just this one event, for news a muted event no longer sends (a date picked, a change, an update, the
+ * nudge to tick dates, the day before). `link` opens the event page at its Mute button: opening it mutes nothing, since links are
+ * prefetched and mail scanners open them. '' without a link.
  */
-export function noticeEmail(input: { subject: string; headline: string; lines: string[]; link: string; linkLabel: string; accountLink?: string }): EmailContent {
+function muteLine(link: string | undefined): { text: string; html: string } {
+  if (!link) return { text: '', html: '' };
+  return {
+    text: `Mute this event to stop its emails: ${link}`,
+    html: `<p style="margin:0 0 8px;font-size:14px;color:#68665A;"><a href="${escapeHtml(link)}" style="color:#68665A;">Mute this event</a> to stop its emails.</p>`,
+  };
+}
+
+/**
+ * A note that something changed or is waiting (review #1): what happened, a few lines about it, and one button. It ends with
+ * how to mute this event, for news muting would silence (`muteLink`), and how to turn these emails off, unless it is one a
+ * friend sent on purpose (`accountLink` left out).
+ */
+export function noticeEmail(input: { subject: string; headline: string; lines: string[]; link: string; linkLabel: string; accountLink?: string; muteLink?: string }): EmailContent {
   const ending = input.accountLink ? `Turn these emails off on your Account page: ${input.accountLink}` : '';
+  const mute = muteLine(input.muteLink);
   return {
     subject: input.subject,
-    text: `${[input.headline, ...input.lines, `${input.linkLabel}: ${input.link}`, ending].filter(Boolean).join('\n\n')}\n`,
+    text: `${[input.headline, ...input.lines, `${input.linkLabel}: ${input.link}`, mute.text, ending].filter(Boolean).join('\n\n')}\n`,
     html: wrap(
       `<p style="margin:0 0 12px;font-size:18px;"><strong>${escapeHtml(input.headline)}</strong></p>` +
       input.lines.map(line => `<p style="margin:0 0 12px;font-size:15px;color:#4A4936;">${escapeHtml(line).replace(/\n/g, '<br>')}</p>`).join('') +
       `<p style="margin:8px 0 20px;"><a href="${escapeHtml(input.link)}" style="display:inline-block;padding:12px 20px;border-radius:12px;background:#364224;color:#FDF7EA;font-size:15px;font-weight:600;text-decoration:none;">${escapeHtml(input.linkLabel)}</a></p>` +
+      mute.html +
       (input.accountLink
         ? `<p style="margin:0;font-size:14px;color:#68665A;">Turn these emails off on your <a href="${escapeHtml(input.accountLink)}" style="color:#68665A;">Account page</a>.</p>`
         : ''),
@@ -131,6 +147,8 @@ export interface EventReminderInput {
   answer: 'going' | 'maybe';
   link: string;
   accountLink?: string;
+  /** The event page at its Mute button: muting stops this email. */
+  muteLink?: string;
 }
 
 /** The most of a plan an email carries: the rest is on the event's page. */
@@ -155,6 +173,7 @@ export function eventReminderEmail(input: EventReminderInput): EmailContent {
   const goingText = `${input.going.join(', ')}${input.goingMore > 0 ? ` and ${input.goingMore} more` : ''}`;
   const maybe = input.answer === 'maybe' ? "You answered Maybe. If your plans have changed, tell your friends:" : '';
   const ending = input.accountLink ? `Turn these emails off on your Account page: ${input.accountLink}` : '';
+  const mute = muteLine(input.muteLink);
   const text = [
     `Tomorrow: ${input.title}`,
     `When: ${input.when}\nWhere: ${input.place}\nMap: ${input.mapLink}`,
@@ -162,6 +181,7 @@ export function eventReminderEmail(input: EventReminderInput): EmailContent {
     goingCount > 0 ? `Going (${goingCount}): ${goingText}` : '',
     maybe ? `${maybe} ${input.link}` : '',
     `View event: ${input.link}`,
+    mute.text,
     ending,
   ].filter(Boolean).join('\n\n') + '\n';
   const row = (label: string, value: string) => `<p style="margin:0 0 6px;font-size:15px;"><strong>${label}</strong> ${value}</p>`;
@@ -179,6 +199,7 @@ export function eventReminderEmail(input: EventReminderInput): EmailContent {
       (goingCount > 0 ? `<p style="margin:14px 0 6px;font-size:15px;"><strong>Going (${goingCount})</strong></p><p style="margin:0 0 14px;font-size:15px;color:#4A4936;">${escapeHtml(goingText)}</p>` : '') +
       (maybe ? `<p style="margin:0 0 12px;font-size:14px;color:#68665A;">${escapeHtml(maybe)}</p>` : '') +
       `<p style="margin:8px 0 20px;"><a href="${escapeHtml(input.link)}" style="display:inline-block;padding:12px 20px;border-radius:12px;background:#364224;color:#FDF7EA;font-size:15px;font-weight:600;text-decoration:none;">View event</a></p>` +
+      mute.html +
       (input.accountLink
         ? `<p style="margin:0;font-size:14px;color:#68665A;">Turn these emails off on your <a href="${escapeHtml(input.accountLink)}" style="color:#68665A;">Account page</a>.</p>`
         : ''),

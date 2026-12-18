@@ -174,6 +174,21 @@ describe('meals', () => {
     await clearMeal(t.db, mei, billId);
   });
 
+  // Quick wins: most people had more than one thing, so a meal box adds up. All three ways a meal is typed take a sum.
+  it('adds up a meal typed as a sum, whoever types it, and still refuses a sum larger than the bill', async () => {
+    const { eventId, pid } = await freshEvent();
+    const billId = await billFor(t.db, fariq, eventId);
+    await enterMeal(t.db, mei, billId, '18.90 + 6.50 + 3');
+    await enterMealFor(t.db, fariq, billId, pid(junHao), '12+8.40');
+    await addGuest(t.db, fariq, billId, 'Uncle Tan', 'RM 20 + RM 5.50 +');
+    const v = await view(mei, billId);
+    expect(person(v, 'Mei').mealSen).toBe(2840);
+    expect(person(v, 'Jun Hao').mealSen).toBe(2040);
+    expect(person(v, 'Uncle Tan').mealSen).toBe(2550);
+    expect(await refusal(enterMeal(t.db, mei, billId, '200 + 75.51'))).toMatchObject({ kind: 'validation', message: "That's more than the whole bill." });
+    expect(await refusal(enterMeal(t.db, mei, billId, '18.90 + chips'))).toMatchObject({ kind: 'validation', message: 'Enter an amount, like 12.50.' });
+  });
+
   it('refuses a meal larger than the bill, and meals on an equal split', async () => {
     const { eventId, pid } = await freshEvent();
     const billId = await billFor(t.db, fariq, eventId);

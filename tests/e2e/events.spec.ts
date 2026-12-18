@@ -45,6 +45,38 @@ test('the forms and the event page say times are Malaysian time', async ({ page 
   await expect(page.locator('.event-head').getByText('Times are Malaysian time (MYT).')).toBeVisible();
 });
 
+// Quick wins: New event has a way back without saving, like Edit event (the installed iPhone app has no Back button).
+test('New event has a Cancel link back to Events', async ({ page }) => {
+  await signIn(page, uniqueEmail('host'), 'Aina');
+  await page.goto('/events/new');
+  await page.getByRole('link', { name: 'Cancel' }).click();
+  await expect(page).toHaveURL(/\/events$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Events' })).toBeVisible();
+});
+
+// Quick wins: links under an event's title to the sections further down, only for the sections the page has.
+test('links under the title jump to the sections further down, and only to ones the page has', async ({ browser }) => {
+  const { page, url } = await organiserWithEvent(browser);
+  const jumps = (on: Page) => on.getByRole('list', { name: 'On this page' }).getByRole('link');
+  // A brand-new event puts Invite your friends first, so there is no link down to it; the organiser can post an update.
+  await expect(jumps(page)).toHaveText(['Updates', 'Bills', 'Members']);
+  await expectAccessible(page);
+
+  const fariq = await joinedFriend(browser, page, url, 'Fariq');
+  await fariq.goto(url);
+  // A member has no updates to post, and nothing to invite with until the organiser lets members share the link.
+  await expect(jumps(fariq)).toHaveText(['Bills', 'Members']);
+  await jumps(fariq).filter({ hasText: 'Members' }).click();
+  await expect(fariq).toHaveURL(/#members-heading$/);
+  await expect(fariq.getByRole('heading', { level: 2, name: 'Members' })).toBeInViewport();
+
+  // With two in it, the invite sections move to the end, and the organiser gets a link down to them.
+  await page.reload();
+  await expect(jumps(page)).toHaveText(['Updates', 'Bills', 'Members', 'Invite']);
+  await jumps(page).filter({ hasText: 'Invite' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Invite link' })).toBeInViewport();
+});
+
 // Review U1: a double tap on Create event used to make two events.
 test('a double tap on Create event makes one event', async ({ page }) => {
   await signIn(page, uniqueEmail('host'), 'Aina');

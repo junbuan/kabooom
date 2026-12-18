@@ -1,5 +1,5 @@
 ---
-import { eventWhenText, isHappeningNow, stubDate } from '../lib/datetime';
+import { eventWhenText, isHappeningNow, soonLabel, stubDate } from '../lib/datetime';
 import type { Answer, EventTile } from '../lib/events';
 import type { IconName } from '../lib/icons';
 import Icon from './Icon.astro';
@@ -23,8 +23,11 @@ const ANSWER_TAG: Record<Answer, { words: string; icon: IconName }> = {
 const answerTag: { words: string; answer?: Answer } | null = event.isOrganiser
   ? { words: 'Organiser' }
   : event.answer === 'invited' ? null : { words: ANSWER_TAG[event.answer].words, answer: event.answer };
-// While the date is being voted on, the stored date is only a guess, so it can't be happening now.
-const happeningNow = !event.cancelled && !event.dateVoteOpen && isHappeningNow(event, new Date());
+// While the date is being voted on, the stored date is only a guess, so it can't be happening now, or soon.
+const now = new Date();
+const happeningNow = !event.cancelled && !event.dateVoteOpen && isHappeningNow(event, now);
+// "Today", "Tomorrow" or "In 3 days" up to a week ahead, for a glance at what's soon. Not on History's one-line rows.
+const soon = compact || event.cancelled || event.dateVoteOpen ? null : soonLabel(event, now);
 // The stub shows the day, and a question mark while the date is still being voted on. It repeats what the "when" line says, so it is
 // left out of what a screen reader reads.
 const stub = compact ? null : event.dateVoteOpen ? { weekday: '', day: '?', month: 'TBD' } : stubDate(event.startsAt);
@@ -41,12 +44,13 @@ const stub = compact ? null : event.dateVoteOpen ? { weekday: '', day: '?', mont
     <h3 data-morph-title>{event.title}</h3>
     <p class="event-when">{when}</p>
     <p class="event-people"><Icon name="users" />{people}</p>
-    {!compact && (answerTag || happeningNow || event.cancelled) && (
+    {!compact && (answerTag || happeningNow || soon || event.cancelled) && (
       <p class="tile-tags">
         {answerTag && (answerTag.answer
           ? <span class={`tag tag-${answerTag.answer}`}><Icon name={ANSWER_TAG[answerTag.answer].icon} />{answerTag.words}</span>
           : <span class="tag">{answerTag.words}</span>)}
         {happeningNow && <span class="tag tag-now"><Icon name="clock" />Happening now</span>}
+        {soon && <span class="tag tag-soon"><Icon name="calendar" />{soon}</span>}
         {event.cancelled && <span class="tag tag-cancelled"><Icon name="x-circle" />Cancelled</span>}
       </p>
     )}

@@ -56,6 +56,24 @@ describe('EventTile tags', () => {
     expect(iconOf(tag)).toBe('clock');
   });
 
+  it('says how soon an event is, with a calendar, after the answer', async () => {
+    const doc = await tile({ startsAt: new Date(Date.now() + DAY) });
+    const soon = doc.querySelector('.tag-soon');
+    expect(soon?.textContent?.trim()).toBe('Tomorrow');
+    expect(iconOf(soon)).toBe('calendar');
+    expect(tags(doc).map(tag => tag.textContent?.trim())).toEqual(['Going', 'Tomorrow']);
+    expect((await tile({ startsAt: new Date(Date.now() + 3 * DAY) })).querySelector('.tag-soon')?.textContent?.trim()).toBe('In 3 days');
+    // An invitation not yet answered still says how soon: it may need an answer soon.
+    expect((await tile({ startsAt: new Date(Date.now() + DAY), answer: 'invited' as AnswerState })).querySelector('.tag-soon')?.textContent?.trim()).toBe('Tomorrow');
+  });
+
+  it('says nothing about how soon on a compact row, while the date is being voted on, or once cancelled', async () => {
+    const soon = { startsAt: new Date(Date.now() + DAY) };
+    expect((await tile(soon, true)).querySelector('.tag-soon')).toBeNull();
+    expect((await tile({ ...soon, dateVoteOpen: true })).querySelector('.tag-soon')).toBeNull();
+    expect((await tile({ ...soon, cancelled: true })).querySelector('.tag-soon')).toBeNull();
+  });
+
   it('puts a people icon before who is going', async () => {
     const line = (await tile({ memberCount: 4 })).querySelector('.event-people');
     expect(line?.textContent?.trim()).toBe('4 going');

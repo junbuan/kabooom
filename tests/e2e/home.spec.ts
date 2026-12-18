@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { expectAccessible, newEventAsOrganiser, signIn, uniqueEmail } from './helpers';
+import { expectAccessible, moveEventToTomorrow, newEventAsOrganiser, signIn, uniqueEmail } from './helpers';
 
 test('a new account is invited to create an event', async ({ page }) => {
   await signIn(page, uniqueEmail('new'), 'Mei');
@@ -38,5 +38,18 @@ test('Home shows what is coming up and the bills to sort out', async ({ page }) 
   // The bill is open, so nobody owes anything yet: no totals line.
   await expect(bills).not.toContainText('You owe');
   await expect(bills).not.toContainText('Owed to you');
+  await expectAccessible(page);
+});
+
+// Quick wins: a tile says how soon its event is, so tomorrow's dinner stands out from next month's.
+test("an event tomorrow says so on its tile, and one two months away doesn't", async ({ page }) => {
+  const eventUrl = await newEventAsOrganiser(page);
+  const tile = page.getByRole('region', { name: 'Coming up' }).getByRole('link', { name: /Steamboat Night/ });
+  await page.goto('/');
+  await expect(tile).toBeVisible();
+  await expect(tile.locator('.tag-soon')).toHaveCount(0);
+  await moveEventToTomorrow(new URL(eventUrl).pathname.split('/').pop()!);
+  await page.goto('/');
+  await expect(tile.locator('.tag-soon')).toHaveText('Tomorrow');
   await expectAccessible(page);
 });

@@ -51,6 +51,8 @@ describe('nudging the ones who have not voted', () => {
     expect(mail.subject).toBe('Which dates work for Steamboat Night?');
     expect(mail.text).toContain('Aina is waiting for you to pick the dates that work for Steamboat Night.');
     expect(mail.text).toContain(`Pick your dates: https://kabooom.example/events/${eventId}`);
+    // Muting stops these, so the email says how, with a link to the event page's Mute button.
+    expect(mail.text).toContain(`Mute this event to stop its emails: https://kabooom.example/events/${eventId}#mute`);
     // Each is written down, as sent.
     const logged = await t.db.select().from(emailLog).where(and(eq(emailLog.kind, 'vote_nudge'), eq(emailLog.sentBy, aina.id)));
     expect(logged.map(row => row.status)).toEqual(['sent', 'sent']);

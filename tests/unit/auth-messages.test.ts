@@ -1,5 +1,21 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeCode, authErrorMessage } from '../../src/lib/auth/messages';
+import { codeToSend, normalizeCode, authErrorMessage } from '../../src/lib/auth/messages';
+
+// Quick wins: the code box sends itself as soon as the code is in. Each code allows three tries, so it never sends one by itself
+// that isn't exactly six digits, or one that was already refused.
+describe('codeToSend', () => {
+  const none = new Set<string>();
+  it.each([['482913', '482913'], ['482 913', '482913'], ['482-913', '482913'], [' 482913\n', '482913'], ['Your code: 482913', '482913']])(
+    '%j is sent as %j', (input, code) => expect(codeToSend(input, none)).toBe(code));
+  it.each([[''], ['48291'], ['482 91'], ['4829135'], ['482 913 5'], ['abc']])(
+    '%j is not sent: not exactly six digits (seven are never cut to six)', input => expect(codeToSend(input, none)).toBeNull());
+  it('does not send again a code that was refused, typed however', () => {
+    const refused = new Set(['482913']);
+    expect(codeToSend('482913', refused)).toBeNull();
+    expect(codeToSend('482 913', refused)).toBeNull();
+    expect(codeToSend('482914', refused)).toBe('482914');
+  });
+});
 
 describe('normalizeCode', () => {
   it.each([['482913', '482913'], ['482 913', '482913'], [' 482913\n', '482913'], ['482-913', '482913'], ['4829135', '482913'], ['abc', '']])(

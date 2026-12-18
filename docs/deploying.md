@@ -68,6 +68,7 @@ Google sign-in and the phone behaviours can't be tested automatically. Try these
 - [ ] Sign in with an email code: the email arrives, the code works, you're asked for a display name. Sign out.
 - [ ] Sign in with **Google** using the same address: you land on Home and your display name is unchanged (one account, not two).
 - [ ] Ask for a code twice in a row: the second says "Please wait a minute before asking for another code."
+- [ ] On an iPhone, sign in with an email code and tap the code the keyboard offers from Mail: you're signed in without tapping **Sign in**.
 - [ ] Signed out, open **Contact** (it shows an address you read), **Privacy** and **Terms**.
 
 **Events and email**
@@ -83,6 +84,7 @@ Google sign-in and the phone behaviours can't be tested automatically. Try these
 - [ ] On a closed bill, as the one who owes, **Add a transfer slip** and tap **I've paid**. As the payer, **View slip** opens it and **Got it** makes it disappear.
 - [ ] **Receipt photo** opens over the bill: scroll, pinch to zoom, tap the **X** to return where you were.
 - [ ] On **Add a bill**, **Take a photo** opens the camera and **Choose from gallery** opens your library; the photo's name shows and the total fills in.
+- [ ] On a phone, on an open bill, type a meal and tap **+** beside **Your meal**: the number keypad stays open, " + " is typed, and the line under the box says what the sum comes to. Save, and the meal is the sum.
 
 **Phone**
 - [ ] The nav sits at the bottom on a phone and at the top, centred, on a computer.

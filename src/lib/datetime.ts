@@ -201,6 +201,20 @@ export function isHappeningNow(when: Pick<EventWhen, 'startsAt' | 'endsAt'>, now
   return when.startsAt.getTime() <= now.getTime() && !isPastEvent(when, now);
 }
 
+/**
+ * How soon an event is, for the tag on its tile, in Malaysian calendar days rather than 24-hour gaps (at 11:59 PM, an event at
+ * 12:30 AM is "Tomorrow"): "Today" for later today, "Tomorrow", or "In 3 days", up to six days ahead. Null once it has started
+ * (its tile says "Happening now" until it is over), and from a week away, when the date on the ticket is enough.
+ */
+export function soonLabel(when: Pick<EventWhen, 'startsAt'>, now: Date): string | null {
+  if (when.startsAt.getTime() <= now.getTime()) return null;
+  // Both are midnights in Malaysia, which has no daylight saving, so the gap is a whole number of days.
+  const days = Math.round((startOfMalaysiaDay(when.startsAt).getTime() - startOfMalaysiaDay(now).getTime()) / DAY_MS);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Tomorrow';
+  return days < 7 ? `In ${days} days` : null;
+}
+
 /** An event's time as written everywhere, or "Date to be decided" while its date vote is open (spec §6.3). */
 export function eventWhenText(when: EventWhen & { dateVoteOpen?: boolean }, now?: Date): string {
   return when.dateVoteOpen ? 'Date to be decided' : formatEventWhen(when, now);
