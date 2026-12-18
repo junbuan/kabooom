@@ -239,6 +239,22 @@ const googleCalendar = canAddToCalendar
   ? googleCalendarLink({ id: event.id, title: event.title, place: event.place, plan: event.plan, startsAt: event.startsAt, endsAt: event.endsAt, allDay: event.allDay, baseUrl: siteUrl() })
   : '';
 const canEdit = event.you.isOrganiser && !event.cancelled;
+// Which sections further down the page shows. Each is worked out once, here, for both the section and its jump link.
+const showUpdates = updates.length > 0 || (event.you.isOrganiser && !event.cancelled);
+const showPhotos = Boolean(event.albumUrl) || (event.you.isOrganiser && !event.cancelled && event.ended);
+const showInvitesLast = !invitesFirst && !event.cancelled && (inviteLink !== null || event.you.isOrganiser);
+// Links under the title to those sections (quick wins), for a member, when there are two or more to jump to. Your answer and the
+// date vote are already at the top.
+const jumps = event.you.joined
+  ? [
+    showUpdates && { href: '#updates-heading', label: 'Updates' },
+    showPhotos && { href: '#photos-heading', label: 'Photos' },
+    event.plan && { href: '#plan-heading', label: 'Plan' },
+    billList && { href: '#bills-heading', label: 'Bills' },
+    { href: '#members-heading', label: 'Members' },
+    showInvitesLast && { href: inviteLink ? '#link-heading' : '#invite-heading', label: 'Invite' },
+  ].filter((jump): jump is { href: string; label: string } => Boolean(jump))
+  : [];
 ---
 <AppLayout title={event.title}>
   <div class="event-page">
@@ -276,6 +292,11 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
         </details>
       )}
     </header>
+    {jumps.length >= 2 && (
+      <ul class="jump-links no-print" aria-label="On this page">
+        {jumps.map(jump => <li><a href={jump.href}>{jump.label}</a></li>)}
+      </ul>
+    )}
     {invitedAgain > 0 && <Notice role="status">{`Invited ${invitedAgain} ${invitedAgain === 1 ? 'person' : 'people'} from the last one by email.`}</Notice>}
     {event.cancelled && (
       <Notice kind={justCancelled ? 'done' : 'error'} role={justCancelled ? 'status' : undefined}>
@@ -424,7 +445,7 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
           </details>
         )}
 
-        {(updates.length > 0 || (event.you.isOrganiser && !event.cancelled)) && (
+        {showUpdates && (
           <section class={`event-section${updates.length === 0 ? ' no-print' : ''}`} aria-labelledby="updates-heading">
             <h2 id="updates-heading">Updates</h2>
             {posted && <Notice role="status">Posted. Everyone in the event has been told.</Notice>}
@@ -458,7 +479,7 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
           </section>
         )}
 
-        {(event.albumUrl || (event.you.isOrganiser && !event.cancelled && event.ended)) && (
+        {showPhotos && (
           <section class="event-section" aria-labelledby="photos-heading">
             <h2 id="photos-heading">Photos</h2>
             {albumSaid === 'set' && <Notice role="status">Link saved. Everyone in the event has been told.</Notice>}
@@ -547,7 +568,7 @@ const canEdit = event.you.isOrganiser && !event.cancelled;
           {waiting && !event.you.isOrganiser && <p class="event-note fact"><Icon name="mail" />{waiting}</p>}
         </section>
 
-        {!invitesFirst && !event.cancelled && <InviteSections {...inviting} />}
+        {showInvitesLast && <InviteSections {...inviting} />}
 
         {!event.you.isOrganiser && (
           <div class="event-delete event-leave">

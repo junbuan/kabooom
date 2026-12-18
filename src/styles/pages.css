@@ -188,6 +188,14 @@
 /* The grid's 44px gap would leave a hole under the back link: most of it is cancelled (16px stay), and the link only takes the room its words need, not the whole row to tap. */
 .event-page > .back-link { justify-self: start; margin-bottom: -28px; }
 .event-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+/* Links under an event's title to the sections further down (quick wins): rounded like tags, in their colours, each a full tap. */
+.jump-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+/* Close under the title: most of the page grid's 44px gap above them is cancelled, as for the back link (16px stay). */
+.event-page > .jump-links { margin-top: -28px; }
+.jump-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 99px; background: var(--panel); color: var(--ink); font-size: var(--text-sm); font-weight: 500; }
+@media (hover: hover) {
+  .jump-links a:hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
+}
 .event-when { color: var(--body-text); }
 /* The place opens a map search; it reads as a link. */
 .event-when .place-link { color: var(--link); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
