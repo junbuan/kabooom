@@ -31,16 +31,16 @@ const fullTitle = title ? `${title} · Kabooom` : 'Kabooom — Less planning, mo
 const previewImage = new URL('/og.png', Astro.site ?? Astro.url).href;
 ---
 <meta charset="utf-8" />
-<!-- viewport-fit=cover lets the bottom nav sit clear of a phone's home indicator. -->
+{/* viewport-fit=cover lets the bottom nav sit clear of a phone's home indicator. */}
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<!-- The browser's own bar takes the page's colour, in light and in dark (review #18). The page is told it has both, so a dark phone
-     doesn't flash white before the styles arrive. -->
+{/* The browser's own bar takes the page's colour, in light and in dark (review #18). The page is told it has both, so a dark phone
+     doesn't flash white before the styles arrive. */}
 <meta name="color-scheme" content="light dark" />
 <meta name="theme-color" content="#FDF7EA" media="(prefers-color-scheme: light)" />
 <meta name="theme-color" content="#1B1D15" media="(prefers-color-scheme: dark)" />
-<!-- Light or dark, chosen before anything is painted so that nobody sees the wrong colours first: what was chosen with the button, or else
+{/* Light or dark, chosen before anything is painted so that nobody sees the wrong colours first: what was chosen with the button, or else
      the device's setting. It must stay a plain inline script (a bundled one would be deferred), and it does what resolveTheme() in
-     src/lib/theme.ts does; src/scripts/theme.ts takes over once the page has loaded. Both browser-bar tags above are set to the one colour. -->
+     src/lib/theme.ts does; src/scripts/theme.ts takes over once the page has loaded. Both browser-bar tags above are set to the one colour. */}
 <script is:inline define:vars={{ key: THEME_KEY, colors: THEME_COLORS }}>
   let theme = null;
   try { theme = localStorage.getItem(key); } catch {}
@@ -50,7 +50,7 @@ const previewImage = new URL('/og.png', Astro.site ?? Astro.url).href;
 </script>
 <title>{fullTitle}</title>
 <meta name="description" content={description} />
-<!-- What WhatsApp, Telegram and other apps show when a link to the page is pasted in. -->
+{/* What WhatsApp, Telegram and other apps show when a link to the page is pasted in. */}
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Kabooom" />
 <meta property="og:title" content={fullTitle} />
@@ -63,9 +63,9 @@ const previewImage = new URL('/og.png', Astro.site ?? Astro.url).href;
 <link rel="preload" href={breeLatin} as="font" type="font/woff2" crossorigin />
 <link rel="preload" href={atkinsonLatin} as="font" type="font/woff2" crossorigin />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-<!-- Installable: a phone can put Kabooom on its home screen (review #16). iPhones read the touch icon and the name below. -->
+{/* Installable: a phone can put Kabooom on its home screen (review #16). iPhones read the touch icon and the name below. */}
 <link rel="manifest" href="/manifest.webmanifest" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <meta name="apple-mobile-web-app-title" content="Kabooom" />
-<!-- Client-side page changes; the scripts in src/scripts hook into its events. -->
+{/* Client-side page changes; the scripts in src/scripts hook into its events. */}
 <ClientRouter />

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { count, eq, sql } from 'drizzle-orm';
 import { createTestDb, type TestDb } from './helpers/db';
 import { addUser, billFor, eventWithMembers, participantOf } from './helpers/people';
@@ -272,6 +272,29 @@ describe('what stops it', () => {
     await markPaid(t.db, aina, billId, guest.key);
     await deleteAccount(t.db, aina, now);
     expect(await eventCount(eventId)).toBe(0);
+  });
+
+  it('asks the database no more about someone in many finished events than about someone in two', async () => {
+    const [aina, fariq] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq')];
+    /** An event of Aina's with a bill that's all paid up, and one Fariq organises on their own. */
+    const twoFinishedEvents = async () => {
+      const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq]);
+      const billId = await billFor(t.db, aina, eventId, { splitMode: 'equal', total: '60.00' });
+      await closeBill(t.db, aina, billId);
+      await markPaid(t.db, aina, billId, member(pid(fariq)));
+      await eventWithMembers(t.db, fariq, []);
+    };
+    const questions = async () => {
+      const asked = vi.spyOn(t.pool, 'query');
+      expect(await deletionBlockers(t.db, fariq)).toEqual({ organising: [], money: [] });
+      const times = asked.mock.calls.length;
+      asked.mockRestore();
+      return times;
+    };
+    await twoFinishedEvents();
+    const before = await questions();
+    for (let more = 0; more < 4; more += 1) await twoFinishedEvents();
+    expect(await questions()).toBe(before);
   });
 
   it('says both things when both are in the way', async () => {

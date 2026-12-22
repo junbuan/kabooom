@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { recordActivity } from './activity';
 import type { Db } from './db/client';
 import { account, activity, billShares, bills, emailLog, eventDateVotes, events, eventUpdates, participants, profiles, session, user, verification } from './db/schema';
@@ -55,11 +55,15 @@ export function blockersMessage(blockers: DeletionBlockers): string {
 
 /**
  * What stands in the way of deleting the account, for the Account page to show (and for the rule itself to check, under its
- * locks). Reads only.
+ * locks). Reads only. One question covers every event they have ever been in, and settles those whose bills are all finished,
+ * so only an event with an unfinished bill needs a closer look.
  */
 export async function deletionBlockers(db: Db, actor: SessionUser): Promise<DeletionBlockers> {
   const mine = await db.select({
     eventId: participants.eventId, participantId: participants.id, role: participants.role, title: events.title,
+    others: sql<boolean>`exists (select 1 from ${participants} o where o.event_id = ${events.id} and o.user_id <> ${actor.id} and o.answer <> 'invited' and o.left_at is null)`,
+    openBill: sql<boolean>`exists (select 1 from ${bills} b where b.event_id = ${events.id} and b.status = 'open')`,
+    unsettled: sql<boolean>`exists (select 1 from ${billShares} s join ${bills} b on b.id = s.bill_id where b.event_id = ${events.id} and s.payment_status <> 'paid')`,
   })
     .from(participants)
     .innerJoin(events, eq(events.id, participants.eventId))
@@ -70,19 +74,11 @@ export async function deletionBlockers(db: Db, actor: SessionUser): Promise<Dele
   for (const row of mine) {
     const blocker = { id: row.eventId, title: row.title };
     if (row.role === 'host') {
-      const [{ others }] = await db.select({ others: count() }).from(participants).where(and(
-        eq(participants.eventId, row.eventId), ne(participants.userId, actor.id), ne(participants.answer, 'invited'), isNull(participants.leftAt),
-      ));
-      if (others > 0) {
-        // Handing it over comes first; money is looked at again then, when they are one member among others.
-        result.organising.push(blocker);
-        continue;
-      }
+      // Handing it over comes first; money is looked at again then, when they are one member among others.
+      if (row.others) result.organising.push(blocker);
       // On their own, the event goes with the account, and deleting an event is refused while anything on it is unsettled.
-      const [{ unsettled }] = await db.select({ unsettled: count() }).from(billShares).innerJoin(bills, eq(bills.id, billShares.billId))
-        .where(and(eq(bills.eventId, row.eventId), ne(billShares.paymentStatus, 'paid')));
-      if (unsettled > 0) result.money.push(blocker);
-    } else if (await holdsMoney(db, row.eventId, row.participantId)) {
+      else if (row.unsettled) result.money.push(blocker);
+    } else if ((row.openBill || row.unsettled) && await holdsMoney(db, row.eventId, row.participantId)) {
       result.money.push(blocker);
     }
   }

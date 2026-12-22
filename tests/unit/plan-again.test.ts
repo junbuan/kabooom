@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, addMonths, daysBetween, isYmd, peopleLine, suggestDates, withDate } from '../../src/lib/plan-again';
+import { addDays, addMonths, daysBetween, peopleLine, suggestDates, withDate } from '../../src/lib/plan-again';
+import { isYmd } from '../../src/lib/datetime';
 import { emptyEventForm } from '../../src/lib/event-form';
 
 /** Plan again: the dates to offer, and the words around them. */

@@ -1,8 +1,9 @@
-import { isYmd } from './plan-again';
+import { isYmd } from './datetime';
 
 /**
  * A day-by-day scaffold for a trip's plan: when an event runs over several days, the plan box can start with a heading for each,
- * "Day 1 · Fri, 4 Dec", for the organiser to fill in. Pure words, so the page's script and the tests share it.
+ * "Day 1 · Fri, 4 Dec", for the organiser to fill in. Pure words, so the page's script and the tests share it. The script sends all that
+ * is imported here to the browser: nothing that knows the database (tests/unit/client-bundle.test.ts).
  */
 
 /** The most days a scaffold is offered for: past a fortnight it is a different kind of plan. */

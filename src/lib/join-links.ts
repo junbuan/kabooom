@@ -43,18 +43,13 @@ async function rowFor(db: Db, eventId: string, actor: SessionUser) {
 export async function openJoinLink(db: Db, token: string, actor: SessionUser | null): Promise<JoinLinkPage> {
   const [event] = await db.select().from(events).where(eq(events.joinToken, token));
   if (!event) return { kind: 'invalid' };
-  if (actor) {
-    const row = await rowFor(db, event.id, actor);
-    if (row?.leftReason === 'removed') return { kind: 'removed' };
-    if (row?.userId === actor.id && row.answer !== 'invited' && !row.leftAt) return { kind: 'member', eventId: event.id };
-  }
+  const row = actor ? await rowFor(db, event.id, actor) : undefined;
+  if (row?.leftReason === 'removed') return { kind: 'removed' };
+  if (row && row.userId === actor?.id && row.answer !== 'invited' && !row.leftAt) return { kind: 'member', eventId: event.id };
   // Nobody new can join a cancelled event; people in it were sent on above.
   if (event.cancelledAt) return { kind: 'cancelled', title: event.title };
-  if (actor) {
-    const row = await rowFor(db, event.id, actor);
-    // Someone coming back after leaving needs a place, like a newcomer.
-    if ((!row || row.leftAt) && (await peopleIn(db, event.id)) >= MAX_PEOPLE) return { kind: 'full' };
-  }
+  // Someone coming back after leaving needs a place, like a newcomer.
+  if (actor && (!row || row.leftAt) && (await peopleIn(db, event.id)) >= MAX_PEOPLE) return { kind: 'full' };
   const [host] = await db.select({ name: user.name }).from(user).where(eq(user.id, event.hostId));
   return {
     kind: 'summary',

@@ -8,5 +8,5 @@ interface Props {
 
 const { name, class: className } = Astro.props;
 ---
-<!-- data-icon is how icon-motion.ts finds the icon and picks its animation. The body is our own trusted markup. -->
+{/* data-icon is how icon-motion.ts finds the icon and picks its animation. The body is our own trusted markup. */}
 <svg class={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" data-icon={name} set:html={ICON_BODIES[name]} />
