@@ -6,14 +6,30 @@ on:
   push:
   workflow_dispatch:
 
+# The jobs only read the code.
+permissions:
+  contents: read
+
+# A new push to a branch stops the run of the push before it. On main, every push is tested to the end.
+concurrency:
+  group: tests-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+env:
+  TEST_DATABASE_URL: postgres://kabooom:kabooom@localhost:5432/postgres
+  ASTRO_TELEMETRY_DISABLED: '1'
+
 jobs:
-  test:
+  checks:
+    name: Checks on Node ${{ matrix.node }}
     runs-on: ubuntu-latest
-    # The e2e step alone takes 16 to 21 minutes depending on the runner, plus about 3 for setup, which is why 20 was cancelling
-    # runs before they finished. If the suite keeps growing, split it across a matrix instead of raising this again; each shard
-    # would need its own database name and port (tests/e2e/e2e-env.mjs), since the tests drop and recreate one database.
-    timeout-minutes: 45
-    services:
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest version Kabooom supports ("engines" in package.json), and the one the live site runs on.
+        node: [22, 26]
+    services: &services
       postgres:
         image: postgres:16
         env:
@@ -27,17 +43,42 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-    env:
-      TEST_DATABASE_URL: postgres://kabooom:kabooom@localhost:5432/postgres
-      ASTRO_TELEMETRY_DISABLED: '1'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
       - run: npm run check
       - run: npm test
+
+  # One after the other these take 24 minutes, so they are split between machines, each with its own Postgres. To change how many, change
+  # the list of parts.
+  browser:
+    name: Browser tests, part ${{ matrix.part }} of ${{ strategy.job-total }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      # A failure in one part says nothing about the others.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    services: *services
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e -- --trace off
+      - run: npm run test:e2e -- --trace off --shard=${{ matrix.part }}/${{ strategy.job-total }}
+      # What was on the page when a test failed: a picture of it, and its text.
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-tests-part-${{ matrix.part }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

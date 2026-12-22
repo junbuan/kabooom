@@ -53,7 +53,8 @@ Open http://localhost:4321.
 - The integration and browser tests need a local Postgres they may create databases in. They use `postgres://kabooom:kabooom@localhost:5432/postgres` unless `TEST_DATABASE_URL` says otherwise. In the Claude Code cloud sandbox, `bash scripts/setup-test-db.sh` starts Postgres and creates that login.
 - On another computer, run `npx playwright install chromium` once before the browser tests.
 - Side by side, each part has its own server, port and database (`tests/e2e/e2e-env.mjs`). `-- --parts=2` says how many parts, and anything else after the `--` goes to Playwright: `npm run test:e2e:parallel -- --parts=2 --project=phone`.
-- GitHub runs the check, `npm test` and the browser tests on every push (`.github/workflows/tests.yml`). Vercel's builds only type-check, since the tests need Postgres and a browser.
+- GitHub runs all of this except the dark run on every push (`.github/workflows/tests.yml`): the check and `npm test` on the oldest Node.js version Kabooom supports and on the one the live site uses, and the browser tests in six parts, each on its own machine. A new push to a branch stops the run before it. Vercel's builds only type-check, since the tests need Postgres and a browser.
+- When a browser test fails, `test-results/` has a picture of the page and its text. For a run on GitHub, download them from **Artifacts** at the bottom of the run's page.
 
 ## How it is built
 
