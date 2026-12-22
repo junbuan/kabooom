@@ -4,16 +4,17 @@ import { createTestDb, type TestDb } from './helpers/db';
 import { addUser, billFor, eventWithMembers, participantOf } from './helpers/people';
 import { refusal } from './helpers/rules';
 import { blockersMessage, deleteAccount, deletedEmail, deletionBlockers, FORMER_MEMBER } from '../../src/lib/account-deletion';
-import { listActivity } from '../../src/lib/activity';
+import { listActivity, recordActivity } from '../../src/lib/activity';
 import { activityText } from '../../src/lib/activity-copy';
 import { getBillForUser } from '../../src/lib/bills/read';
 import { closeBill, markPaid } from '../../src/lib/bills/settle';
-import { addGuest, approveMeal, enterMeal } from '../../src/lib/bills/write';
+import { addGuest, approveMeal, enterMeal, updateBill } from '../../src/lib/bills/write';
 import { account, emailLog, events, participants, profiles, session, user, verification } from '../../src/lib/db/schema';
 import { getEventForUser, setAnswer } from '../../src/lib/events';
 import { newId } from '../../src/lib/ids';
 import { handOverOrganiser } from '../../src/lib/membership';
 import { saveProfile } from '../../src/lib/profiles';
+import { listUpdates, postUpdate } from '../../src/lib/updates';
 import type { SessionUser } from '../../src/lib/session';
 
 /** Deleting an account (review #19): the person goes, and what other people have with them stays whole. */
@@ -122,6 +123,52 @@ describe('deleting an account', () => {
     expect(await eventCount(alone)).toBe(0);
     expect(await eventCount(others)).toBe(1);
     expect((await t.db.select({ n: count() }).from(participants).where(eq(participants.eventId, alone)))[0].n).toBe(0);
+  });
+
+  // The privacy notice says "Former member" stands where the name was: everywhere, not only on the bills.
+  it('takes their name off the updates they posted, and keeps what they said', async () => {
+    const [aina, fariq] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq')];
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq]);
+    await postUpdate(t.db, aina, eventId, 'Bring a jacket.', now);
+    await handOverOrganiser(t.db, aina, eventId, pid(fariq), now);
+    await postUpdate(t.db, fariq, eventId, 'Meet at the lobby.', new Date(now.getTime() + 1000));
+    await deleteAccount(t.db, aina, now);
+    expect((await listUpdates(t.db, eventId)).map(update => [update.authorName, update.body])).toEqual([['Fariq', 'Meet at the lobby.'], [FORMER_MEMBER, 'Bring a jacket.']]);
+  });
+
+  it('takes their name out of a line saying who paid a bill changed, and nobody else\'s, even one of the same name', async () => {
+    const [aina, bala, namesake] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Bala'), await addUser(t.db, 'Bala')];
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [bala, namesake]);
+    const billId = await billFor(t.db, bala, eventId, { description: 'Bala' });
+    await updateBill(t.db, aina, billId, { payerParticipantId: pid(namesake), description: 'Dinner' });
+    await deleteAccount(t.db, bala, now);
+    const line = (await listActivity(t.db, aina)).rows.find(row => row.kind === 'bill_edited')!;
+    expect(activityText(line, aina.id)).toBe('You changed Dinner: name Bala → Dinner; paid by Former member → Bala.');
+  });
+
+  // Lines written before the accounts were noted beside the names hold only the names.
+  it('takes it out of older lines too, in the events they were in', async () => {
+    const [aina, bala] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Bala')];
+    const { eventId } = await eventWithMembers(t.db, aina, [bala]);
+    const { eventId: elsewhere } = await eventWithMembers(t.db, aina, []);
+    const older = (id: string, changes: { field: string; from: string; to: string }[]) =>
+      recordActivity(t.db, { kind: 'bill_edited', eventId: id, actorUserId: aina.id, details: { actorName: 'Aina', changes }, to: [aina.id] }, now);
+    await older(eventId, [{ field: 'total', from: 'RM 1.00', to: 'RM 2.00' }, { field: 'payer', from: 'Aina', to: 'Bala' }]);
+    await older(elsewhere, [{ field: 'payer', from: 'Aina', to: 'Bala' }]);
+    await deleteAccount(t.db, bala, now);
+    const changes = (await listActivity(t.db, aina)).rows.filter(row => row.kind === 'bill_edited').map(row => [row.eventId === eventId, row.details.changes]);
+    expect(changes).toEqual(expect.arrayContaining([
+      [true, [{ field: 'total', from: 'RM 1.00', to: 'RM 2.00' }, { field: 'payer', from: 'Aina', to: FORMER_MEMBER }]],
+      [false, [{ field: 'payer', from: 'Aina', to: 'Bala' }]],
+    ]));
+  });
+
+  it("leaves another person's sign-in code working, even when their address ends with the one that goes", async () => {
+    const ann = await addUser(t.db, 'Ann');
+    const waiting = `sign-in-otp-jo${ann.email}`;
+    await t.db.insert(verification).values({ id: newId(), identifier: waiting, value: '123456:0', expiresAt: new Date(now.getTime() + 600_000) });
+    await deleteAccount(t.db, ann, now);
+    expect(await t.db.select().from(verification).where(eq(verification.identifier, waiting))).toHaveLength(1);
   });
 
   it('takes back invitations sent to their address that nobody took', async () => {

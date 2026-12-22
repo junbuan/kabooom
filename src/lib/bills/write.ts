@@ -1,4 +1,5 @@
 import { and, asc, count, desc, eq, gt, inArray, isNotNull } from 'drizzle-orm';
+import type { ActivityDetails } from '../activity';
 import type { Db } from '../db/client';
 import { billPeople, billPhotos, bills, events, participants } from '../db/schema';
 import { conflict, forbidden, limitExceeded, notFound, validation } from '../errors';
@@ -322,9 +323,10 @@ export async function updateBill(
       throw conflict('Stop splitting by item first, then change the split.');
     }
     const before = await billFacts(tx, bill.billId);
-    let newPayerName: string | undefined;
+    let newPayer: Awaited<ReturnType<typeof subjectOf>> | undefined;
     if (changes.payerParticipantId !== undefined && changes.payerParticipantId !== bill.payerParticipantId) {
-      newPayerName = await memberName(tx, bill.eventId, changes.payerParticipantId, 'going');
+      const name = await memberName(tx, bill.eventId, changes.payerParticipantId, 'going');
+      newPayer = await subjectOf(tx, { participantId: changes.payerParticipantId, name });
     }
     if (ownChanged) {
       // The items can't add up to more than the bill (Spec §3.7).
@@ -356,7 +358,7 @@ export async function updateBill(
     else if (changes.removePhoto) await tx.delete(billPhotos).where(eq(billPhotos.billId, bill.billId));
 
     // What changed, for the Activity of the person editing and the organiser (spec §6.6).
-    const edits: { field: string; from?: string; to?: string }[] = [];
+    const edits: NonNullable<ActivityDetails['changes']> = [];
     if (description !== undefined && description !== before.billDescription) edits.push({ field: 'description', from: before.billDescription, to: description });
     if (ownChanged) edits.push({ field: 'total', from: formatMinor(bill.ownTotal, bill.currency), to: formatMinor(newOwn!, bill.currency) });
     if (foreign && totalSen !== undefined && totalSen !== bill.totalSen) edits.push({ field: 'ringgit', from: formatAmount(bill.totalSen), to: formatAmount(totalSen) });
@@ -364,7 +366,7 @@ export async function updateBill(
     if (tax !== bill.taxMinor) edits.push({ field: 'tax', from: bill.taxMinor === null ? 'none' : formatMinor(bill.taxMinor, bill.currency), to: tax === null ? 'none' : formatMinor(tax, bill.currency) });
     const splitMode = changes.splitMode as BillContext['splitMode'] | undefined;
     if (splitMode !== undefined && splitMode !== bill.splitMode) edits.push({ field: 'split', from: SPLIT_TEXT[bill.splitMode], to: SPLIT_TEXT[splitMode] });
-    if (newPayerName !== undefined) edits.push({ field: 'payer', from: before.payerName, to: newPayerName });
+    if (newPayer) edits.push({ field: 'payer', from: before.payerName, to: newPayer.subjectName, fromUserId: before.payerUserId, toUserId: newPayer.subjectUserId });
     if (photo) edits.push({ field: 'photo', to: hadPhoto ? 'replaced' : 'added' });
     else if (changes.removePhoto && hadPhoto) edits.push({ field: 'photo', to: 'removed' });
     if (edits.length > 0) await recordBillActivity(tx, actor, bill, 'bill_edited', { changes: edits }, facts => [facts.hostUserId]);
