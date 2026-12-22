@@ -14,7 +14,7 @@ import { addItems, readItemsFromReceipt, removeItem, setClaims, stopSplittingByI
 import { closeBill, confirmPaid, markIPaid, markPaid, notYet, reopenBill, undoPaid } from '../lib/bills/settle';
 import { settleAsDebtor, settleAsPayer, type Settled } from '../lib/bills/settle-with';
 import {
-  addBill, addGuest, approveAll, approveMeal, checkBillFields, clearMeal, deleteBill, enterMeal, enterMealFor, markNotOnBill, putBack, sendBack, updateBill,
+  addBill, addGuest, approveAll, approveMeal, checkBillFields, clearMeal, deleteBill, enterGuestMeal, enterMeal, enterMealFor, markNotOnBill, putBack, sendBack, updateBill,
 } from '../lib/bills/write';
 import type { Notice } from '../lib/notify';
 import { validation } from '../lib/errors';
@@ -96,6 +96,7 @@ const actInput = z.discriminatedUnion('op', [
   z.object({ op: z.literal('approveAll'), billId: id, approvals: z.array(z.string().max(120)).min(1).max(60) }),
   z.object({ op: z.literal('enterMeal'), billId: id, meal: text(100) }),
   z.object({ op: z.literal('enterMealFor'), billId: id, participantId: id, meal: text(100) }),
+  z.object({ op: z.literal('enterGuestMeal'), billId: id, personKey, meal: text(100) }),
   z.object({ op: z.literal('addGuest'), billId: id, name: text(200), meal: text(100) }),
   z.object({ op: z.literal('approve'), billId: id, personKey, expected: sen }),
   z.object({ op: z.literal('sendBack'), billId: id, personKey, expected: sen, note: text(500) }),
@@ -188,6 +189,7 @@ export const billActions = {
           case 'setClaims': await setClaims(db, actor, billId, input.personKey, input.itemIds ?? []); break;
           case 'enterMeal': await enterMeal(db, actor, billId, input.meal ?? ''); break;
           case 'enterMealFor': await enterMealFor(db, actor, billId, input.participantId, input.meal ?? ''); break;
+          case 'enterGuestMeal': await enterGuestMeal(db, actor, billId, input.personKey, input.meal ?? ''); break;
           case 'addGuest': await addGuest(db, actor, billId, input.name ?? '', input.meal ?? ''); break;
           case 'approve': await approveMeal(db, actor, billId, input.personKey, input.expected); break;
           case 'approveAll': {

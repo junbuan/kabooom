@@ -418,6 +418,16 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                       </form>
                     </>
                   )}
+                  {/* Someone not on Kabooom added without a meal: to an equal split, or to a bill that was split by item. */}
+                  {byMeal && !itemised && person.isGuest && person.status === 'not_entered' && (
+                    <form method="POST" action={act}>
+                      <input type="hidden" name="op" value="enterGuestMeal" />
+                      <input type="hidden" name="billId" value={bill.id} />
+                      <input type="hidden" name="personKey" value={person.key} />
+                      <input class="small-input amount-input" name="meal" inputmode="decimal" autocomplete="off" placeholder={mealPlaceholder} required aria-label={`Meal for ${person.name}`} />
+                      <button class="btn secondary small" type="submit">Enter for them</button>
+                    </form>
+                  )}
                   <form method="POST" action={act}>
                     <input type="hidden" name="op" value={person.status === 'not_on_bill' ? 'putBack' : 'notOnBill'} />
                     <input type="hidden" name="billId" value={bill.id} />
@@ -543,7 +553,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                     )}
                     {person.share.paymentStatus === 'paid' && <span class="pay-status" data-paid>{person.share.amountSen === 0 ? 'Nothing to pay' : 'Paid'}</span>}
                     {/* A Mark paid or Got it tapped by mistake can be taken back. The payer's own share never needs it. */}
-                    {person.share.paymentStatus === 'paid' && person.share.amountSen > 0 && !person.isPayer && (
+                    {person.canUndo && (
                       <form method="POST" action={act}>
                         <input type="hidden" name="op" value="undoPaid" />
                         <input type="hidden" name="billId" value={bill.id} />
@@ -608,7 +618,8 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
             <label for="guest-name">Name</label>
             <input id="guest-name" name="name" maxlength="50" autocomplete="off" required />
           </div>
-          {!itemised && (
+          {/* Splitting equally asks nobody what they ate. */}
+          {byMeal && !itemised && (
             <div class="field">
               <label for="guest-meal">{`Their meal${mealTag}`}</label>
               <div class="meal-sum" data-meal-sum data-currency={bill.currency} data-sum-line="guest-meal-sum">

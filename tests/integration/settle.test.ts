@@ -7,6 +7,7 @@ import { billShares, bills, participants } from '../../src/lib/db/schema';
 import { newId } from '../../src/lib/ids';
 import { addGuest, approveMeal, enterMeal, enterMealFor, markNotOnBill, sendBack, updateBill } from '../../src/lib/bills/write';
 import { closeBill, confirmPaid, markIPaid, markPaid, notYet, reopenBill, undoPaid } from '../../src/lib/bills/settle';
+import { leaveEvent } from '../../src/lib/membership';
 import { getBillForUser, listBillsForEvent, type BillView } from '../../src/lib/bills/read';
 import { getPayDetails, saveProfile } from '../../src/lib/profiles';
 import type { SessionUser } from '../../src/lib/session';
@@ -243,6 +244,26 @@ describe('settling up', () => {
     await markPaid(t.db, aina, billId, member(pid(junHao)));
     expect((await refusal(undoPaid(t.db, mei, billId, member(pid(junHao))))).kind).toBe('forbidden');
     expect((await refusal(undoPaid(t.db, junHao, billId, member(pid(junHao))))).kind).toBe('forbidden');
+  });
+
+  // Nobody leaves an event while money ties them to it (membership.ts), so a debt is never put back on someone who has gone, nor
+  // owed to them again: they can't open the bill to settle it, and its reminders would follow them.
+  it("a payment by or to someone who has left can't be undone", async () => {
+    const { eventId, pid } = await freshEvent();
+    const billId = await billFor(t.db, junHao, eventId, { splitMode: 'equal', total: '40' });
+    await closeBill(t.db, junHao, billId);
+    for (const who of [aina, fariq, mei]) await markPaid(t.db, junHao, billId, member(pid(who)));
+    await leaveEvent(t.db, fariq, eventId);
+    expect(await refusal(undoPaid(t.db, aina, billId, member(pid(fariq))))).toMatchObject({ kind: 'conflict', message: "Fariq has left this event, so this payment can't be undone." });
+    expect(shareOf(await view(aina, billId), 'Fariq')?.paymentStatus).toBe('paid');
+    // The page doesn't offer it.
+    expect((await view(aina, billId)).people.map(p => [p.name, p.canUndo])).toEqual([['Aina', true], ['Fariq', false], ['Jun Hao', false], ['Mei', true]]);
+    await undoPaid(t.db, aina, billId, member(pid(mei)));
+    await markPaid(t.db, aina, billId, member(pid(mei)));
+    // Once the one who paid the bill has gone too, nobody's payment to them can be.
+    await leaveEvent(t.db, junHao, eventId);
+    expect(await refusal(undoPaid(t.db, aina, billId, member(pid(mei))))).toMatchObject({ kind: 'conflict', message: "Jun Hao has left this event, so this payment can't be undone." });
+    expect((await view(aina, billId)).people.some(p => p.canUndo)).toBe(false);
   });
 
   it('a share of RM 0.00 stays settled: there is nothing to undo', async () => {

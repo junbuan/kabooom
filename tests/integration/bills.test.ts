@@ -6,7 +6,7 @@ import { refusal } from './helpers/rules';
 import { billPeople, billPhotos, bills, participants } from '../../src/lib/db/schema';
 import { newId } from '../../src/lib/ids';
 import {
-  addGuest, approveAll, approveMeal, clearMeal, deleteBill, enterMeal, enterMealFor, markNotOnBill, putBack, sendBack, updateBill,
+  addGuest, approveAll, approveMeal, clearMeal, deleteBill, enterGuestMeal, enterMeal, enterMealFor, markNotOnBill, putBack, sendBack, updateBill,
 } from '../../src/lib/bills/write';
 import { getBillForUser, getBillPhoto, type BillView } from '../../src/lib/bills/read';
 import { closeBill } from '../../src/lib/bills/settle';
@@ -336,6 +336,54 @@ describe('meals', () => {
     expect(await refusal(addGuest(t.db, fariq, billId, 'Guest 11', '1'))).toMatchObject({
       kind: 'limit', message: 'A bill can have 10 people not on Kabooom at most.',
     });
+  });
+
+  // Splitting equally asks nobody what they ate, so it can't ask it of someone not on Kabooom either.
+  it('someone not on Kabooom joins an equal split by name alone, and shares it', async () => {
+    const { eventId } = await eventWithMembers(t.db, aina, []);
+    const billId = await billFor(t.db, aina, eventId, { splitMode: 'equal', total: '100' });
+    await addGuest(t.db, aina, billId, 'Wei Jie', '');
+    expect(person(await view(aina, billId), 'Wei Jie')).toMatchObject({ status: 'not_entered', mealSen: null });
+    await closeBill(t.db, aina, billId);
+    expect(person(await view(aina, billId), 'Wei Jie').share).toEqual({ amountSen: 5000, paymentStatus: 'owed' });
+  });
+
+  it('someone not on Kabooom with no meal can be given one when the bill turns to by meal, and then it closes', async () => {
+    const { eventId } = await eventWithMembers(t.db, aina, []);
+    const billId = await billFor(t.db, aina, eventId, { splitMode: 'equal', total: '100' });
+    await addGuest(t.db, aina, billId, 'Wei Jie', '');
+    const { key } = person(await view(aina, billId), 'Wei Jie');
+    expect(await refusal(enterGuestMeal(t.db, aina, billId, key, '40'))).toMatchObject({ kind: 'conflict', message: 'This bill is split equally.' });
+    await updateBill(t.db, aina, billId, { splitMode: 'by_meal' });
+    expect(await refusal(enterGuestMeal(t.db, aina, billId, key, '101'))).toMatchObject({ kind: 'validation', message: "That's more than the whole bill." });
+    await enterGuestMeal(t.db, aina, billId, key, '30 + 10');
+    // As if they had been added with it: it waits for one look before the bill closes.
+    expect(person(await view(aina, billId), 'Wei Jie')).toMatchObject({ status: 'waiting', mealSen: 4000 });
+    await approveMeal(t.db, aina, billId, key, 4000);
+    await enterMeal(t.db, aina, billId, '60');
+    await closeBill(t.db, aina, billId);
+    expect(person(await view(aina, billId), 'Wei Jie').share).toEqual({ amountSen: 4000, paymentStatus: 'owed' });
+  });
+
+  it('only the payer or the organiser enters a meal for someone not on Kabooom, and only for one on this bill', async () => {
+    const { eventId, pid } = await freshEvent();
+    const billId = await billFor(t.db, fariq, eventId);
+    await addGuest(t.db, fariq, billId, 'Uncle Lim', '30');
+    const { key } = person(await view(fariq, billId), 'Uncle Lim');
+    expect((await refusal(enterGuestMeal(t.db, mei, billId, key, '20'))).kind).toBe('forbidden');
+    expect((await refusal(enterGuestMeal(t.db, sam, billId, key, '20'))).kind).toBe('not_found');
+    // A member's meal has its own way in, and its own rules.
+    expect((await refusal(enterGuestMeal(t.db, fariq, billId, member(pid(mei)), '20'))).kind).toBe('not_found');
+    expect((await refusal(enterGuestMeal(t.db, fariq, await billFor(t.db, fariq, eventId), key, '20'))).kind).toBe('not_found');
+    await markNotOnBill(t.db, fariq, billId, key);
+    expect(await refusal(enterGuestMeal(t.db, fariq, billId, key, '20'))).toMatchObject({ kind: 'conflict', message: 'Uncle Lim is marked as not on this bill. Put them back first.' });
+  });
+
+  it('nobody enters a meal for anyone on a bill split equally', async () => {
+    const { eventId, pid } = await freshEvent();
+    const billId = await billFor(t.db, fariq, eventId, { splitMode: 'equal' });
+    expect(await refusal(enterMealFor(t.db, fariq, billId, pid(mei), '40'))).toMatchObject({ kind: 'conflict', message: 'This bill is split equally.' });
+    expect(person(await view(fariq, billId), 'Mei')).toMatchObject({ status: 'not_entered', mealSen: null });
   });
 
   it('someone not on Kabooom starts waiting, and must be approved before the bill closes', async () => {

@@ -11,8 +11,8 @@ import { RuleError } from '../../src/lib/errors';
 import { getEventForUser, listEventsForUser, requireMember, setAnswer } from '../../src/lib/events';
 import { addDateOption, getDateVote, setCanMake } from '../../src/lib/date-vote';
 import { enterMealFor, markNotOnBill } from '../../src/lib/bills/write';
-import { closeBill, confirmPaid, markIPaid } from '../../src/lib/bills/settle';
-import { getBillForUser, listPendingBills } from '../../src/lib/bills/read';
+import { closeBill, confirmPaid, markIPaid, markPaid } from '../../src/lib/bills/settle';
+import { getBillForUser, listBillsForEvent, listPendingBills } from '../../src/lib/bills/read';
 import { newId, newInviteToken } from '../../src/lib/ids';
 import { MAX_PEOPLE, inviteByEmail, openInvite, type InviteDeps } from '../../src/lib/invites';
 import { joinByLink, openJoinLink } from '../../src/lib/join-links';
@@ -364,6 +364,21 @@ describe('inviting someone back by email', () => {
     expect((await getEventForUser(t.db, aina, eventId)).members.map(m => [m.name, m.answer])).toEqual([['Aina', 'going'], ['Mei', 'going'], ['Fariq', 'maybe']]);
     // They are members again, so inviting them once more says so.
     expect((await inviteByEmail(deps, aina, eventId, mei.email)).map(o => o.result)).toEqual(['already_member']);
+  });
+
+  // An invitation again, and not a member until they answer: but what they paid and shared here is still theirs.
+  it('keeps the name and the share of someone invited back on the bills they were on', async () => {
+    const { aina, fariq, mei } = await people();
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    const billId = await closedBill(eventId, fariq);
+    for (const who of [aina, mei]) await markPaid(t.db, fariq, billId, member(pid(who)));
+    for (const who of [fariq, mei]) await leaveEvent(t.db, who, eventId);
+    const before = await getBillForUser(t.db, aina, billId);
+
+    await inviteByEmail(deps, aina, eventId, `${mei.email}, ${fariq.email}`);
+    expect(await getBillForUser(t.db, aina, billId)).toEqual(before);
+    expect((await listBillsForEvent(t.db, aina, eventId)).bills[0]).toMatchObject({ payerName: 'Fariq', position: { kind: 'paid' } });
+    expect((await getEventForUser(t.db, aina, eventId)).members.map(m => m.name)).toEqual(['Aina']);
   });
 
   it("brings someone who left back to an unanswered invitation through their old email link, but not someone who was removed", async () => {

@@ -10,7 +10,7 @@ import { addItems, readItemsFromReceipt, removeItem, setClaims, stopSplittingByI
 import { MAX_READINGS, countReading } from '../../src/lib/receipts/limit';
 import type { ItemsReading, ReceiptReader } from '../../src/lib/receipts/reader';
 import { mealsFromItems } from '../../src/lib/bills/item-split';
-import { addGuest, approveMeal, clearMeal, enterMeal, enterMealFor, markNotOnBill, putBack, sendBack, updateBill } from '../../src/lib/bills/write';
+import { addGuest, approveMeal, clearMeal, enterGuestMeal, enterMeal, enterMealFor, markNotOnBill, putBack, sendBack, updateBill } from '../../src/lib/bills/write';
 import { billItemClaims, billItems, billPeople, bills } from '../../src/lib/db/schema';
 import { deleteAccount } from '../../src/lib/account-deletion';
 import { setAnswer } from '../../src/lib/events';
@@ -365,6 +365,20 @@ describe('typed meals while the bill is split by item', () => {
     await putBack(t.db, p.aina, p.billId, guest.key);
     const [row] = await t.db.select().from(billPeople).where(eq(billPeople.id, guest.key.replace('guest:', '')));
     expect({ meal: row.mealSen, status: row.status }).toEqual({ meal: null, status: 'not_entered' });
+  });
+});
+
+describe('someone not on Kabooom once the bill stops being split by item', () => {
+  it('can be given a meal, so the bill can still close', async () => {
+    const p = await table();
+    await withItems(p);
+    await addGuest(t.db, p.aina, p.billId, 'Uncle Lim', '');
+    const guest = (await getBillForUser(t.db, p.aina, p.billId)).people.find(person => person.name === 'Uncle Lim')!;
+    expect((await refusal(enterGuestMeal(t.db, p.aina, p.billId, guest.key, '10.00'))).kind).toBe('conflict');
+    await stopSplittingByItem(t.db, p.aina, p.billId);
+    await enterGuestMeal(t.db, p.aina, p.billId, guest.key, '10.00');
+    const [row] = await t.db.select().from(billPeople).where(eq(billPeople.id, guest.key.replace('guest:', '')));
+    expect({ meal: row.mealSen, status: row.status }).toEqual({ meal: 1000, status: 'waiting' });
   });
 });
 

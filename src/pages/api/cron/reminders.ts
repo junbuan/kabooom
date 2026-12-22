@@ -29,12 +29,16 @@ export const GET: APIRoute = async ({ request }) => {
   // At 9 AM after a quiet night the free database may still be asleep: one retry while it wakes, as for pages.
   // Trying again is safe: shares already claimed are never claimed twice, people already reminded of an event are left, and people
   // already taken off are skipped. They don't depend on each other, so one failing never stops the others; the run still
-  // fails, to be seen and retried.
+  // fails, to be seen and retried. It can only fail with one of them, so each is written down first.
+  const noted = (what: string) => (error: unknown) => {
+    console.error(`The daily job could not ${what}:`, error);
+    throw error;
+  };
   const [reminders, tomorrow, removals, answerBy] = await Promise.allSettled([
-    withRetry(() => sendDueReminders({ db: getDb(), mailer: getMailer(), baseUrl: siteUrl() })),
-    withRetry(() => sendEventReminders({ db: getDb(), mailer: getMailer(), baseUrl: siteUrl() })),
-    withRetry(() => removeDeclinedAfterDate(getDb())),
-    withRetry(() => sendAnswerByNudges({ db: getDb(), mailer: getMailer(), baseUrl: siteUrl() })),
+    withRetry(() => sendDueReminders({ db: getDb(), mailer: getMailer(), baseUrl: siteUrl() })).catch(noted('send the payment reminders')),
+    withRetry(() => sendEventReminders({ db: getDb(), mailer: getMailer(), baseUrl: siteUrl() })).catch(noted("send the reminders of tomorrow's events")),
+    withRetry(() => removeDeclinedAfterDate(getDb())).catch(noted("take off the people who can't go")),
+    withRetry(() => sendAnswerByNudges({ db: getDb(), mailer: getMailer(), baseUrl: siteUrl() })).catch(noted('nudge the people who have not answered')),
   ]);
   if (reminders.status === 'rejected') throw reminders.reason;
   if (tomorrow.status === 'rejected') throw tomorrow.reason;

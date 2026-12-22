@@ -433,6 +433,7 @@ export async function enterMealFor(db: Db, actor: SessionUser, billId: string, p
   await withBillLock(db, actor, billId, async (tx, bill) => {
     mustManage(bill);
     mustBeOpen(bill);
+    mustSplitByMeal(bill);
     if (await hasItems(tx, bill.billId)) throw conflict(ITEMISED);
     const name = await memberName(tx, bill.eventId, participantId);
     const fields: Fields = {};
@@ -452,8 +453,31 @@ export async function enterMealFor(db: Db, actor: SessionUser, billId: string, p
 }
 
 /**
+ * The payer or the organiser enters the meal of someone not on Kabooom who was added without one: to an equal split, or to a bill
+ * that was split by item. Without it a bill split by meal could never close. It waits for approval, as if they had been added with it.
+ */
+export async function enterGuestMeal(db: Db, actor: SessionUser, billId: string, personKey: string, meal: string): Promise<void> {
+  await withBillLock(db, actor, billId, async (tx, bill) => {
+    mustManage(bill);
+    mustBeOpen(bill);
+    mustSplitByMeal(bill);
+    if (await hasItems(tx, bill.billId)) throw conflict(ITEMISED);
+    const person = await personOf(tx, bill, personKey);
+    if (person.kind !== 'guest') throw notFound();
+    if (person.row.status === 'not_on_bill') throw conflict(`${person.name} is marked as not on this bill. Put them back first.`);
+    const fields: Fields = {};
+    const mealSen = checkMeal(meal, bill.ownTotal, bill.currency, fields);
+    settled(fields);
+    await tx.update(billPeople)
+      .set({ mealSen, status: 'waiting', enteredByParticipantId: bill.actorParticipantId, decidedByParticipantId: null, updatedAt: new Date() })
+      .where(eq(billPeople.id, person.row.id));
+    await recordBillActivity(tx, actor, bill, 'meal_entered_for', { amountSen: mealSen, subjectName: person.name, subjectUserId: null }, () => []);
+  });
+}
+
+/**
  * The payer or the organiser adds someone who isn't on Kabooom, with their meal. It waits for approval like
- * anyone else's, so the payer checks it before the bill closes (spec §6.1).
+ * anyone else's, so the payer checks it before the bill closes (spec §6.1). Split equally nobody says what they ate, so it may be left out.
  */
 export async function addGuest(db: Db, actor: SessionUser, billId: string, name: string, meal: string): Promise<void> {
   await withBillLock(db, actor, billId, async (tx, bill) => {
@@ -466,14 +490,14 @@ export async function addGuest(db: Db, actor: SessionUser, billId: string, name:
     const guestName = name.trim();
     if (guestName === '') fields.name = 'Enter their name.';
     else if (guestName.length > GUEST_NAME_MAX) fields.name = 'Keep it to 50 characters or fewer.';
-    const mealSen = itemised ? null : checkMeal(meal, bill.ownTotal, bill.currency, fields);
+    const mealSen = itemised || (bill.splitMode === 'equal' && meal.trim() === '') ? null : checkMeal(meal, bill.ownTotal, bill.currency, fields);
     settled(fields);
     const [{ n }] = await tx.select({ n: count() }).from(billPeople)
       .where(and(eq(billPeople.billId, bill.billId), isNotNull(billPeople.guestName)));
     if (n >= MAX_GUESTS) throw limitExceeded('A bill can have 10 people not on Kabooom at most.');
     const me = bill.actorParticipantId;
     await tx.insert(billPeople).values({
-      id: newId(), billId: bill.billId, guestName, mealSen, status: itemised ? 'not_entered' : 'waiting', enteredByParticipantId: me, decidedByParticipantId: null,
+      id: newId(), billId: bill.billId, guestName, mealSen, status: mealSen === null ? 'not_entered' : 'waiting', enteredByParticipantId: me, decidedByParticipantId: null,
     });
     await recordBillActivity(tx, actor, bill, 'guest_added', { ...(mealSen === null ? {} : { amountSen: mealSen }), subjectName: guestName, subjectUserId: null }, () => []);
   });

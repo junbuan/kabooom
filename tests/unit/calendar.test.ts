@@ -51,9 +51,9 @@ describe('eventCalendar', () => {
 
   it('puts the plan before the link in the description, and escapes what ICS reserves', () => {
     const ics = eventCalendar({ ...base, title: 'Dinner, drinks; fun', place: 'A\\B', plan: 'Meet at 6\nBring snacks, a jacket; a hat', startsAt: new Date('2026-12-05T11:00:00Z'), endsAt: null, allDay: false }, NOW);
-    expect(line(ics, 'SUMMARY')).toBe('SUMMARY:Dinner\\, drinks\; fun');
+    expect(line(ics, 'SUMMARY')).toBe('SUMMARY:Dinner\\, drinks\\; fun');
     expect(line(ics, 'LOCATION')).toBe('LOCATION:A\\\\B');
-    expect(line(ics, 'DESCRIPTION')).toBe('DESCRIPTION:Meet at 6\\nBring snacks\\, a jacket\; a hat\\n\\nhttps://kabooom.example/events/ev1abc');
+    expect(line(ics, 'DESCRIPTION')).toBe('DESCRIPTION:Meet at 6\\nBring snacks\\, a jacket\\; a hat\\n\\nhttps://kabooom.example/events/ev1abc');
   });
 
   it('never lets a title with a line break start a new property', () => {

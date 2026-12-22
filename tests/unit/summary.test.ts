@@ -85,7 +85,7 @@ describe('plainRinggit', () => {
 
 const person = (over: Partial<BillView['people'][number]> = {}): BillView['people'][number] => ({
   key: 'p1', name: 'Fariq', isGuest: false, isYou: false, isPayer: false, status: 'approved', mealSen: 3000, note: null,
-  share: { amountSen: 3498, paymentStatus: 'owed' }, hasSlip: false, ticked: [], parts: null, ...over,
+  share: { amountSen: 3498, paymentStatus: 'owed' }, hasSlip: false, canUndo: false, ticked: [], parts: null, ...over,
 });
 const view = (over: Partial<BillView> = {}): BillView => ({
   ...bill(), payer: { participantId: 'x', name: 'Aina', isYou: false, payDetails: '', qrVersion: null },
