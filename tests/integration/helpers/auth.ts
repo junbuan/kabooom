@@ -40,6 +40,12 @@ export async function createTestAuth(opts: { mailer?: Mailer; google?: AuthConfi
         new Request(`${BASE_URL}/api/auth${path}`, { method: 'POST', headers, body: JSON.stringify(body ?? {}) }),
       );
     },
+    /** Opens a sign-in address in the browser, e.g. where Google sends someone back to. */
+    open(path: string, init: { cookie?: string } = {}): Promise<Response> {
+      const headers: Record<string, string> = { 'x-forwarded-for': '203.0.113.7' };
+      if (init.cookie) headers.cookie = init.cookie;
+      return handleAuthRequest({ auth, db: testDb.db }, new Request(`${BASE_URL}/api/auth${path}`, { headers }));
+    },
     /** The newest sign-in code emailed to an address. */
     async codeFor(email: string): Promise<string> {
       const mail = (await readCaptured(mailDir)).filter(m => m.to === email.toLowerCase()).at(-1);

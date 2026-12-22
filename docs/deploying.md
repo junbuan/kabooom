@@ -102,6 +102,7 @@ If a page shows "Something went wrong", open the Vercel project's **Logs** tab. 
 **Limits**
 - **Email.** A Gmail account sends roughly 500 emails a day, plenty for friends. A custom domain with an email provider lifts it with no code change, since Kabooom only needs the `SMTP_*` and `MAIL_FROM` settings. Reminders, day-before emails and change emails all count toward it (a table of 40 is 40 day-before emails).
 - **Sending limits.** One sign-in code per address per minute, five per hour, three tries per code; 100 invitations a day per organiser; five updates a day per event.
+- **Receipt reading.** Twenty receipts per person in ten minutes, so nobody can use up the Gemini allowance that everyone shares. Past that, the form says so and they type the total.
 - **Vercel's free plan** is for non-commercial use. Check its terms before Kabooom charges money.
 
 **The daily job** (`/api/cron/reminders`, 01:00 UTC, about 9 AM in Malaysia; on the free plan it may start any time within that hour) does all of these:
@@ -116,6 +117,8 @@ If a page shows "Something went wrong", open the Vercel project's **Logs** tab. 
 - **Deleting an account** anonymises the row rather than removing it, so other people's settled bills keep making sense. Signing up again with the same address starts a new account.
 
 **Hosting**
+- **Security headers** are in `vercel.json` and go out with every reply: other sites can't put Kabooom in a frame, pages can't be told to load or send things from elsewhere through a base address or a form, and links that leave Kabooom never carry the address of the page (an invitation's address is its key). Vercel adds HTTPS-only (`Strict-Transport-Security`) itself.
+- **The database's certificate is always checked**, even though the address Neon gives says `sslmode=require` (`src/lib/db/url.ts`). There is nothing to set.
 - **The database sleeps.** Neon's free database sleeps when idle, so the first page after a quiet spell can take a second or two longer. A thin bar runs along the top while a page loads, and if the database is still waking, the error page says so and offers to retry.
 - **Preview deployments.** Vercel builds a preview of every branch, but only the live site's build migrates the database. Unless you turn on Neon's preview branches, a preview uses the live database, so try a schema change on your own computer first.
 - **If every receipt says "Couldn't read this receipt".** Your key's free tier may not include `gemini-3.5-flash`: set `GEMINI_MODEL` to `gemini-3.5-flash-lite` and redeploy. The same message appears when the free tier's daily limit is used up; people can still type the total.

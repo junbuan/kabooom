@@ -17,6 +17,7 @@ const PANELS = {
   invalid: { heading: "This invitation link doesn't work", text: 'Ask the organiser to send you a new invitation.' },
   used: { heading: 'This invitation was already used', text: 'Ask the organiser to send you a new invitation.' },
   cancelled: { heading: 'This event was cancelled', text: "The organiser cancelled it, so there's nothing to answer." },
+  full: { heading: 'This event is full', text: 'Ask the organiser to make room.' },
 } as const;
 if (result.kind === 'invalid') Astro.response.status = 404;
 const signInHref = `/signin?next=${encodeURIComponent(`/invite/${token}`)}`;

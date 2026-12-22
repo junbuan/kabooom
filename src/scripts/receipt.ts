@@ -10,6 +10,7 @@ import { PHOTO_REFUSED } from '../lib/messages';
 const MAX_SIDE = 1600;
 const MAX_BYTES = 1024 * 1024;
 const UNREADABLE = "Couldn't read this receipt — type the total.";
+const TOO_MANY = "That's a lot of receipts in a few minutes. Type the total, or try again in 10 minutes.";
 
 /** A JPEG of the photo whose longest side is at most 1,600 px and that is under 1 MiB. Throws if it can't be opened. */
 export async function shrinkPhoto(file: File): Promise<File> {
@@ -140,6 +141,11 @@ export function initReceiptForm(root: ParentNode = document): void {
         const response = await fetch(scanUrl, { method: 'POST', body, credentials: 'same-origin' });
         const answer: ScanAnswer | null = response.ok ? await response.json() : null;
         if (run !== latest) return;
+        // Another photo wouldn't help: what is too many is how often, not what is in it.
+        if (response.status === 429) {
+          status.textContent = TOO_MANY;
+          return;
+        }
         const fixed = currency && !(currency instanceof HTMLSelectElement) ? currency.value : null;
         const unsupported = answer?.unsupportedCurrency;
         if (typeof unsupported === 'string' && unsupported !== '') {

@@ -77,3 +77,29 @@ describe('picking a receipt photo', () => {
     expect(attachedEl.textContent).toBe('');
   });
 });
+
+describe('when the receipt is not read', () => {
+  /** A photo the phone can open and make smaller, as far as the script can tell. */
+  const aPhoto = () => {
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width: 800, height: 600, close: () => {} }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ fillRect: () => {}, drawImage: () => {} } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(done => done(new Blob(['jpeg'], { type: 'image/jpeg' })));
+    document.querySelector('form')!.dataset.scanUrl = '/api/receipts/scan';
+    initReceiptForm();
+    choose([{ name: 'IMG_2041.heic' }]);
+    input.dispatchEvent(new Event('change'));
+  };
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('says to type the total when the photo could not be read', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ unreadable: true })));
+    aPhoto();
+    await vi.waitFor(() => expect(status.textContent).toBe("Couldn't read this receipt — type the total."));
+  });
+
+  it('says why when there have been too many in a few minutes, which another photo would not help', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ error: 'limit' }, { status: 429 })));
+    aPhoto();
+    await vi.waitFor(() => expect(status.textContent).toBe("That's a lot of receipts in a few minutes. Type the total, or try again in 10 minutes."));
+  });
+});

@@ -4,6 +4,7 @@ import { billItemClaims, billItems, billPeople, billPhotos } from '../db/schema'
 import { formatMinor, parseMinor } from '../currency';
 import { conflict, forbidden, limitExceeded, notFound, validation } from '../errors';
 import { newId } from '../ids';
+import { countReading } from '../receipts/limit';
 import type { ReceiptReader } from '../receipts/reader';
 import type { SessionUser } from '../session';
 import { mustManage, withBillLock, type BillContext } from './access';
@@ -190,6 +191,7 @@ export async function readItemsFromReceipt(deps: { db: Db; reader: ReceiptReader
     return { currency: bill.currency, photo };
   });
   if (!reader?.readItems) throw conflict("Reading items from a receipt isn't set up. Type them instead.");
+  if (!(await countReading(db, actor.id))) throw limitExceeded("That's a lot of receipts in a few minutes. Type the items, or try again in 10 minutes.");
   const reading = await reader.readItems({ bytes: new Uint8Array(ready.photo.data), contentType: ready.photo.contentType });
   if (!reading) throw conflict("Couldn't read the items from this receipt. Type them instead.");
   if (reading.currency !== ready.currency) throw conflict(`The receipt is in ${reading.currency}, not ${ready.currency}. Type the items instead.`);

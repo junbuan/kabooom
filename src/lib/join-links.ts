@@ -1,4 +1,4 @@
-import { and, count, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { recordActivity } from './activity';
 import type { Db } from './db/client';
 import { events, participants, user } from './db/schema';
@@ -6,7 +6,7 @@ import type { EventWhen } from './datetime';
 import { CANCELLED, goingCount, hasDateVote, requireOrganiser, type Answer, type AnswerState } from './events';
 import { conflict, limitExceeded, notFound } from './errors';
 import { newId } from './ids';
-import { MAX_PEOPLE } from './invites';
+import { MAX_PEOPLE, peopleIn } from './invites';
 import type { SessionUser } from './session';
 
 /**
@@ -34,12 +34,6 @@ async function rowFor(db: Db, eventId: string, actor: SessionUser) {
   const [sent] = await db.select().from(participants)
     .where(and(eq(participants.eventId, eventId), eq(participants.email, actor.email.toLowerCase()), isNull(participants.userId)));
   return sent;
-}
-
-/** Everyone in the event, joined or only invited: the 50-people limit counts them all. People who have left don't count. */
-async function peopleIn(db: Db, eventId: string): Promise<number> {
-  const [{ n }] = await db.select({ n: count() }).from(participants).where(and(eq(participants.eventId, eventId), isNull(participants.leftAt)));
-  return n;
 }
 
 /**

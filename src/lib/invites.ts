@@ -19,12 +19,20 @@ export const MAX_PEOPLE = 50;
 export const MAX_ADDRESSES = 20;
 export const INVITES_PER_DAY = 100;
 
+/** Everyone in the event, joined or only invited: the 50-people limit counts them all. People who have left don't count. */
+export async function peopleIn(db: Db, eventId: string): Promise<number> {
+  const [{ n }] = await db.select({ n: count() }).from(participants).where(and(eq(participants.eventId, eventId), isNull(participants.leftAt)));
+  return n;
+}
+
 export type InviteResult = 'invited' | 'already_invited' | 'already_member' | 'invalid' | 'limit';
 /** `baseUrl` is the site's address without a trailing slash (siteUrl in env.ts). */
 export interface InviteDeps { db: Db; mailer: Mailer; baseUrl: string }
 export type OpenInviteResult =
   | { kind: 'invalid' }
   | { kind: 'used' }
+  /** They left, and the event has filled up since. */
+  | { kind: 'full' }
   | { kind: 'ok'; eventId: string }
   /** The organiser cancelled the event; the person isn't in it. */
   | { kind: 'cancelled'; title: string }
@@ -331,13 +339,31 @@ export async function removeInvite(db: Db, actor: SessionUser, eventId: string, 
 }
 
 /**
+ * Brings someone who left back to an invitation they haven't answered yet, unless the event has filled up since. The event's row is
+ * locked while the people are counted, as when joining by link (see `joinByLink`), so two can't both take the last place.
+ */
+async function comeBack(db: Db, eventId: string, participantId: string): Promise<'ok' | 'full' | 'invalid'> {
+  return db.transaction(async tx => {
+    await tx.select({ id: events.id }).from(events).where(eq(events.id, eventId)).for('no key update');
+    // Looked at again now that nobody else can change it: the same link opened twice may have brought them back already.
+    const [row] = await tx.select({ leftReason: participants.leftReason }).from(participants).where(eq(participants.id, participantId));
+    if (!row || row.leftReason === 'removed') return 'invalid';
+    if (row.leftReason === null) return 'ok';
+    if ((await peopleIn(tx, eventId)) >= MAX_PEOPLE) return 'full';
+    await tx.update(participants).set({ leftAt: null, leftReason: null, answer: 'invited', answeredAt: null }).where(eq(participants.id, participantId));
+    return 'ok';
+  });
+}
+
+/**
  * What an invitation link leads to (Phase 1 §7.2). Signed out, it shows a summary. Signed in, it attaches
  * the invitation to the actor if it is still free. Opening it doesn't answer it: an answer someone already
  * gave stays, and otherwise they pick Going, Maybe or Can't go on the event page (spec §6.2.2).
  */
 export async function openInvite(db: Db, token: string, actor: SessionUser | null): Promise<OpenInviteResult> {
   const [row] = await db.select().from(participants).where(eq(participants.inviteTokenHash, hashToken(token)));
-  if (!row) return { kind: 'invalid' };
+  // Someone the organiser removed isn't let back in by an old link, nor shown what the event is about, signed in or not.
+  if (!row || row.leftReason === 'removed') return { kind: 'invalid' };
   const [event] = await db.select().from(events).where(eq(events.id, row.eventId));
   if (!event) return { kind: 'invalid' };
   // A cancelled event has nothing to answer; only someone already in it can still open it, to see it and its bills.
@@ -355,11 +381,11 @@ export async function openInvite(db: Db, token: string, actor: SessionUser | nul
   const ok = { kind: 'ok', eventId: event.id } as const;
   const [mine] = await db.select().from(participants).where(and(eq(participants.eventId, event.id), eq(participants.userId, actor.id)));
   if (mine) {
-    // Someone the organiser removed isn't let back in by an old link.
+    // Removed under another address than this link was sent to: the same person all the same.
     if (mine.leftReason === 'removed') return { kind: 'invalid' };
-    // Someone who left comes back to an invitation they haven't answered yet.
     if (mine.leftAt) {
-      await db.update(participants).set({ leftAt: null, leftReason: null, answer: 'invited', answeredAt: null }).where(eq(participants.id, mine.id));
+      const back = await comeBack(db, event.id, mine.id);
+      if (back !== 'ok') return { kind: back };
     }
     // Already in through this row or another one; a spare, unattached invitation is tidied away.
     if (mine.id !== row.id && row.userId === null) await db.delete(participants).where(and(eq(participants.id, row.id), isNull(participants.userId)));

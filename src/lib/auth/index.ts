@@ -1,6 +1,7 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { emailOTP } from 'better-auth/plugins/email-otp';
+import { startingName } from '../account';
 import { getDb, type Db } from '../db/client';
 import * as schema from '../db/schema';
 import { env, requireEnv } from '../env';
@@ -46,8 +47,18 @@ export function createAuth(deps: { db: Db; mailer: Mailer; config: AuthConfig })
       },
     },
     advanced: { ipAddress: { ipAddressHeaders: ['x-vercel-forwarded-for', 'x-forwarded-for'] } },
-    // After every sign-in, attach invitations sent to the person's address. Never let it block a sign-in.
     databaseHooks: {
+      // The library takes a name and a picture address for a new account from whoever posts a sign-in code, and keeps them as they
+      // are. The name keeps to Kabooom's own rule instead, whoever gave it, and only Google may give a picture.
+      user: {
+        create: {
+          async before(account, context) {
+            const fromGoogle = context?.path === '/callback/:id';
+            return { data: { ...account, name: startingName(account.name), image: fromGoogle ? account.image : null } };
+          },
+        },
+      },
+      // After every sign-in, attach invitations sent to the person's address. Never let it block a sign-in.
       session: {
         create: {
           async after(session) {
@@ -61,10 +72,13 @@ export function createAuth(deps: { db: Db; mailer: Mailer; config: AuthConfig })
       },
     },
     // The library's own "update my profile" endpoint takes any name and picture URL unchecked. Kabooom
-    // changes names only through its account action, which applies the 1–50 character rule. Server code
-    // calling auth.api.updateUser is not affected: this only closes the public /api/auth/update-user.
+    // changes names only through its account action, which applies the rule for names (lib/account.ts). Server
+    // code calling auth.api.updateUser is not affected: this only closes the public /api/auth/update-user.
     disabledPaths: ['/update-user'],
     socialProviders: config.google ? { google: config.google } : {},
+    // When someone takes longer than ten minutes at Google, or finishes in another browser, the library no longer knows where they
+    // came from, and shows an error page of its own. The sign-in page says it better, and is where they try again.
+    onAPIError: { errorURL: `${config.baseURL}/signin?error=google` },
     plugins: [
       emailOTP({
         otpLength: 6,

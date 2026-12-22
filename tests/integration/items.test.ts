@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { and, asc, count, eq } from 'drizzle-orm';
 import { createTestDb, type TestDb } from './helpers/db';
 import { addUser, billFor, eventWithMembers, participantOf } from './helpers/people';
@@ -7,6 +7,7 @@ import { listActivity } from '../../src/lib/activity';
 import { closeBill } from '../../src/lib/bills/settle';
 import { getBillForUser } from '../../src/lib/bills/read';
 import { addItems, readItemsFromReceipt, removeItem, setClaims, stopSplittingByItem, updateItem } from '../../src/lib/bills/items';
+import { MAX_READINGS, countReading } from '../../src/lib/receipts/limit';
 import type { ItemsReading, ReceiptReader } from '../../src/lib/receipts/reader';
 import { mealsFromItems } from '../../src/lib/bills/item-split';
 import { addGuest, approveMeal, clearMeal, enterMeal, enterMealFor, markNotOnBill, putBack, sendBack, updateBill } from '../../src/lib/bills/write';
@@ -653,6 +654,19 @@ describe('reading the items off the receipt', () => {
       .toMatchObject({ message: 'The receipt is in CHF, not MYR. Type the items instead.' });
     expect(await refusal(readItemsFromReceipt({ db: t.db, reader: readerOf({ currency: 'MYR', items: [{ name: 'Banquet', amountMinor: 30000 }] }) }, p.aina, billId)))
       .toMatchObject({ message: "What it read adds up to RM 300.00, more than the bill's RM 275.50. Type the items instead." });
+    expect(await listed(billId)).toEqual([]);
+  });
+
+  // Each reading is a call to Google, on an allowance everyone on Kabooom shares.
+  it('is refused, without asking the reader, once someone has had a lot of receipts read in a few minutes', async () => {
+    const p = await table();
+    const billId = await withPhoto(p);
+    for (let i = 0; i < MAX_READINGS; i++) await countReading(t.db, p.aina.id);
+    const asked = vi.fn(async () => soup);
+    const reader: ReceiptReader = { kind: 'fake', read: async () => null, readItems: asked };
+    expect(await refusal(readItemsFromReceipt({ db: t.db, reader }, p.aina, billId)))
+      .toMatchObject({ kind: 'limit', message: "That's a lot of receipts in a few minutes. Type the items, or try again in 10 minutes." });
+    expect(asked).not.toHaveBeenCalled();
     expect(await listed(billId)).toEqual([]);
   });
 

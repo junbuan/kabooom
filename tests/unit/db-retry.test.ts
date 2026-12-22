@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createDb, withRetry, isConnectionError } from '../../src/lib/db/client';
+import { withCheckedSsl } from '../../src/lib/db/url';
 
 const refused = Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
 const sleep = vi.fn(async () => {});
@@ -32,6 +33,29 @@ describe('createDb', () => {
     expect(() => pool.emit('error', new Error('Connection terminated unexpectedly'))).not.toThrow();
     expect(logged).toHaveBeenCalledWith('Database connection dropped:', 'Connection terminated unexpectedly');
     logged.mockRestore();
+    await pool.end();
+  });
+});
+
+// "require" and its neighbours mean "check the server's certificate" to pg today, which warns on every start that its next major
+// version will stop checking for them. Saying "verify-full" keeps the check, whatever the hosting writes in the address.
+describe('withCheckedSsl', () => {
+  it.each(['prefer', 'require', 'verify-ca'])('asks for the certificate to be checked where the address says sslmode=%s', mode => {
+    expect(withCheckedSsl(`postgres://u:p%3Fss@db.example/kabooom?sslmode=${mode}`)).toBe('postgres://u:p%3Fss@db.example/kabooom?sslmode=verify-full');
+    expect(withCheckedSsl(`postgres://u:p@db.example/kabooom?application_name=x&sslmode=${mode}&channel_binding=require`))
+      .toBe('postgres://u:p@db.example/kabooom?application_name=x&sslmode=verify-full&channel_binding=require');
+  });
+  it.each([
+    'postgres://kabooom:kabooom@localhost:5432/kabooom_dev', 'postgres://u:p@db.example/k?sslmode=disable', 'postgres://u:p@db.example/k?sslmode=verify-full',
+    // Asked for by name: the weaker meanings, on purpose.
+    'postgres://u:p@db.example/k?uselibpqcompat=true&sslmode=require',
+  ])('leaves %s as it is', url => expect(withCheckedSsl(url)).toBe(url));
+  it('is what the app connects with, and pg has nothing to warn about', async () => {
+    const warned = vi.spyOn(process, 'emitWarning').mockImplementation(() => {});
+    const { pool } = createDb('postgres://nobody:nothing@localhost:1/none?sslmode=require');
+    await expect(pool.connect()).rejects.toThrow();
+    expect(warned).not.toHaveBeenCalled();
+    warned.mockRestore();
     await pool.end();
   });
 });
