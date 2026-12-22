@@ -40,7 +40,7 @@ test('a transfer slip goes with "I\'ve paid", for the payer alone to see, until 
 
   // The payer sees it, opening the picture itself; and the address works for nobody else.
   await aina.goto(billUrl);
-  const view = aina.getByRole('link', { name: "View Fariq's transfer slip" });
+  const view = aina.getByRole('link', { name: 'View slip from Fariq' });
   await expect(view).toBeVisible();
   const slipAddress = new URL((await view.getAttribute('href'))!, billUrl).href;
   const asPayer = await aina.request.get(slipAddress);
@@ -55,7 +55,7 @@ test('a transfer slip goes with "I\'ve paid", for the payer alone to see, until 
   const stranger = await (await browser.newContext()).newPage();
   expect((await stranger.request.get(slipAddress, { maxRedirects: 0 })).status()).not.toBe(200);
   await mei.goto(billUrl);
-  await expect(mei.getByRole('link', { name: /transfer slip/ })).toHaveCount(0);
+  await expect(mei.getByRole('link', { name: /slip/ })).toHaveCount(0);
   await expectAccessible(aina);
 
   // "Got it" answers it, and the slip is deleted with the answer.
@@ -63,7 +63,7 @@ test('a transfer slip goes with "I\'ve paid", for the payer alone to see, until 
   await fariqRow.getByRole('button', { name: 'Got it' }).click();
   // The click returns before the answer is saved and the page swapped in: wait for it to say so.
   await expect(fariqRow.getByText('Paid', { exact: true })).toBeVisible();
-  await expect(aina.getByRole('link', { name: "View Fariq's transfer slip" })).toHaveCount(0);
+  await expect(aina.getByRole('link', { name: /slip/ })).toHaveCount(0);
   expect((await aina.request.get(slipAddress)).status()).toBe(404);
 
   // Paying with no slip is as before.

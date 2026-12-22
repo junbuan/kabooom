@@ -18,6 +18,46 @@ const WIDE_FONT = ':root { --font: "DejaVu Sans", sans-serif; }';
 // A 1×1 picture for a transfer slip.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
+/** Asks for the wide font on every page `page` opens from now on. */
+export async function useWideFont(page: Page): Promise<void> {
+  await page.addInitScript(css => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const style = document.createElement('style');
+      style.textContent = css;
+      document.head.append(style);
+    });
+  }, WIDE_FONT);
+}
+
+/** Fails the test, at its end, if the page can be scrolled sideways, and says what holds it wider than the screen. */
+export async function expectNoSidewaysScroll(page: Page): Promise<void> {
+  const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  // When it does, name what reaches past the edge, so the fix starts from the culprit.
+  const past = sideways > 0 ? await page.evaluate(() => {
+    const edge = document.documentElement.clientWidth;
+    const depth = (el: Element) => { let d = 0; for (let n = el.parentElement; n; n = n.parentElement) d += 1; return d; };
+    // The deepest first: the container that is too wide only follows the thing inside it that is.
+    return [...document.querySelectorAll('body *')]
+      .filter(el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().right > edge + 1)
+      .sort((a, b) => depth(b) - depth(a))
+      .slice(0, 8).map(el => `${el.tagName.toLowerCase()}.${String(el.className).split(' ').join('.')} (${Math.round(el.getBoundingClientRect().right)} px: ${(el.textContent ?? '').trim().slice(0, 40)})`);
+  }) : [];
+  const wide = sideways > 0 ? await page.evaluate(() => {
+    // What could not be squeezed under the room the page has, however narrow it is made.
+    const main = document.querySelector('main')!;
+    const room = main.clientWidth - parseFloat(getComputedStyle(main).paddingLeft) - parseFloat(getComputedStyle(main).paddingRight);
+    return [...document.querySelectorAll('main *')].map(el => {
+      const style = (el as HTMLElement).style.cssText;
+      (el as HTMLElement).style.width = 'min-content'; (el as HTMLElement).style.maxWidth = 'none';
+      const w = Math.round(el.getBoundingClientRect().width);
+      (el as HTMLElement).style.cssText = style;
+      return { w, label: `${el.tagName.toLowerCase()}.${String(el.className).split(' ').join('.')}` };
+    }).filter(entry => entry.w > room).slice(0, 6).map(entry => `${entry.w}px ${entry.label}`);
+  }) : [];
+  // Soft, so one run lists every page that scrolls sideways rather than stopping at the first.
+  expect.soft(sideways, `the page scrolls sideways; past the edge: ${past.join(', ')}; needing more than the room: ${wide.join(', ')}`).toBeLessThanOrEqual(0);
+}
+
 async function organise(page: Page, title: string, extra: { plan?: string } = {}): Promise<string> {
   await page.goto('/events/new');
   await page.getByLabel('Title').fill(title);
@@ -174,15 +214,7 @@ export async function sweepEveryPage(browser: Browser, scheme: 'light' | 'dark')
   test.setTimeout(900_000);
   const { host, fariq, visitor, views } = await scene(browser);
   const people = { host, fariq, visitor };
-  for (const page of Object.values(people)) {
-    await page.addInitScript(css => {
-      document.addEventListener('DOMContentLoaded', () => {
-        const style = document.createElement('style');
-        style.textContent = css;
-        document.head.append(style);
-      });
-    }, WIDE_FONT);
-  }
+  for (const page of Object.values(people)) await useWideFont(page);
   let looked = 0;
   for (const width of WIDTHS) {
     for (const page of Object.values(people)) {
@@ -194,31 +226,7 @@ export async function sweepEveryPage(browser: Browser, scheme: 'light' | 'dark')
         const page = people[view.who];
         await page.goto(view.path);
         await view.prepare?.(page);
-        const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-        // When it does, name what reaches past the edge, so the fix starts from the culprit.
-        const past = sideways > 0 ? await page.evaluate(() => {
-          const edge = document.documentElement.clientWidth;
-          const depth = (el: Element) => { let d = 0; for (let n = el.parentElement; n; n = n.parentElement) d += 1; return d; };
-          // The deepest first: the container that is too wide only follows the thing inside it that is.
-          return [...document.querySelectorAll('body *')]
-            .filter(el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().right > edge + 1)
-            .sort((a, b) => depth(b) - depth(a))
-            .slice(0, 8).map(el => `${el.tagName.toLowerCase()}.${String(el.className).split(' ').join('.')} (${Math.round(el.getBoundingClientRect().right)} px: ${(el.textContent ?? '').trim().slice(0, 40)})`);
-        }) : [];
-        const wide = sideways > 0 ? await page.evaluate(() => {
-          // What could not be squeezed under the room the page has, however narrow it is made.
-          const main = document.querySelector('main')!;
-          const room = main.clientWidth - parseFloat(getComputedStyle(main).paddingLeft) - parseFloat(getComputedStyle(main).paddingRight);
-          return [...document.querySelectorAll('main *')].map(el => {
-            const style = (el as HTMLElement).style.cssText;
-            (el as HTMLElement).style.width = 'min-content'; (el as HTMLElement).style.maxWidth = 'none';
-            const w = Math.round(el.getBoundingClientRect().width);
-            (el as HTMLElement).style.cssText = style;
-            return { w, label: `${el.tagName.toLowerCase()}.${String(el.className).split(' ').join('.')}` };
-          }).filter(entry => entry.w > room).slice(0, 6).map(entry => `${entry.w}px ${entry.label}`);
-        }) : [];
-        // Soft, so one run lists every page that scrolls sideways rather than stopping at the first.
-        expect.soft(sideways, `the page scrolls sideways; past the edge: ${past.join(', ')}; needing more than the room: ${wide.join(', ')}`).toBeLessThanOrEqual(0);
+        await expectNoSidewaysScroll(page);
         await expectAccessible(page);
         looked += 1;
       });
