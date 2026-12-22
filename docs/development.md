@@ -60,6 +60,7 @@ Open http://localhost:4321.
 - [Astro](https://astro.build) pages rendered on the server for whoever is signed in; no page is pre-rendered. Plain Node server locally, Vercel adapter when deployed.
 - Postgres through [Drizzle](https://orm.drizzle.team): tables in `src/lib/db/schema.ts`, migrations in `drizzle/`. After changing the schema, run `npm run db:generate` and commit the new migration.
 - [Better Auth](https://www.better-auth.com) for sign-in (`src/lib/auth/`); one `Mailer` for email (`src/lib/mail/`).
+- What every change keeps to (the order of locks, emails after the commit, migrations that only add) is in [CLAUDE.md](../CLAUDE.md), which Claude Code reads by itself.
 - Server actions in `src/actions/`; the rules they enforce live in `src/lib/`, each module with its own tests:
   - events, invitations and invite links: `events.ts`, `invites.ts`, `join-links.ts`, `membership.ts`;
   - date voting, nudges and reminders: `date-vote.ts`, `vote-nudge.ts`, `answer-by.ts`, `event-reminders.ts`, `reminders.ts`;

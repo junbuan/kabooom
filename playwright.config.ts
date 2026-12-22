@@ -15,6 +15,8 @@ export default defineConfig({
     // Always "localhost": Astro's origin check refuses form posts sent to 127.0.0.1.
     baseURL: BASE_URL,
     trace: 'off',
+    // Kept with the page's text in outputDir. On GitHub, both can be downloaded from the run.
+    screenshot: 'only-on-failure',
     // The site's service worker (public/sw.js) steps in between a page and the network. Most tests are about the pages, so it
     // stays out of their way; tests/e2e/offline.spec.ts lets it in.
     serviceWorkers: 'block',
