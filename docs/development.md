@@ -46,11 +46,13 @@ Open http://localhost:4321.
 |---|---|
 | `npm test` | Unit, component and integration tests |
 | `npm run test:e2e` | Browser tests at phone and desktop sizes |
+| `npm run test:e2e:parallel` | The same browser tests in parts, side by side: quicker on a computer with four cores or more |
 | `npm run test:e2e:dark` | The browser tests with the phone in dark appearance, accessibility checks included |
 | `npm run check` | Type-check |
 
 - The integration and browser tests need a local Postgres they may create databases in. They use `postgres://kabooom:kabooom@localhost:5432/postgres` unless `TEST_DATABASE_URL` says otherwise. In the Claude Code cloud sandbox, `bash scripts/setup-test-db.sh` starts Postgres and creates that login.
 - On another computer, run `npx playwright install chromium` once before the browser tests.
+- Side by side, each part has its own server, port and database (`tests/e2e/e2e-env.mjs`). `-- --parts=2` says how many parts, and anything else after the `--` goes to Playwright: `npm run test:e2e:parallel -- --parts=2 --project=phone`.
 - GitHub runs the check, `npm test` and the browser tests on every push (`.github/workflows/tests.yml`). Vercel's builds only type-check, since the tests need Postgres and a browser.
 
 ## How it is built

@@ -4,7 +4,7 @@ import { rmSync } from 'node:fs';
 import pg from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import { ADMIN_URL, BASE_URL, E2E_DATABASE, E2E_DATABASE_URL, MAIL_DIR } from './e2e-env.mjs';
+import { ADMIN_URL, BASE_URL, E2E_DATABASE, E2E_DATABASE_URL, MAIL_DIR, PORT } from './e2e-env.mjs';
 
 const admin = new pg.Client({ connectionString: ADMIN_URL });
 await admin.connect();
@@ -20,7 +20,7 @@ rmSync(MAIL_DIR, { recursive: true, force: true });
 
 Object.assign(process.env, {
   HOST: 'localhost',
-  PORT: '4329',
+  PORT: String(PORT),
   DATABASE_URL: E2E_DATABASE_URL,
   BETTER_AUTH_URL: BASE_URL,
   BETTER_AUTH_SECRET: 'e2e-only-secret-k9Zr2pQ7wX4eT6uY8',

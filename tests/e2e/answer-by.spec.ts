@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import pg from 'pg';
 import { readCaptured } from '../../src/lib/mail/capture';
 import { addDays } from '../../src/lib/plan-again';
-import { E2E_DATABASE_URL, MAIL_DIR } from './e2e-env.mjs';
+import { BASE_URL, E2E_DATABASE_URL, MAIL_DIR } from './e2e-env.mjs';
 import { EVENT_DATE, expectAccessible, invitedFriend, joinedFriend, newEventAsOrganiser } from './helpers';
 
 /** An answer-by date: said on the event, and the one email the day before to those who haven't answered. */
@@ -70,7 +70,7 @@ test('the daily job nudges the ones who have not answered the day before, once',
   const sent = (await mailsAbout()).slice(before);
   expect(sent).toHaveLength(1);
   expect(sent[0].text).toContain('Aina would like your answer for Steamboat Night by tomorrow');
-  expect(sent[0].text).toContain(`Answer: http://localhost:4329/events/${eventId}`);
+  expect(sent[0].text).toContain(`Answer: ${BASE_URL}/events/${eventId}`);
   // The same day's second run sends nothing more.
   const again = await request.get('/api/cron/reminders', { headers: { Authorization: 'Bearer test-cron-secret' } });
   expect((await again.json()).answerByEmails).toBe(0);

@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import pg from 'pg';
 import { formatEventWhen, parseEventWhen, type WhenFields } from '../../src/lib/datetime';
 import { readCaptured } from '../../src/lib/mail/capture';
-import { BASE_URL, E2E_DATABASE_URL, MAIL_DIR } from './e2e-env.mjs';
+import { AINA_SESSION, BASE_URL, E2E_DATABASE_URL, MAIL_DIR } from './e2e-env.mjs';
 
 /**
  * A date `days` from today in Malaysia, as a date field takes it (YYYY-MM-DD). Events the tests expect to be
@@ -24,7 +24,7 @@ export function writtenWhen(fields: Partial<WhenFields>): string {
 }
 
 /** A saved signed-in session for Aina, made once per run by auth.setup.ts. Use: `test.use({ storageState: AINA })`. */
-export const AINA = 'tests/e2e/.auth/aina.json';
+export const AINA = AINA_SESSION;
 
 /** Fails the test if axe finds any WCAG 2 A or AA problem on the page once it has settled. */
 export async function expectAccessible(page: Page): Promise<void> {

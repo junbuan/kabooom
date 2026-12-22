@@ -16,6 +16,7 @@
     "test:integration": "vitest run --project integration",
     "test:e2e": "playwright test",
     "test:e2e:dark": "node scripts/e2e-dark.mjs",
+    "test:e2e:parallel": "node scripts/e2e-parallel.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate"
   },

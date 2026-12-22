@@ -5,6 +5,6 @@ dist/
 .env
 test-results/
 playwright-report/
-.test-mail/
+.test-mail*/
 .mail/
 tests/e2e/.auth/
