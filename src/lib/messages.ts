@@ -3,6 +3,10 @@ import { formatAmount, MAX_TOTAL_SEN } from './money';
 /** Words more than one screen uses, kept in one place so they never drift apart. */
 
 export const SOMETHING_WRONG = 'Something went wrong. Try again.';
+/** Said in the browser when nothing came back at all: no signal, most often. */
+export const UNREACHABLE = "Couldn't reach Kabooom. Check your connection and try again.";
+/** The same for a form: when the signal goes halfway it may have arrived, so this never says for certain that it didn't. */
+export const MAY_NOT_HAVE_GONE = "Couldn't reach Kabooom, so that may not have gone through. Check your connection and try again.";
 export const PHOTO_REFUSED = "That photo can't be used. Try another.";
 /** Shown on a bill in another currency when today's rate could not be looked up (the payer types the ringgit amount). */
 export const RATE_UNAVAILABLE = "Couldn't look up today's rate. Type the amount in ringgit.";

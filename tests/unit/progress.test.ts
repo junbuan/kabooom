@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { FADE_MS, initProgress, SHOW_AFTER_MS } from '../../src/scripts/progress';
+import { CALLED_OFF } from '../../src/scripts/send-failed';
 
 /** The thin bar across the top while a page change is on its way. */
 
@@ -21,6 +22,23 @@ describe('initProgress', () => {
     document.dispatchEvent(new Event('astro:page-load'));
     vi.advanceTimersByTime(SHOW_AFTER_MS * 5);
     expect(bar()).toBeNull();
+  });
+
+  it('never shows for a change called off before it would have', () => {
+    initProgress();
+    document.dispatchEvent(new Event('astro:before-preparation'));
+    document.dispatchEvent(new Event(CALLED_OFF));
+    vi.advanceTimersByTime(SHOW_AFTER_MS * 5);
+    expect(bar()).toBeNull();
+  });
+
+  it('goes, without filling, when the change is called off: nothing arrived', () => {
+    initProgress();
+    document.dispatchEvent(new Event('astro:before-preparation'));
+    vi.advanceTimersByTime(SHOW_AFTER_MS);
+    document.dispatchEvent(new Event(CALLED_OFF));
+    expect(bar()!.classList.contains('active')).toBe(false);
+    expect(bar()!.classList.contains('done')).toBe(false);
   });
 
   it('shows while the next page is slow, then fills and goes away when it arrives', () => {

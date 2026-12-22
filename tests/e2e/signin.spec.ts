@@ -40,6 +40,26 @@ test('a returning user skips the name step and lands where they were going', asy
   await expect(page).toHaveURL('/account');
 });
 
+// With no signal the page used to say nothing at all, at either step.
+test("says so when Kabooom can't be reached, and carries on once it can", async ({ page, context }) => {
+  const email = uniqueEmail('nosignal');
+  const noSignal = page.getByRole('alert').filter({ hasText: "Couldn't reach Kabooom. Check your connection and try again." });
+  await page.goto('/signin');
+  await page.getByLabel('Email').fill(email);
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await expect(noSignal).toBeVisible();
+  await context.setOffline(false);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  const code = await codeFor(email);
+  await context.setOffline(true);
+  await page.getByLabel('6-digit code').fill(code);
+  await expect(noSignal).toBeVisible();
+  await context.setOffline(false);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).toHaveURL(/\/welcome/);
+});
+
 test('a wrong code is explained, is not sent again by itself, and the right one still works', async ({ page }) => {
   const email = uniqueEmail('wrong');
   // Each try at a code, as the browser sends it.

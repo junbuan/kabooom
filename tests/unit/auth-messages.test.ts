@@ -34,5 +34,7 @@ describe('authErrorMessage', () => {
     [{ status: 500 }, 'send', "We couldn't send the code. Try again in a moment."],
     [{ status: 500 }, 'verify', 'Something went wrong. Try again.'],
     [null, 'verify', 'Something went wrong. Try again.'],
+    [{ unreachable: true }, 'send', "Couldn't reach Kabooom. Check your connection and try again."],
+    [{ unreachable: true }, 'verify', "Couldn't reach Kabooom. Check your connection and try again."],
   ] as const)('%j while %s → %s', (error, context, message) => expect(authErrorMessage(error, context)).toBe(message));
 });

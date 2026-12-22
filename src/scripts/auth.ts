@@ -1,4 +1,4 @@
-import { authErrorMessage, codeToSend, normalizeCode } from '../lib/auth/messages';
+import { authErrorMessage, codeToSend, normalizeCode, type AuthProblem } from '../lib/auth/messages';
 
 /**
  * The sign-in page's behaviour, and the Sign out button's. Everything is found by `data-auth`
@@ -30,6 +30,18 @@ function preloadClient(): void {
   authClient().catch(() => {});
 }
 
+/**
+ * Makes a call to the sign-in library and says what went wrong, or null. The library answers with an error when the server refuses,
+ * but throws when the server can't be reached, and so does loading the library: both come back as a problem to tell the person.
+ */
+async function problemWith(call: (client: Awaited<ReturnType<typeof loadClient>>) => Promise<{ error: AuthProblem | null }>): Promise<AuthProblem | null> {
+  try {
+    return (await call(await authClient())).error;
+  } catch {
+    return { unreachable: true };
+  }
+}
+
 /** Matches the server's limit of one code per address per minute. */
 const RESEND_SECONDS = 60;
 
@@ -50,9 +62,15 @@ function wireSignOut(root: ParentNode): void {
     if (wired.has(button)) return;
     wired.add(button);
     preloadClient();
+    const errorLine = root.querySelector<HTMLElement>('[data-auth="signout-error"]');
     button.addEventListener('click', async () => {
-      button.disabled = true;
-      await (await authClient()).signOut();
+      if (errorLine) errorLine.textContent = '';
+      const problem = await busy(button, () => problemWith(client => client.signOut()));
+      if (problem) {
+        // Someone about to hand their phone on has to know they are still signed in.
+        if (errorLine) errorLine.textContent = `You're still signed in. ${problem.unreachable ? 'Check your connection and try again.' : 'Try again.'}`;
+        return;
+      }
       // A full page load, so the next page is rendered for a signed-out visitor.
       location.assign('/');
     });
@@ -108,12 +126,9 @@ function wireSignIn(root: ParentNode): void {
   /** Asks the server to email a code. Returns whether it did. */
   const sendCode = async (): Promise<boolean> => {
     showError('');
-    const { error } = await (await authClient()).emailOtp.sendVerificationOtp({ email, type: 'sign-in' });
-    if (error) {
-      showError(authErrorMessage(error, 'send'));
-      return false;
-    }
-    return true;
+    const problem = await problemWith(client => client.emailOtp.sendVerificationOtp({ email, type: 'sign-in' }));
+    if (problem) showError(authErrorMessage(problem, 'send'));
+    return !problem;
   };
 
   emailForm.addEventListener('submit', async event => {
@@ -136,10 +151,11 @@ function wireSignIn(root: ParentNode): void {
     showError('');
     const otp = normalizeCode(codeInput.value);
     try {
-      const { error } = await busy(verifyButton, async () => (await authClient()).signIn.emailOtp({ email, otp }));
-      if (error) {
-        refused.add(otp);
-        showError(authErrorMessage(error, 'verify'));
+      const problem = await busy(verifyButton, () => problemWith(client => client.signIn.emailOtp({ email, otp })));
+      if (problem) {
+        // One that never arrived wasn't refused: it can still send itself.
+        if (!problem.unreachable) refused.add(otp);
+        showError(authErrorMessage(problem, 'verify'));
         codeInput.select();
         return;
       }
@@ -177,10 +193,11 @@ function wireSignIn(root: ParentNode): void {
 
   google?.addEventListener('click', async () => {
     showError('');
-    // On success the browser leaves for Google; only a failure comes back here.
-    const { error } = await busy(google, async () =>
-      (await authClient()).signIn.social({ provider: 'google', callbackURL: next, errorCallbackURL: '/signin?error=google' }));
-    if (error) showError(authErrorMessage(error, 'verify'));
+    // On success the browser leaves for Google; only a failure comes back here. One that fails at Google comes back to this page, which
+    // still knows where they were going, such as their invitation.
+    const errorCallbackURL = `/signin?error=google&next=${encodeURIComponent(next)}`;
+    const problem = await busy(google, () => problemWith(client => client.signIn.social({ provider: 'google', callbackURL: next, errorCallbackURL })));
+    if (problem) showError(authErrorMessage(problem, 'verify'));
   });
 }
 

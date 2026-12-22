@@ -35,7 +35,7 @@ const copyable = copyValuesOf(payer.payDetails);
       </div>
     )}
     {!hasDetails && (payer.isYou
-      ? <p><a href="/account">Add how people can pay you</a></p>
+      ? <p><a href="/account/edit">Add how people can pay you</a></p>
       : <p class="event-note">{`${payer.name} hasn't added payment details yet.`}</p>)}
   </div>
 </details>

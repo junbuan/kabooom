@@ -26,7 +26,7 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const { request } = event;
   // Only a page being opened. A form that was sent (a POST), a photo or a script is the network's business: a form that could
-  // not be sent is better left to the browser, which can bring the person back to what they typed.
+  // not be sent stays on its page with what was typed, and the page says so (src/scripts/send-failed.ts).
   if (request.mode !== 'navigate' || request.method !== 'GET') return;
   event.respondWith(fetch(request).catch(() => caches.match(OFFLINE).then(kept => kept || Response.error())));
 });

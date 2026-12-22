@@ -38,7 +38,7 @@ describe('design tokens', () => {
 // Dark (review #18): the same names, turned over. They are read from the block for a page set to dark, which follows the light one.
 // The same colours are written a second time for a visitor whose browser runs no script: the device decides, as it always did.
 const DARK_BLOCK = ':root[data-theme="dark"]';
-const DEVICE_BLOCK = '@media (prefers-color-scheme: dark)';
+const DEVICE_BLOCK = '@media screen and (prefers-color-scheme: dark)';
 const dark = css.slice(css.indexOf(DARK_BLOCK));
 const darkToken = (name: string) => dark.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1].trim();
 
@@ -100,8 +100,14 @@ describe('dark design tokens', () => {
   });
 
   it('lets a choice beat the device: the device only decides while the page has been given no theme', () => {
-    expect(css).toMatch(/@media \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme\]\) \{/);
-    expect(css).not.toMatch(/@media \(prefers-color-scheme: dark\) \{\s*:root \{/);
+    expect(css).toMatch(/\(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme\]\) \{/);
+    expect(css).not.toMatch(/\(prefers-color-scheme: dark\) \{\s*:root \{/);
+  });
+
+  // Paper is white whichever theme the page is in, and cream writing can't be read on it.
+  it('keeps the dark colours to the screen, so a dark page prints in the light ones', () => {
+    expect(css).toMatch(/@media screen \{\s*:root\[data-theme="dark"\] \{/);
+    expect(css).toMatch(/@media screen and \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme\]\) \{/);
   });
 
   it('tells the browser which of the two the page is in, so scrollbars and form controls follow the choice and not the device', () => {

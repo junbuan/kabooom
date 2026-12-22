@@ -22,6 +22,22 @@ test('a session in use is renewed in the browser', async ({ page, context }) => 
   expect(renewed.expires * 1000 - Date.now()).toBeGreaterThan(29 * DAY);
 });
 
+// Someone handing a shared phone on has to know when they are still signed in.
+test("Sign out says so when it couldn't, and works the second time", async ({ page, context }) => {
+  await signIn(page, uniqueEmail('stay'), 'Stay');
+  await page.goto('/account');
+  await context.setOffline(true);
+  const signOut = page.getByRole('button', { name: 'Sign out' });
+  await signOut.click();
+  await expect(page.getByRole('alert').filter({ hasText: "You're still signed in. Check your connection and try again." })).toBeVisible();
+  await expect(page).toHaveURL('/account');
+  await context.setOffline(false);
+  await signOut.click();
+  await page.waitForURL(url => !url.pathname.startsWith('/account'));
+  await page.goto('/account');
+  await expect(page).toHaveURL(/\/signin/);
+});
+
 // Review U2: after Sign out, the browser's Back button must not bring the Account page back with the person's name and
 // email. The page can only be kept in the browser's memory if the server allows it to be kept.
 test('Back after signing out does not show the signed-in page again', async ({ page }) => {

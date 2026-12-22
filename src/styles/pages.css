@@ -82,6 +82,19 @@
 .notice-warn .notice-icon { color: var(--warn); }
 .notice-error { background: var(--danger-tint); }
 .notice-error .notice-icon { color: var(--danger); }
+/* A form that couldn't be sent (scripts/send-failed.ts): at the top of the screen, over everything, wherever the page is scrolled to. */
+.send-failed {
+  position: fixed;
+  z-index: 150;
+  top: calc(12px + env(safe-area-inset-top));
+  left: 50%;
+  translate: -50% 0;
+  align-items: center;
+  width: min(480px, 100% - 32px);
+  padding: 6px 14px;
+  box-shadow: 0 6px 16px -8px rgb(var(--shadow-rgb) / .35);
+}
+.send-failed .notice-text { flex: 1; padding: 4px 0; }
 .empty { padding: 32px 0; font-size: 1.0625rem; color: var(--muted); }
 /* The heading at the top of a signed-in page. */
 .page-title { font-size: var(--title-lg); line-height: var(--leading-display); letter-spacing: var(--track-display); }

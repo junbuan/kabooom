@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { initSubmitOnce } from '../../src/scripts/submit-once';
+import { CALLED_OFF } from '../../src/scripts/send-failed';
+import { holdUntil, initSubmitOnce } from '../../src/scripts/submit-once';
 
 const page = (inner: string) => { document.body.innerHTML = inner; };
 const form = () => document.querySelector<HTMLFormElement>('form')!;
@@ -48,14 +49,38 @@ describe('a form sent by a double tap', () => {
     document.removeEventListener('submit', router);
   });
 
-  it('is sent again if nothing came back after ten seconds', () => {
+  // Long enough for a photo to go up a slow connection: a form let go too soon is tapped again, and makes a second bill.
+  it('is sent again if nothing came back after thirty seconds, and not before', () => {
+    page('<form method="POST"><button type="submit">Save</button></form>');
+    send(form());
+    vi.advanceTimersByTime(29_999);
+    expect(button().disabled).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(button().disabled).toBe(false);
+    expect(send(form())).toBe(false);
+  });
+
+  it('can be sent again at once when it could not be sent', () => {
     page('<form method="POST"><button type="submit">Save</button></form>');
     send(form());
     vi.advanceTimersByTime(0);
-    expect(button().disabled).toBe(true);
-    vi.advanceTimersByTime(10_000);
+    document.dispatchEvent(new Event(CALLED_OFF));
     expect(button().disabled).toBe(false);
     expect(send(form())).toBe(false);
+  });
+
+  // The first send's half minute used to run on, and let go of the second send early.
+  it('locks the next send for its own full time', () => {
+    page('<form method="POST"><button type="submit">Save</button></form>');
+    send(form());
+    vi.advanceTimersByTime(20_000);
+    document.dispatchEvent(new Event(CALLED_OFF));
+    send(form());
+    vi.advanceTimersByTime(20_000);
+    expect(button().disabled).toBe(true);
+    expect(send(form())).toBe(true);
+    vi.advanceTimersByTime(10_000);
+    expect(button().disabled).toBe(false);
   });
 
   it('starts afresh when the browser restores the page from its memory', () => {
@@ -72,9 +97,67 @@ describe('a form sent by a double tap', () => {
   it('leaves a button that was disabled to begin with disabled', () => {
     page('<form method="POST"><button type="submit">Save</button><button type="button" disabled data-auth="resend">Later</button></form>');
     send(form());
-    vi.advanceTimersByTime(10_000);
+    vi.advanceTimersByTime(30_000);
     expect(button('[data-auth="resend"]').disabled).toBe(true);
     expect(button('[type="submit"]').disabled).toBe(false);
+  });
+});
+
+describe('a form that is still getting a photo ready', () => {
+  /** What reaches the page router: the sends that nothing held back, and the button each was sent with. */
+  const sent: (string | null)[] = [];
+  const router = (event: Event) => { sent.push((event as SubmitEvent).submitter?.getAttribute('value') ?? null); event.preventDefault(); };
+  beforeEach(() => {
+    sent.length = 0;
+    document.addEventListener('submit', router);
+    page('<form method="POST"><button type="submit" name="op" value="save">Save</button><button type="submit" name="op" value="draft">Draft</button></form>');
+  });
+  afterEach(() => document.removeEventListener('submit', router));
+  /** A photo that will be ready, or refused, when told. */
+  const photo = () => {
+    let settle!: (ready: boolean) => void;
+    holdUntil(form(), new Promise<boolean>(resolve => { settle = resolve; }));
+    return async (ready: boolean) => { settle(ready); await vi.advanceTimersByTimeAsync(0); };
+  };
+
+  it('waits, and is then sent by itself with the button that was tapped', async () => {
+    const settle = photo();
+    form().requestSubmit(button('[value="draft"]'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toEqual([]);
+    expect(button('[value="draft"]').disabled).toBe(true);
+    // Tapping again while it waits sends nothing more.
+    expect(send(form())).toBe(true);
+    await settle(true);
+    expect(sent).toEqual(['draft']);
+    // It is on its way now, and locked like any other.
+    expect(send(form())).toBe(true);
+  });
+
+  it('is not sent when the photo is refused, so the person can see why, and can then be sent without it', async () => {
+    const settle = photo();
+    form().requestSubmit(button());
+    await settle(false);
+    expect(sent).toEqual([]);
+    expect(button().disabled).toBe(false);
+    form().requestSubmit(button());
+    expect(sent).toEqual(['save']);
+  });
+
+  it('waits for the newest photo when another is picked meanwhile', async () => {
+    const first = photo();
+    form().requestSubmit(button());
+    const second = photo();
+    await first(true);
+    expect(sent).toEqual([]);
+    await second(true);
+    expect(sent).toEqual(['save']);
+  });
+
+  it('is sent straight away once the photo is ready', async () => {
+    await photo()(true);
+    form().requestSubmit(button());
+    expect(sent).toEqual(['save']);
   });
 });
 

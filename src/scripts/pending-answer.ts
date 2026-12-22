@@ -1,3 +1,5 @@
+import { CALLED_OFF } from './send-failed';
+
 /**
  * An answer tapped on an invitation before signing in, kept through sign-in. Someone who opens a friend's link, taps Going and
  * is then asked to sign in shouldn't have to tap Going again afterwards. The answer waits in the browser, never in the link: it is
@@ -77,7 +79,10 @@ export function initPendingAnswers(doc: Document = document, keeper: Keeper | nu
     const button = answer ? form.querySelector<HTMLButtonElement>(`button[name="answer"][value="${answer}"]`) : null;
     if (!answer || !button) continue;
     const status = doc.querySelector<HTMLElement>('[data-pending-status]');
-    if (status) status.textContent = `Saving your answer: ${button.textContent?.trim()}…`;
+    if (status) {
+      status.textContent = `Saving your answer: ${button.textContent?.trim()}…`;
+      doc.addEventListener(CALLED_OFF, () => { status.textContent = ''; }, { once: true });
+    }
     form.requestSubmit(button);
   }
 }

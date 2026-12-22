@@ -19,13 +19,17 @@ function browserOffers(outcome: 'accepted' | 'dismissed' = 'accepted') {
   return { event, prompt };
 }
 
-function pretend(userAgent: string, standalone = false) {
+function pretend(userAgent: string, standalone = false, touchPoints = 0) {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: standalone && query.includes('standalone'), media: query, addEventListener() {}, removeEventListener() {} }));
   Object.defineProperty(navigator, 'userAgent', { value: userAgent, configurable: true });
+  Object.defineProperty(navigator, 'maxTouchPoints', { value: touchPoints, configurable: true });
 }
 
 const CHROME = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36';
 const SAFARI_IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+/** What Safari says on a Mac, and, word for word, on an iPad: only the touch screen tells them apart. */
+const SAFARI_MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15';
+const CHROME_IPAD = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/126.0 Version/17.5 Safari/605.1.15';
 const CHROME_IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/126.0 Mobile/15E148 Safari/604.1';
 
 beforeEach(() => {
@@ -126,6 +130,15 @@ describe('an iPhone', () => {
     expect(card().hidden).toBe(false);
     expect(q('[data-install-manual]').hidden).toBe(false);
     expect(q('[data-install-button]').hidden).toBe(true);
+  });
+
+  it.each([
+    ['an iPad, which says it is a Mac, is told too', SAFARI_MAC, 5, true],
+    ['a Mac is not', SAFARI_MAC, 0, false],
+    ['nor is Chrome on an iPad', CHROME_IPAD, 5, false],
+  ])('%s', (_, userAgent, touchPoints, told) => {
+    pretend(userAgent, false, touchPoints);
+    expect(needsManualInstall()).toBe(told);
   });
 
   it('is only told so in Safari: Chrome on an iPhone cannot install, so it is left alone', () => {

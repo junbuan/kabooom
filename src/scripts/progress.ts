@@ -1,3 +1,5 @@
+import { CALLED_OFF } from './send-failed';
+
 /**
  * A thin bar across the top while a page change is on its way. Kabooom's free database sleeps when nobody has used it for a while,
  * and the first page after a quiet spell can take a second or two; without a sign that something is happening, a tap looks like a
@@ -46,4 +48,9 @@ export function initProgress(doc: Document = document): void {
   };
   doc.addEventListener('astro:after-swap', arrived);
   doc.addEventListener('astro:page-load', arrived);
+  // Nothing arrived, so the bar goes without filling.
+  doc.addEventListener(CALLED_OFF, () => {
+    clearTimeout(waiting);
+    bar?.classList.remove('active', 'done');
+  });
 }

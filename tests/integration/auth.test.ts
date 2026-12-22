@@ -183,6 +183,24 @@ describe('Google sign-in', () => {
     expect(to.searchParams.get('error')).toBe('google');
   });
 
+  // Someone who said no at Google, or whose account it refused: they are asked again, and their invitation is still where they go next.
+  it('comes back to the sign-in page with where they were going, when Google says no', async () => {
+    await t.cleanup();
+    t = await createTestAuth({ google: { clientId: 'id', clientSecret: 'secret' } });
+    const started = await t.request('/sign-in/social', {
+      provider: 'google', callbackURL: '/join/abc?from=chat', errorCallbackURL: '/signin?error=google&next=%2Fjoin%2Fabc%3Ffrom%3Dchat',
+    });
+    expect(started.status).toBe(200);
+    const state = new URL((await started.clone().json()).url).searchParams.get('state')!;
+    const back = await t.open(`/callback/google?state=${encodeURIComponent(state)}&error=access_denied`, { cookie: cookieOf(started) });
+    expect(back.status).toBe(302);
+    const to = new URL(back.headers.get('location')!, 'http://localhost:4329');
+    expect(to.origin + to.pathname).toBe('http://localhost:4329/signin');
+    // The library puts its own word for it after ours; the page reads the first.
+    expect(to.searchParams.get('error')).toBe('google');
+    expect(to.searchParams.get('next')).toBe('/join/abc?from=chat');
+  });
+
   it('starts when Google is configured', async () => {
     await t.cleanup();
     t = await createTestAuth({ google: { clientId: 'id', clientSecret: 'secret' } });

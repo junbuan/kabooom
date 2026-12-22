@@ -14,6 +14,7 @@ import { registerOfflinePage } from './offline';
 import { initRail } from './rail';
 import { initPhotoViewer } from './photo-viewer';
 import { initPhotoShrink, initReceiptForm } from './receipt';
+import { initSendFailed } from './send-failed';
 import { initShareLinks } from './share-link';
 import { initSplitDemo } from './split-demo';
 import { initSubmitOnce } from './submit-once';
@@ -43,6 +44,7 @@ setUpRail();
 initContentSwap(swapFunctions);
 initMorph(env);
 initSubmitOnce();
+initSendFailed();
 registerOfflinePage();
 // Light or dark: the button, and keeping the choice across page changes. The page is already in its theme by now (BaseHead.astro).
 initTheme();
