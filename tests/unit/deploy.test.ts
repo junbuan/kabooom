@@ -22,6 +22,19 @@ describe('deployment', () => {
     expect(buildSteps({ VERCEL_ENV: 'development' })).toEqual(['npm run check', 'npm run build']);
     expect(buildSteps({})).toEqual(['npm run check', 'npm run build']);
   });
+  // Set by Vercel on every reply, so a picture, the offline page and a redirect have them too, not only what the pages send.
+  it('sends the headers that keep other sites from framing the site, or learning a link with a token in it', () => {
+    const [rule, ...others] = json('vercel.json').headers;
+    expect(others).toEqual([]);
+    expect(rule.source).toBe('/(.*)');
+    expect(Object.fromEntries(rule.headers.map((header: { key: string; value: string }) => [header.key, header.value]))).toEqual({
+      'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'",
+      'X-Frame-Options': 'DENY',
+      'X-Content-Type-Options': 'nosniff',
+      // Not "no-referrer": a plain form post would then name no origin, and Astro's origin check refuses those.
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+    });
+  });
   it('the deploy guide says preview builds leave the database alone', () => expect(guide).toContain('Preview deployments'));
   it('declares the Node version', () => expect(json('package.json').engines.node).toBe('>=22.23.4'));
   it.each(names)('%s is in .env.example and explained in the deploy guide', name => {

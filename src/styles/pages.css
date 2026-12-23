@@ -5,7 +5,8 @@
   justify-content: center;
   gap: 8px;
   min-height: 48px;
-  padding: 0 22px;
+  /* The top and bottom only show when a long label takes two lines. */
+  padding: 8px 22px;
   border: 0;
   border-radius: var(--radius-control);
   background: var(--strong);
@@ -13,6 +14,7 @@
   font: inherit;
   font-size: var(--text-md);
   font-weight: 600;
+  text-align: center;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: background-color .25s var(--ease-out), scale .3s var(--ease-out), opacity .25s var(--ease-out);
@@ -29,7 +31,7 @@
 .narrow { max-width: 480px; margin: 0 auto; }
 .page .narrow { margin: 0; }
 
-.account { display: grid; gap: 20px; }
+.account { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 .account .btn.secondary { justify-self: start; }
 /* Delete account sits apart, at the foot of Account (review #19). What is in the way is listed, each event a link to it. */
 .delete-account { display: grid; gap: 12px; margin-top: 20px; padding-top: 24px; border-top: 1px solid var(--line); }
@@ -82,14 +84,31 @@
 .notice-warn .notice-icon { color: var(--warn); }
 .notice-error { background: var(--danger-tint); }
 .notice-error .notice-icon { color: var(--danger); }
+/* A form that couldn't be sent (scripts/send-failed.ts): at the top of the screen, over everything, wherever the page is scrolled to. */
+.send-failed {
+  position: fixed;
+  z-index: 150;
+  top: calc(12px + env(safe-area-inset-top));
+  left: 50%;
+  translate: -50% 0;
+  align-items: center;
+  width: min(480px, 100% - 32px);
+  padding: 6px 14px;
+  box-shadow: 0 6px 16px -8px rgb(var(--shadow-rgb) / .35);
+}
+.send-failed .notice-text { flex: 1; padding: 4px 0; }
 .empty { padding: 32px 0; font-size: 1.0625rem; color: var(--muted); }
+/* Search: its box and button, and room before what it found. */
+.search-form { display: grid; gap: 16px; margin-top: 20px; }
+.search-form ~ .event-section { margin-top: 36px; }
+.search-form ~ .event-note { margin-top: 20px; }
 /* The heading at the top of a signed-in page. */
 .page-title { font-size: var(--title-lg); line-height: var(--leading-display); letter-spacing: var(--track-display); }
 
 /* Sign-in, welcome and other short form pages. */
 .auth { display: grid; gap: 20px; padding-top: 24px; }
 .auth h1 { margin-top: 12px; font-size: var(--title-lg); line-height: var(--leading-display); letter-spacing: var(--track-display); }
-.auth-lead { color: var(--body-text); }
+.auth-lead { color: var(--body-text); overflow-wrap: anywhere; }
 .auth-form { display: grid; gap: 16px; }
 .auth-error { font-size: 0.9375rem; color: var(--danger); }
 .auth-error:empty { display: none; }
@@ -110,6 +129,8 @@
   cursor: pointer;
 }
 .link-btn[disabled] { color: var(--muted); text-decoration: none; cursor: default; }
+/* A button centres its own words in those 44px; a link and a toggle have to be told. */
+a.link-btn, .confirm > summary.link-btn { display: inline-flex; align-items: center; }
 /* Google's sign-in button, to Google's branding rules: white, grey outline, its own mark, 40px tall. */
 .google-btn {
   position: relative;
@@ -175,13 +196,13 @@
 .event-people { display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--muted); }
 .event-people svg { width: 16px; height: 16px; flex: none; }
 .event-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.event-note { font-size: var(--text-sm); color: var(--muted); }
+.event-note { font-size: var(--text-sm); color: var(--muted); overflow-wrap: anywhere; }
 /* A fact for your information: its icon is pen blue, its words stay quiet. The icon lines up with the first line when the words wrap. */
 .fact { display: flex; align-items: flex-start; gap: 6px; }
 .fact svg { width: 16px; height: 16px; flex: none; margin-top: .2em; color: var(--info); }
 
 /* An event's page. */
-.event-page { display: grid; gap: 44px; max-width: 640px; }
+.event-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 44px; max-width: 640px; }
 .event-head { display: grid; gap: 10px; }
 /* The grid's 44px gap would leave a hole under the back link: most of it is cancelled (16px stay), and the link only takes the room its words need, not the whole row to tap. */
 .event-page > .back-link { justify-self: start; margin-bottom: -28px; }
@@ -194,10 +215,11 @@
 @media (hover: hover) {
   .jump-links a:hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
 }
-.event-when { color: var(--body-text); }
+/* The place is in it, and people paste a map link as the place. */
+.event-when { color: var(--body-text); overflow-wrap: anywhere; }
 /* The place opens a map search; it reads as a link. */
-.event-when .place-link { color: var(--link); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
-.event-section { display: grid; gap: 14px; }
+.event-when .place-link { color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
+.event-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 /* A plan keeps its author's line breaks; a long address may break anywhere. */
 .plan-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Its web addresses look like what they are, or nobody taps them (review U5). */
@@ -210,7 +232,7 @@
 .more-people .when-open, .more-people[open] .when-closed { display: none; }
 .more-people[open] .when-open { display: inline; }
 .more-people .member-list { margin-top: 2px; }
-.member-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; }
+.member-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; overflow-wrap: anywhere; }
 /* Each person is a disc with their initial (the logo's three discs, as friends), in turn, so a long list has a rhythm to scan. */
 .member-list li::before {
   content: attr(data-initial);
@@ -258,7 +280,7 @@
   white-space: nowrap;
 }
 .amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.btn.small { min-height: 44px; padding: 0 16px; border-radius: var(--radius-field); font-size: var(--text-sm); }
+.btn.small { min-height: 44px; padding: 6px 16px; border-radius: var(--radius-field); font-size: var(--text-sm); }
 .btn.danger { background: var(--danger); }
 @media (hover: hover) { .btn.danger:not([disabled]):hover { background: color-mix(in srgb, var(--danger) 86%, #000); } }
 .btn svg { width: 18px; height: 18px; }
@@ -269,6 +291,8 @@
   padding: 0 12px;
 }
 .field select:focus-visible, .file-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* A file box puts its button at the top, whatever its height: the same room above and below centres it. */
+.field input.file-input { padding-block: 10px; }
 .file-input { min-height: 44px; font: inherit; font-size: 0.9375rem; color: var(--body-text); }
 .choice { border: 0; }
 .choice legend { margin-bottom: 6px; font-size: 0.875rem; font-weight: 600; }
@@ -329,7 +353,9 @@
 .bill-row-status[data-tone='wait'] svg { color: var(--muted); }
 .bill-totals { font-size: var(--text-sm); color: var(--body-text); font-variant-numeric: tabular-nums; }
 .bill-totals svg { width: 16px; height: 16px; flex: none; }
-.bill-totals .owe, .bill-totals .owed { display: inline-flex; align-items: center; gap: 5px; }
+/* On the words' own line, so the dot between the two sits level with them; only the arrow is centred. */
+.bill-totals .owe, .bill-totals .owed { display: inline-flex; align-items: baseline; gap: 5px; }
+.bill-totals .owe svg, .bill-totals .owed svg { align-self: center; }
 .bill-totals .owe { color: var(--danger); }
 .bill-totals .owed { color: var(--success); }
 /* An event's Bills page: four numbers across the top, then who still owes whom. */
@@ -347,6 +373,7 @@
 .debt-line { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .debt-note { font-size: 0.875rem; color: var(--muted); }
 .settle-offer { margin-top: 8px; }
+.netted, .bill-section { display: grid; gap: 14px; }
 
 /* A bill's page and its add and edit forms. */
 .bill-form-page { display: grid; gap: 12px; }
@@ -360,7 +387,7 @@
 .extras-note { color: var(--muted); text-decoration: none; }
 .field .field-label { font-size: 0.875rem; font-weight: 600; color: var(--ink); }
 .field-static { margin: 0; min-height: 44px; display: flex; align-items: center; color: var(--ink); }
-.bill-page { display: grid; gap: 32px; max-width: 760px; }
+.bill-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; max-width: 760px; }
 /* The next step for whoever runs the bill ("2 meals waiting for you", "Ready to close"): stays at the top while the page scrolls, under
    the nav where the nav is at the top (--nav-clear, global.css). It is a sibling of the page's grid, not a child, so that it can stick
    for the whole page. */
@@ -375,7 +402,7 @@
 .bill-head { display: grid; gap: 8px; }
 .bill-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 20px; }
 .bill-total { font-family: var(--display); font-size: clamp(1.75rem, 5vw, 2.5rem); line-height: 1.1; font-variant-numeric: tabular-nums; }
-.bill-meta { color: var(--body-text); }
+.bill-meta { color: var(--body-text); overflow-wrap: anywhere; }
 /* What the receipt's total includes: its service charge and tax. */
 .bill-includes { color: var(--body-text); font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
 .rate-line { color: var(--body-text); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
@@ -399,6 +426,8 @@ html:has(.photo-viewer[open]) { overflow: hidden; }
 .confirm summary { list-style: none; cursor: pointer; }
 .confirm summary::-webkit-details-marker { display: none; }
 .confirm[open] summary { background: var(--tile-hover); }
+/* These name the person or the event ("Message Fariq", "Remove Fariq", "Cancel Steamboat Night?"), and a name can be one long word. */
+.confirm > summary.btn, .confirm-body p, .confirm-body .btn { overflow-wrap: anywhere; }
 /* Red where a toggle opens a question about ending something: quiet red writing on a red wash (a text link just takes the red writing).
    Written against the toggle as a direct child of the <details> and with the open and hover states spelled out, so each out-ranks
    .btn.secondary, its :hover and .confirm[open] summary above, and a second step inside the question is left alone. */
@@ -428,9 +457,14 @@ html:has(.photo-viewer[open]) { overflow: hidden; }
 /* On the narrowest phones (320 px) three columns of cells can need more room than the page has, so the cells give up some of their sides. */
 @media (max-width: 359px) { .people th, .people td { padding-left: 4px; padding-right: 4px; } }
 .people thead th { font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
-.people tbody th { font-weight: 600; overflow-wrap: break-word; }
+/* A name wraps between its words, and a word holds the column open only so far: past a third of the screen a very long one is broken, so the
+   amount and the buttons keep their room. */
+.people tbody th { max-width: 32vw; font-weight: 600; overflow-wrap: break-word; }
+@media (max-width: 359px) { .people tbody th { max-width: 28vw; } }
 .people .amount { text-align: right; }
-.people .status { display: inline-flex; align-items: center; gap: 5px; font-weight: 500; }
+/* The room before the buttons is on the status, so buttons that drop to the next line start at the cell's edge. Beside them it is centred on
+   them: by its own first line it would hang from its icon, a little too high. */
+.people .status { display: inline-flex; align-items: center; gap: 5px; margin-right: 8px; font-weight: 500; vertical-align: middle; }
 .people .status svg { width: 16px; height: 16px; flex: none; }
 .people [data-status="waiting"] .status { color: var(--link); }
 .people [data-status="approved"] .status { color: var(--success); }
@@ -438,11 +472,16 @@ html:has(.photo-viewer[open]) { overflow: hidden; }
 .people [data-status="not_on_bill"] .status, .people [data-status="not_on_bill"] th { color: var(--muted); }
 .people .note { display: block; margin-top: 2px; color: var(--body-text); overflow-wrap: anywhere; }
 /* Beside the status when they fit on a line, under it when they don't, so a person's row is no taller than it must be (review U11). */
-.row-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; vertical-align: middle; margin-left: 8px; }
+.row-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; vertical-align: middle; }
 .row-actions form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-/* A percentage in its width lets it give way on a narrow screen: a waiting meal's note box held the whole people table wider than a 320 px phone. */
-.small-input { width: min(9.5rem, 100%); min-height: 44px; padding: 0 10px; border: 1px solid var(--khaki); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 1rem; }
+.small-input { width: 9.5rem; min-height: 44px; padding: 0 10px; border: 1px solid var(--khaki); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 1rem; }
 .amount-input { width: 6.5rem; }
+/* A percentage in their width lets both give way on a phone, where a waiting meal's note box held the whole people table wider than the page.
+   Not on a wider screen, which has the room: there it made the form keep more of it than the box takes, and left a gap after its button. */
+@media (max-width: 639px) {
+  .small-input { width: min(9.5rem, 100%); }
+  .amount-input { width: min(6.5rem, 100%); }
+}
 .small-input:focus-visible, .meal-form input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .guest-form, .close-form { display: grid; gap: 12px; }
 .guest-form h2, .bill-section h2 { font-size: 1.375rem; line-height: 1.2; }
@@ -506,10 +545,11 @@ html:has(.photo-viewer[open]) { overflow: hidden; }
 .their-items summary::-webkit-details-marker { display: none; }
 .their-items .item-checks { margin: 8px 0; }
 /* On the narrowest phones a person's row has three columns and little room, and an open "Tick for them" fold in it needed more than
-   the page has (in the widest common font, DejaVu Sans, by 8 px): the actions start at the cell's edge, and each dish puts its price
-   under its name instead of beside it. */
+   the page has (in the widest common font, DejaVu Sans, by 8 px): the status gives up the room after it, the buttons some of their
+   sides, and each dish puts its price under its name instead of beside it. */
 @media (max-width: 359px) {
-  .row-actions { margin-left: 0; }
+  .people .status { margin-right: 0; }
+  .row-actions .btn { padding-inline: 10px; }
   .their-items .item-check { display: grid; grid-template-columns: 22px minmax(0, 1fr); column-gap: 10px; align-items: start; min-height: 0; padding: 8px 0; }
   .their-items .item-check input { margin-top: 1px; }
   .their-items .item-price { grid-column: 2; }
@@ -567,7 +607,7 @@ html:has(.photo-viewer[open]) { overflow: hidden; }
 .invite-message p { margin-top: 4px; overflow-wrap: anywhere; }
 .update-list { display: grid; gap: 14px; margin-top: 12px; padding: 0; list-style: none; }
 .update { display: grid; gap: 2px; padding: 12px 16px; border-radius: 14px; background: var(--panel); }
-.update-meta { font-size: 0.875rem; color: var(--muted); }
+.update-meta { font-size: 0.875rem; color: var(--muted); overflow-wrap: anywhere; }
 /* Events (spec §6.4): the search box under the title, with New event at the end of its row, the two as tall as each other. The box takes
    what the button leaves: on a 320px phone that is still room for its placeholder, and only larger text drops the button under it. */
 .events-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 20px; }
@@ -600,7 +640,9 @@ html:has(.photo-viewer[open]) { overflow: hidden; }
 .your-entry .entry-note { flex: 1 0 100%; margin: 0; }
 .your-estimate { font-variant-numeric: tabular-nums; color: var(--body-text); }
 .your-entry:has(.meal-form) { align-items: flex-end; }
-.your-entry:has(.meal-form) .your-status, .your-entry:has(.meal-form) form:not(.meal-form) { padding-bottom: 12px; }
+/* Words are half as tall as the box and the link a little shorter than it: each is lifted to the box's middle. */
+.your-entry:has(.meal-form) .your-status { padding-bottom: 12px; }
+.your-entry:has(.meal-form) form:not(.meal-form) { padding-bottom: 2px; }
 
 /* Payment details: closed until tapped. */
 /* The whole bar opens it, and it's at least 44px tall (review U14). */

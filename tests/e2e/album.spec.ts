@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 import { expectAccessible, joinedFriend, moveEventToPast, newEventAsOrganiser } from './helpers';
 
 /** The link to an event's photos: added by the organiser once it is over, opened by everyone in it. */

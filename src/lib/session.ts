@@ -6,6 +6,13 @@ export interface SessionUser {
   image: string | null;
 }
 
+/** A page's address without slashes at the end: with one, it is the same page. */
+function withoutSlash(pathname: string): string {
+  let end = pathname.length;
+  while (end > 1 && pathname[end - 1] === '/') end--;
+  return pathname.slice(0, end);
+}
+
 /**
  * Where to go after signing in. Only a plain path on this site is honoured; anything else goes home.
  * That keeps a crafted `?next=` from sending someone to another site, back into sign-in, or to an endpoint.
@@ -15,8 +22,8 @@ export function safeNext(next: string | null | undefined): string {
   if (next[0] !== '/' || next[1] === '/' || next[1] === '\\') return '/';
   // No backslashes or control characters anywhere: browsers treat some of them as slashes.
   if (/[\\\u0000-\u001f\u007f]/.test(next)) return '/';
-  const path = next.split(/[?#]/, 1)[0];
-  if (path === '/signin' || path === '/welcome' || path.startsWith('/api/')) return '/';
+  const path = withoutSlash(next.split(/[?#]/, 1)[0]);
+  if (path === '/signin' || path === '/welcome' || path === '/api' || path.startsWith('/api/')) return '/';
   return next;
 }
 
@@ -52,9 +59,10 @@ export function classifyPath(pathname: string): Access {
   if (pathname === '/' || pathname === '/404' || pathname === '/500') return 'public';
   // An invitation or invite link shows a summary to someone signed out, so it can't send them to sign in first.
   if (pathname.startsWith('/invite/') || pathname.startsWith('/join/')) return 'public';
-  if (OPEN_PAGES.has(pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname)) return 'public';
-  if (pathname === '/signin') return 'signin';
-  if (pathname === '/welcome') return 'welcome';
+  const page = withoutSlash(pathname);
+  if (OPEN_PAGES.has(page)) return 'public';
+  if (page === '/signin') return 'signin';
+  if (page === '/welcome') return 'welcome';
   return 'private';
 }
 

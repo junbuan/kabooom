@@ -81,7 +81,21 @@ describe('GET /api/cron/reminders', () => {
     expect(await response.json()).toEqual({ emails: 0, shares: 0, removed: 0, eventEmails: 0, eventsReminded: 0, answerByEmails: 4 });
   });
 
+  it('writes down every part that failed, not only the one the run fails with', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    sendDueReminders.mockRejectedValue(new Error('mail is down'));
+    removeDeclinedAfterDate.mockRejectedValue(new Error('db is down'));
+    await expect(call('Bearer test-secret')).rejects.toThrow('mail is down');
+    const lines = logged.mock.calls.map(([what, error]) => [what, (error as Error).message]);
+    logged.mockRestore();
+    expect(lines).toEqual([
+      ['The daily job could not send the payment reminders:', 'mail is down'],
+      ["The daily job could not take off the people who can't go:", 'db is down'],
+    ]);
+  });
+
   it('still runs each part when another fails, then fails so the run is seen', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     sendDueReminders.mockRejectedValue(new Error('mail is down'));
     await expect(call('Bearer test-secret')).rejects.toThrow('mail is down');
     expect(removeDeclinedAfterDate).toHaveBeenCalledTimes(1);
@@ -103,5 +117,6 @@ describe('GET /api/cron/reminders', () => {
     sendAnswerByNudges.mockReset().mockRejectedValue(new Error('nudges are down'));
     await expect(call('Bearer test-secret')).rejects.toThrow('nudges are down');
     expect(sendEventReminders).toHaveBeenCalled();
+    logged.mockRestore();
   });
 });

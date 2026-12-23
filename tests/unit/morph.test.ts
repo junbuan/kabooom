@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { findOrigin, findDestination, morphKeyOf, nameMorph, clearMorph, rememberArrival, arrivalFor, initMorph } from '../../src/scripts/morph';
+import { CALLED_OFF } from '../../src/scripts/send-failed';
 
 const homeHtml = `<div class="grid">${['projects', 'about-me', 'events', 'skills', 'experience', 'beyond']
   .map(k => `<a href="#" class="tile" data-morph-key="${k}"><div class="body"><h3 data-morph-title>${k}</h3></div></a>`)
@@ -125,6 +126,18 @@ describe('initMorph wiring to Astro navigation events', () => {
     await finished;
     await Promise.resolve();
     expect(named(document, 'morph')).toEqual([]);
+  });
+
+  it('takes the names back when the change is called off, and grows nothing out of the next one', () => {
+    dispose = initMorph({ reduce: false });
+    const tile = document.querySelector<HTMLElement>('[data-morph-key="skills"]')!;
+    document.dispatchEvent(Object.assign(new Event('astro:before-preparation'), { direction: 'forward', sourceElement: tile, to: new URL('http://localhost/about') }));
+    document.dispatchEvent(new Event(CALLED_OFF));
+    expect(named(document, 'morph')).toEqual([]);
+    const skipTransition = vi.fn();
+    document.dispatchEvent(Object.assign(new Event('astro:before-swap'), { direction: 'forward', swap: () => {}, viewTransition: { finished: Promise.resolve(), skipTransition } }));
+    // No tile is growing, so the browser's own transition is skipped, as for any plain change.
+    expect(skipTransition).toHaveBeenCalledOnce();
   });
 
   it('names nothing when the visitor prefers reduced motion', () => {

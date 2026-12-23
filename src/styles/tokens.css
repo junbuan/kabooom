@@ -73,51 +73,54 @@
  * Dark (review #18): the same warm palette turned over. Surfaces are deep olive instead of cream, and text is cream instead of
  * olive. The button colours swap (--strong is a light tan with dark writing on it), and the colours for text and links are lighter
  * than the light ones so that they keep their contrast. tests/unit/tokens.test.ts pins every value and its contrast here too.
+ * Only on a screen: paper is white, so a dark page prints in the light colours above.
  */
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #1B1D15;
-  --tile: #25281D;
-  --tile-hover: #2E3224;
-  --panel: #3B3523;
-  --strong: #E9DDBF;
-  --on-strong: #1B1D15;
-  --ink: #F3ECDA;
-  --body-text: #E0D9C4;
-  --muted: #B1AA93;
-  --brand: #E0A878;
-  --link: #E6B98A;
-  --olive: #A8A47F;
-  --khaki: #8C8466;
-  --tan: #AEA284;
-  --accent: #F6A426;
-  --focus: #7DB3FF;
-  --danger: #F29988;
-  --success: #A7CC86;
-  --warn: #F2C66D;
-  --info: #9CC7EE;
-  --danger-tint: #43292A;
-  --success-tint: #2E3B27;
-  --warn-tint: #413720;
-  --info-tint: #25374C;
-  --tagline-1: #CDBF98;
-  --tagline-2: #B8AE8B;
-  --tagline-3: #A39E7C;
-  --rail-icon: #A7A07F;
-  --indicator: var(--panel);
-  --nav-hover-bg: rgba(243, 236, 218, .07);
-  --frost: rgba(27, 29, 21, .82);
-  --surface: #2A2D21;
-  --line: rgba(243, 236, 218, .16);
-  --line-strong: rgba(243, 236, 218, .34);
-  --on-accent: #1B1D15;
-  --friend-1: #E8D8BC;
-  --on-friend-1: #1B1D15;
-  --friend-2: #CE915A;
-  --on-friend-2: #1B1D15;
-  --friend-3: #8F9A6E;
-  --on-friend-3: #1B1D15;
-  --shadow-rgb: 0 0 0;
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #1B1D15;
+    --tile: #25281D;
+    --tile-hover: #2E3224;
+    --panel: #3B3523;
+    --strong: #E9DDBF;
+    --on-strong: #1B1D15;
+    --ink: #F3ECDA;
+    --body-text: #E0D9C4;
+    --muted: #B1AA93;
+    --brand: #E0A878;
+    --link: #E6B98A;
+    --olive: #A8A47F;
+    --khaki: #8C8466;
+    --tan: #AEA284;
+    --accent: #F6A426;
+    --focus: #7DB3FF;
+    --danger: #F29988;
+    --success: #A7CC86;
+    --warn: #F2C66D;
+    --info: #9CC7EE;
+    --danger-tint: #43292A;
+    --success-tint: #2E3B27;
+    --warn-tint: #413720;
+    --info-tint: #25374C;
+    --tagline-1: #CDBF98;
+    --tagline-2: #B8AE8B;
+    --tagline-3: #A39E7C;
+    --rail-icon: #A7A07F;
+    --indicator: var(--panel);
+    --nav-hover-bg: rgba(243, 236, 218, .07);
+    --frost: rgba(27, 29, 21, .82);
+    --surface: #2A2D21;
+    --line: rgba(243, 236, 218, .16);
+    --line-strong: rgba(243, 236, 218, .34);
+    --on-accent: #1B1D15;
+    --friend-1: #E8D8BC;
+    --on-friend-1: #1B1D15;
+    --friend-2: #CE915A;
+    --on-friend-2: #1B1D15;
+    --friend-3: #8F9A6E;
+    --on-friend-3: #1B1D15;
+    --shadow-rgb: 0 0 0;
+  }
 }
 
 /*
@@ -125,7 +128,7 @@
  * it did before the button. Word for word the block above (tests/unit/tokens.test.ts holds them together), and only while the page
  * has no theme, so a choice always beats the device.
  */
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     color-scheme: dark;
     --bg: #1B1D15;

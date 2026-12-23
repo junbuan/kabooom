@@ -3,6 +3,7 @@ import { getDb } from '../../../lib/db/client';
 import { RuleError } from '../../../lib/errors';
 import { requireMember } from '../../../lib/events';
 import { scanAnswer } from '../../../lib/receipts/answer';
+import { countReading } from '../../../lib/receipts/limit';
 import { MAX_PHOTO_BYTES, sniffImageType } from '../../../lib/receipts/photo';
 import { getReceiptReader } from '../../../lib/receipts/reader';
 
@@ -47,6 +48,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const bytes = new Uint8Array(await photo.arrayBuffer());
   const contentType = sniffImageType(bytes);
   if (!contentType) return json({ error: 'photo' }, 400);
+
+  if (!(await countReading(getDb(), user.id))) return json({ error: 'limit' }, 429);
 
   // The total as the Total field takes it ("1234.50"), with its currency.
   return json(scanAnswer(await reader.read({ bytes, contentType })));

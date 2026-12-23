@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 import { expectAccessible, invitedFriend, joinedFriend, newEventAsOrganiser } from './helpers';
 
 test('a friend answers Maybe, then Going, and the organiser sees the groups', async ({ browser }) => {

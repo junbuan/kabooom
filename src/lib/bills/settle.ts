@@ -3,6 +3,7 @@ import type { ActivityDetails, ActivityKind } from '../activity';
 import type { Db } from '../db/client';
 import { billPeople, billShares, billSlips, bills } from '../db/schema';
 import { conflict, forbidden, notFound, RuleError, validation } from '../errors';
+import { listMembers } from '../events';
 import { newId } from '../ids';
 import { PHOTO_REFUSED } from '../messages';
 import type { Notice } from '../notify';
@@ -231,7 +232,8 @@ export async function notYet(db: Db, actor: SessionUser, billId: string, personK
 
 /**
  * Undoes a Mark paid or Got it that was a mistake: the share is owed again, and the person can say they've
- * paid once more. The payer's own share, and a share of RM 0.00, were never paid by anyone, so they stay.
+ * paid once more. The payer's own share, and a share of RM 0.00, were never paid by anyone, so they stay. So does one by or to
+ * someone who has left: nobody leaves while money ties them to the event (membership.ts), and they couldn't open the bill to settle it.
  */
 export async function undoPaid(db: Db, actor: SessionUser, billId: string, personKey: string): Promise<void> {
   await withBillLock(db, actor, billId, async (tx, bill) => {
@@ -239,6 +241,9 @@ export async function undoPaid(db: Db, actor: SessionUser, billId: string, perso
     mustBeClosed(bill);
     const share = await shareOf(tx, bill, personKey);
     if (share.participantId === bill.payerParticipantId || share.amountSen === 0) throw conflict(PAYMENT_CHANGED);
+    const both = [share.participantId, bill.payerParticipantId];
+    const gone = (await listMembers(tx, bill.eventId, 'ever')).find(member => member.left && both.includes(member.participantId));
+    if (gone) throw conflict(`${gone.name} has left this event, so this payment can't be undone.`);
     await moveShare(tx, share, 'paid', { paymentStatus: 'owed', paidAt: null, paidByParticipantId: null, saysPaidAt: null });
     await recordPayment(tx, actor, bill, share, 'payment_undone');
   });

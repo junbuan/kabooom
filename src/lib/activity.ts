@@ -48,7 +48,8 @@ export interface ActivityDetails {
   /** A date, written as Kabooom writes event times. */
   when?: string;
   note?: string | null;
-  changes?: { field: string; from?: string; to?: string }[];
+  /** What was edited, from and to. A change of payer notes both accounts too, so a name can be taken out when its account is deleted. */
+  changes?: { field: string; from?: string; to?: string; fromUserId?: string | null; toUserId?: string | null }[];
   /** On a closed bill: what this recipient owes, if anything. */
   yourShareSen?: number;
   /** On a closed bill: how many people still owe, and how much, not counting the payer. */

@@ -11,9 +11,10 @@ import { RuleError } from '../../src/lib/errors';
 import { getEventForUser, listEventsForUser, requireMember, setAnswer } from '../../src/lib/events';
 import { addDateOption, getDateVote, setCanMake } from '../../src/lib/date-vote';
 import { enterMealFor, markNotOnBill } from '../../src/lib/bills/write';
-import { closeBill, confirmPaid, markIPaid } from '../../src/lib/bills/settle';
-import { getBillForUser, listPendingBills } from '../../src/lib/bills/read';
-import { inviteByEmail, openInvite, type InviteDeps } from '../../src/lib/invites';
+import { closeBill, confirmPaid, markIPaid, markPaid } from '../../src/lib/bills/settle';
+import { getBillForUser, listBillsForEvent, listPendingBills } from '../../src/lib/bills/read';
+import { newId, newInviteToken } from '../../src/lib/ids';
+import { MAX_PEOPLE, inviteByEmail, openInvite, type InviteDeps } from '../../src/lib/invites';
 import { joinByLink, openJoinLink } from '../../src/lib/join-links';
 import { createCaptureMailer, readCaptured } from '../../src/lib/mail/capture';
 import { leaveEvent, removeDeclinedAfterDate, removeMember } from '../../src/lib/membership';
@@ -365,6 +366,21 @@ describe('inviting someone back by email', () => {
     expect((await inviteByEmail(deps, aina, eventId, mei.email)).map(o => o.result)).toEqual(['already_member']);
   });
 
+  // An invitation again, and not a member until they answer: but what they paid and shared here is still theirs.
+  it('keeps the name and the share of someone invited back on the bills they were on', async () => {
+    const { aina, fariq, mei } = await people();
+    const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq, mei]);
+    const billId = await closedBill(eventId, fariq);
+    for (const who of [aina, mei]) await markPaid(t.db, fariq, billId, member(pid(who)));
+    for (const who of [fariq, mei]) await leaveEvent(t.db, who, eventId);
+    const before = await getBillForUser(t.db, aina, billId);
+
+    await inviteByEmail(deps, aina, eventId, `${mei.email}, ${fariq.email}`);
+    expect(await getBillForUser(t.db, aina, billId)).toEqual(before);
+    expect((await listBillsForEvent(t.db, aina, eventId)).bills[0]).toMatchObject({ payerName: 'Fariq', position: { kind: 'paid' } });
+    expect((await getEventForUser(t.db, aina, eventId)).members.map(m => m.name)).toEqual(['Aina']);
+  });
+
   it("brings someone who left back to an unanswered invitation through their old email link, but not someone who was removed", async () => {
     const { aina, fariq, mei } = await people();
     const { eventId } = await eventWithMembers(t.db, aina, []);
@@ -380,6 +396,59 @@ describe('inviting someone back by email', () => {
     expect((await getEventForUser(t.db, fariq, eventId)).you).toMatchObject({ answer: 'invited', joined: false });
     expect(await openInvite(t.db, await lastTokenFor(mei.email), mei)).toEqual({ kind: 'invalid' });
     await expect(getEventForUser(t.db, mei, eventId)).rejects.toMatchObject({ kind: 'not_found' });
+  });
+
+  it('shows nothing of the event through the old email link of someone who was removed, even signed out', async () => {
+    const { aina, fariq, mei } = await people();
+    const { eventId } = await eventWithMembers(t.db, aina, []);
+    await inviteByEmail(deps, aina, eventId, `${fariq.email}, ${mei.email}`);
+    for (const person of [fariq, mei]) {
+      await openInvite(t.db, await lastTokenFor(person.email), person);
+      await setAnswer(t.db, person, eventId, 'going');
+    }
+    await removeMember(t.db, aina, eventId, (await participantOf(t.db, eventId, mei)).id);
+    await leaveEvent(t.db, fariq, eventId);
+
+    expect(await openInvite(t.db, await lastTokenFor(mei.email), null)).toEqual({ kind: 'invalid' });
+    // Someone who left may come back, so their link still says what it is for.
+    expect(await openInvite(t.db, await lastTokenFor(fariq.email), null)).toMatchObject({ kind: 'summary' });
+  });
+
+  it("doesn't let someone who left back into an event that has filled up since", async () => {
+    const { aina, fariq } = await people();
+    const { eventId } = await eventWithMembers(t.db, aina, []);
+    await inviteByEmail(deps, aina, eventId, fariq.email);
+    const token = await lastTokenFor(fariq.email);
+    await openInvite(t.db, token, fariq);
+    await setAnswer(t.db, fariq, eventId, 'going');
+    await leaveEvent(t.db, fariq, eventId);
+    // Forty-nine others with the organiser: the event is full.
+    const others = Array.from({ length: MAX_PEOPLE - 1 }, (_, i) => ({ id: newId(), eventId, email: `full${i}@example.com`, role: 'guest', answer: 'invited' }));
+    await t.db.insert(participants).values(others);
+
+    expect(await openInvite(t.db, token, fariq)).toEqual({ kind: 'full' });
+    expect((await participantOf(t.db, eventId, fariq)).leftAt).not.toBeNull();
+
+    // A place comes free, and two people who left open their links at the same moment: one of them gets it.
+    const sam = await addUser(t.db, 'Sam');
+    await t.db.delete(participants).where(eq(participants.id, others[0].id));
+    const samToken = newInviteToken();
+    await t.db.insert(participants).values({ id: newId(), eventId, email: sam.email, userId: sam.id, role: 'guest', answer: 'going', leftAt: new Date(), leftReason: 'left', inviteTokenHash: samToken.hash });
+    const outcomes = await Promise.all([openInvite(t.db, token, fariq), openInvite(t.db, samToken.token, sam)]);
+    expect(outcomes.map(outcome => outcome.kind).sort()).toEqual(['full', 'ok']);
+  });
+
+  it('says the same every time when a link is opened several times at once and the last place is theirs', async () => {
+    const { aina, fariq } = await people();
+    const { eventId } = await eventWithMembers(t.db, aina, []);
+    await inviteByEmail(deps, aina, eventId, fariq.email);
+    const token = await lastTokenFor(fariq.email);
+    await openInvite(t.db, token, fariq);
+    await setAnswer(t.db, fariq, eventId, 'going');
+    await leaveEvent(t.db, fariq, eventId);
+    await t.db.insert(participants).values(Array.from({ length: MAX_PEOPLE - 2 }, (_, i) => ({ id: newId(), eventId, email: `most${i}@example.com`, role: 'guest', answer: 'invited' })));
+    const outcomes = await Promise.all(Array.from({ length: 6 }, () => openInvite(t.db, token, fariq)));
+    expect(outcomes.map(outcome => outcome.kind)).toEqual(['ok', 'ok', 'ok', 'ok', 'ok', 'ok']);
   });
 });
 

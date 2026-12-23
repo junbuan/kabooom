@@ -1,7 +1,8 @@
 import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Db } from './db/client';
 import { bills, events, participants, user } from './db/schema';
-import { formatEventWhen } from './datetime';
+import { voteOpen } from './events';
+import { eventWhenText } from './datetime';
 import { billTotalText } from './bills/copy';
 import type { SessionUser } from './session';
 
@@ -38,7 +39,7 @@ export async function search(db: Db, actor: SessionUser, raw: string, now = new 
   const pattern = likePattern(query);
   const like = (column: unknown) => sql`${column} ilike ${pattern} escape '\\'`;
 
-  const mine = await db.select({ participant: participants, event: events }).from(participants)
+  const mine = await db.select({ participant: participants, event: events, dateVoteOpen: voteOpen }).from(participants)
     .innerJoin(events, eq(events.id, participants.eventId))
     .where(and(
       eq(participants.userId, actor.id), isNull(participants.leftAt),
@@ -58,8 +59,9 @@ export async function search(db: Db, actor: SessionUser, raw: string, now = new 
 
   return {
     query, tooShort: false,
-    events: mine.map(({ participant, event }) => ({
-      id: event.id, title: event.title, place: event.location, when: formatEventWhen({ startsAt: event.startsAt, endsAt: event.endsAt, allDay: event.allDay }, now),
+    events: mine.map(({ participant, event, dateVoteOpen }) => ({
+      id: event.id, title: event.title, place: event.location,
+      when: eventWhenText({ startsAt: event.startsAt, endsAt: event.endsAt, allDay: event.allDay, dateVoteOpen }, now),
       answer: participant.answer, cancelled: event.cancelledAt !== null,
     })),
     bills: found.map(({ bill, eventTitle, payer }) => ({

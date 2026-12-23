@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 import { expectAccessible, joinedFriend, newEventAsOrganiser, seedActivityLines, seedFreshNotifications, signIn, uniqueEmail } from './helpers';
 
 /** Notifications (spec §6.5, once Activity): a To do you can act on, and what your friends did, the new ones marked. */

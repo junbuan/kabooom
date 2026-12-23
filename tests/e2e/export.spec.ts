@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
+import { BASE_URL } from './e2e-env.mjs';
 import { joinedFriend, newEventAsOrganiser, signIn, uniqueEmail } from './helpers';
 
 /** Keeping a copy of an event's bills: a summary to send, a spreadsheet, and a page that prints without the buttons. */
@@ -30,7 +31,7 @@ test('the Bills page offers a summary to send, a spreadsheet and a print', async
   const summary = section.getByLabel('Summary of the bills');
   await expect(summary).toHaveValue(/^Steamboat Night: the bills\nRM 40\.00 spent across 2 bills\.\n/);
   await expect(summary).toHaveValue(/Fariq owes Aina RM 20\.00\n/);
-  await expect(summary).toHaveValue(new RegExp(`See it in Kabooom: http://localhost:4329${new URL(eventUrl).pathname}/bills$`));
+  await expect(summary).toHaveValue(new RegExp(`See it in Kabooom: ${BASE_URL}${new URL(eventUrl).pathname}/bills$`));
   const whatsapp = section.getByRole('link', { name: 'Send on WhatsApp' });
   expect(decodeURIComponent((await whatsapp.getAttribute('href')) ?? '')).toContain('Fariq owes Aina RM 20.00');
   await expect(section.getByRole('button', { name: 'Copy summary' })).toBeVisible();
@@ -55,6 +56,20 @@ test('the Bills page offers a summary to send, a spreadsheet and a print', async
   expect((await stranger.request.get(href)).status()).toBe(404);
 });
 
+/** Runs in the page: whatever is on it whose writing is under 4.5:1 on white. */
+function faintOnPaper(): string[] {
+  const light = (value: number) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+  const contrastOnWhite = (color: string) => {
+    const [r, g, b] = color.match(/[\d.]+/g)!.map(channel => light(Number(channel) / 255));
+    return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05);
+  };
+  return [...document.querySelectorAll<HTMLElement>('body *')]
+    .filter(element => element.checkVisibility() && [...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent!.trim() !== ''))
+    .map(element => ({ words: element.textContent!.trim().slice(0, 40), contrast: contrastOnWhite(getComputedStyle(element).color) }))
+    .filter(({ contrast }) => contrast < 4.5)
+    .map(({ words, contrast }) => `${contrast.toFixed(1)}:1 ${words}`);
+}
+
 test('a page prints without the nav and the buttons, and with what is on it', async ({ browser }) => {
   const aina = await (await browser.newContext()).newPage();
   const eventUrl = await newEventAsOrganiser(aina, 'Aina');
@@ -73,6 +88,11 @@ test('a page prints without the nav and the buttons, and with what is on it', as
   await expect(aina.getByRole('region', { name: 'All bills' })).toContainText('Haidilao SS15');
   // On paper it is black on white, whatever the screen's appearance.
   expect(await aina.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 255, 255)');
+  // The dark theme's writing is cream, which can't be read on white paper: every word is dark enough whichever theme the page is in.
+  for (const theme of ['light', 'dark']) {
+    await aina.evaluate(chosen => { document.documentElement.dataset.theme = chosen; }, theme);
+    expect(await aina.evaluate(faintOnPaper), `in the ${theme} theme`).toEqual([]);
+  }
   await aina.emulateMedia({ media: 'screen' });
   await expect(aina.getByRole('navigation', { name: 'Main' })).toBeVisible();
 });

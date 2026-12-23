@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 import { daysAhead, expectAccessible, signIn, uniqueEmail } from './helpers';
 
 /** A trip over several days: a heading for each day in the plan, one tap. */

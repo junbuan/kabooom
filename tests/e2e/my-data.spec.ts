@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 import { expectAccessible, joinedFriend, newEventAsOrganiser, signIn, uniqueEmail } from './helpers';
 
 /** "Download my data": everything Kabooom keeps about a person, in one file that is only ever theirs. */

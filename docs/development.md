@@ -46,18 +46,23 @@ Open http://localhost:4321.
 |---|---|
 | `npm test` | Unit, component and integration tests |
 | `npm run test:e2e` | Browser tests at phone and desktop sizes |
+| `npm run test:e2e:parallel` | The same browser tests in parts, side by side: quicker on a computer with four cores or more |
 | `npm run test:e2e:dark` | The browser tests with the phone in dark appearance, accessibility checks included |
 | `npm run check` | Type-check |
 
 - The integration and browser tests need a local Postgres they may create databases in. They use `postgres://kabooom:kabooom@localhost:5432/postgres` unless `TEST_DATABASE_URL` says otherwise. In the Claude Code cloud sandbox, `bash scripts/setup-test-db.sh` starts Postgres and creates that login.
 - On another computer, run `npx playwright install chromium` once before the browser tests.
-- GitHub runs the check, `npm test` and the browser tests on every push (`.github/workflows/tests.yml`). Vercel's builds only type-check, since the tests need Postgres and a browser.
+- Side by side, each part has its own server, port and database (`tests/e2e/e2e-env.mjs`). `-- --parts=2` says how many parts, and anything else after the `--` goes to Playwright: `npm run test:e2e:parallel -- --parts=2 --project=phone`.
+- GitHub runs all of this except the dark run on every push (`.github/workflows/tests.yml`): the check and `npm test` on the oldest Node.js version Kabooom supports and on the one the live site uses, and the browser tests in six parts, each on its own machine. A new push to a branch stops the run before it. Vercel's builds only type-check, since the tests need Postgres and a browser.
+- A browser test takes `test` and `expect` from `tests/e2e/test.ts`, not from Playwright. It closes the extra windows a test opens for a second person.
+- When a browser test fails, `test-results/` has a picture of each page it had open, and the text of one. For a run on GitHub, download them from **Artifacts** at the bottom of the run's page.
 
 ## How it is built
 
 - [Astro](https://astro.build) pages rendered on the server for whoever is signed in; no page is pre-rendered. Plain Node server locally, Vercel adapter when deployed.
 - Postgres through [Drizzle](https://orm.drizzle.team): tables in `src/lib/db/schema.ts`, migrations in `drizzle/`. After changing the schema, run `npm run db:generate` and commit the new migration.
 - [Better Auth](https://www.better-auth.com) for sign-in (`src/lib/auth/`); one `Mailer` for email (`src/lib/mail/`).
+- What every change keeps to (the order of locks, emails after the commit, migrations that only add) is in [CLAUDE.md](../CLAUDE.md), which Claude Code reads by itself.
 - Server actions in `src/actions/`; the rules they enforce live in `src/lib/`, each module with its own tests:
   - events, invitations and invite links: `events.ts`, `invites.ts`, `join-links.ts`, `membership.ts`;
   - date voting, nudges and reminders: `date-vote.ts`, `vote-nudge.ts`, `answer-by.ts`, `event-reminders.ts`, `reminders.ts`;

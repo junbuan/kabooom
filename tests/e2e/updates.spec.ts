@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 import { readCaptured } from '../../src/lib/mail/capture';
 import { MAIL_DIR } from './e2e-env.mjs';
 import { expectAccessible, joinedFriend, newEventAsOrganiser } from './helpers';

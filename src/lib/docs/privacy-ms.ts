@@ -9,7 +9,7 @@ import type { Doc } from './types';
 export const PRIVACY_MS: Doc = {
   lang: 'ms',
   title: 'Notis Privasi',
-  updated: '10 Disember 2026',
+  updated: '23 Disember 2026',
   intro: [
     { p: 'Kabooom ialah aplikasi percuma, dibuat dan dikendalikan oleh Jun, yang membantu rakan-rakan merancang aktiviti keluar, membahagi bil dan menyelesaikan bayaran. Halaman ini menerangkan maklumat peribadi yang disimpan Kabooom, sebabnya, siapa yang boleh melihatnya, dengan siapa ia dikongsi, dan cara untuk melihat, membetulkan atau memadamkannya. Ia mengikut Akta Perlindungan Data Peribadi 2010 (PDPA) Malaysia.' },
     { ul: [
@@ -39,7 +39,7 @@ export const PRIVACY_MS: Doc = {
           { term: 'Slip pemindahan', text: 'Jika anda melampirkan gambar pemindahan bank pada "I\'ve paid", Kabooom menyimpannya hanya sehingga orang yang anda bayar menjawab, kemudian memadamkannya. Slip boleh menunjukkan nombor akaun.' },
           { term: 'Pemberitahuan dan e-mel', text: 'Pemberitahuan dalam loceng anda ("Aina closed Boba run: your share is RM 10.00") dan rekod e-mel yang dihantar Kabooom kepada anda: bila, jenisnya dan sama ada ia sampai.' },
           { term: 'Tetapan anda', text: 'Sama ada anda mahu peringatan bayaran dan e-mel tentang perubahan.' },
-          { term: 'Dalam pelayar anda', text: 'Satu kuki yang mengekalkan anda log masuk sehingga 30 hari, dan seketika jawapan yang anda ketik pada jemputan sebelum log masuk. Tiada kuki iklan atau penjejakan, dan tiada analitik.' },
+          { term: 'Dalam pelayar anda', text: 'Satu kuki yang mengekalkan anda log masuk sehingga 30 hari, dan satu lagi selama beberapa minit semasa anda log masuk dengan Google. Seketika, jawapan yang anda ketik pada jemputan sebelum log masuk. Pilihan anda antara paparan cerah atau gelap, dan sama ada anda telah menutup kad tentang menyimpan Kabooom pada skrin utama. Sehingga anda menutup tab, halaman yang anda buka di dalamnya daripada kad, supaya gerakan yang sama dapat dimainkan apabila anda kembali. Halaman "You\'re offline", untuk dipaparkan apabila tiada sambungan. Tiada kuki iklan atau penjejakan, dan tiada analitik.' },
         ] },
         { p: 'Kabooom tidak meminta lokasi anda, kenalan anda atau nombor telefon anda.' },
       ],

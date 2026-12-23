@@ -1,4 +1,4 @@
-import { and, count, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { recordActivity } from './activity';
 import type { Db } from './db/client';
 import { events, participants, user } from './db/schema';
@@ -6,7 +6,7 @@ import type { EventWhen } from './datetime';
 import { CANCELLED, goingCount, hasDateVote, requireOrganiser, type Answer, type AnswerState } from './events';
 import { conflict, limitExceeded, notFound } from './errors';
 import { newId } from './ids';
-import { MAX_PEOPLE } from './invites';
+import { MAX_PEOPLE, peopleIn } from './invites';
 import type { SessionUser } from './session';
 
 /**
@@ -36,12 +36,6 @@ async function rowFor(db: Db, eventId: string, actor: SessionUser) {
   return sent;
 }
 
-/** Everyone in the event, joined or only invited: the 50-people limit counts them all. People who have left don't count. */
-async function peopleIn(db: Db, eventId: string): Promise<number> {
-  const [{ n }] = await db.select({ n: count() }).from(participants).where(and(eq(participants.eventId, eventId), isNull(participants.leftAt)));
-  return n;
-}
-
 /**
  * Opening a link shows the basics and nothing else about the event. Someone already in goes straight to it; a
  * newcomer to a full event is told so. Signed out, it's always the summary: who they are isn't known yet.
@@ -49,18 +43,13 @@ async function peopleIn(db: Db, eventId: string): Promise<number> {
 export async function openJoinLink(db: Db, token: string, actor: SessionUser | null): Promise<JoinLinkPage> {
   const [event] = await db.select().from(events).where(eq(events.joinToken, token));
   if (!event) return { kind: 'invalid' };
-  if (actor) {
-    const row = await rowFor(db, event.id, actor);
-    if (row?.leftReason === 'removed') return { kind: 'removed' };
-    if (row?.userId === actor.id && row.answer !== 'invited' && !row.leftAt) return { kind: 'member', eventId: event.id };
-  }
+  const row = actor ? await rowFor(db, event.id, actor) : undefined;
+  if (row?.leftReason === 'removed') return { kind: 'removed' };
+  if (row && row.userId === actor?.id && row.answer !== 'invited' && !row.leftAt) return { kind: 'member', eventId: event.id };
   // Nobody new can join a cancelled event; people in it were sent on above.
   if (event.cancelledAt) return { kind: 'cancelled', title: event.title };
-  if (actor) {
-    const row = await rowFor(db, event.id, actor);
-    // Someone coming back after leaving needs a place, like a newcomer.
-    if ((!row || row.leftAt) && (await peopleIn(db, event.id)) >= MAX_PEOPLE) return { kind: 'full' };
-  }
+  // Someone coming back after leaving needs a place, like a newcomer.
+  if (actor && (!row || row.leftAt) && (await peopleIn(db, event.id)) >= MAX_PEOPLE) return { kind: 'full' };
   const [host] = await db.select({ name: user.name }).from(user).where(eq(user.id, event.hostId));
   return {
     kind: 'summary',

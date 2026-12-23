@@ -61,6 +61,7 @@ const saved = Astro.url.searchParams.get('saved') === '1';
     <div><a class="btn" href="/account/edit" data-lift>Edit profile</a></div>
     <InstallCard />
     <button type="button" class="btn secondary" data-auth="signout">Sign out</button>
+    <p class="field-error" role="alert" data-auth="signout-error"></p>
 
     <section class="your-data" aria-labelledby="your-data-heading">
       <h2 id="your-data-heading">Your data</h2>

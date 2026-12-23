@@ -30,6 +30,8 @@ export interface BillPersonView {
   share: { amountSen: number; paymentStatus: PaymentStatus } | null;
   /** They said they'd paid with a photo of the transfer slip, which the payer hasn't answered yet; true only for those who may see it (review #21). */
   hasSlip: boolean;
+  /** Whether the viewer may undo their payment (see `undoPaid` in settle.ts). */
+  canUndo: boolean;
   /** The ids of the items they ticked, on a bill split by item. */
   ticked: string[];
   /**
@@ -297,6 +299,8 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
     };
   });
 
+  const goneIds = new Set(members.filter(m => m.left).map(m => m.participantId));
+  const payerGone = goneIds.has(bill.payerParticipantId);
   const people: BillPersonView[] = records.map(p => ({
     key: p.key,
     name: p.name,
@@ -309,6 +313,8 @@ export async function getBillForUser(db: Db, actor: SessionUser, billId: string)
     share: p.share,
     // Only the person who sent it, the payer and the organiser may know there is one.
     hasSlip: p.participantId !== null && withSlip.has(p.participantId) && (canManage || p.participantId === me.participantId),
+    canUndo: canManage && p.share?.paymentStatus === 'paid' && p.share.amountSen > 0 && p.participantId !== bill.payerParticipantId
+      && !payerGone && !(p.participantId !== null && goneIds.has(p.participantId)),
     ticked: p.rowId ? ticksOfRow.get(p.rowId) ?? [] : [],
     parts: null,
   }));

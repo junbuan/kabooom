@@ -12,6 +12,8 @@ describe('safeNext', () => {
     [null], [undefined], [''], ['account'], ['//evil.example'], ['/\\evil.example'], ['https://evil.example/'],
     ['javascript:alert(1)'], ['/signin'], ['/signin?next=/account'], ['/welcome'], ['/api/auth/sign-out'],
     ['/a\nb'], ['/' + 'a'.repeat(600)],
+    // With a slash at the end they are the same pages: signing in must not lead back to signing in.
+    ['/signin/'], ['/signin/?next=/account'], ['/signin#top'], ['/welcome/'], ['/api'],
   ])('sends %j home', value => expect(safeNext(value as string)).toBe('/'));
 });
 
@@ -31,7 +33,7 @@ describe('classifyPath', () => {
     // The words anyone may read: help, privacy (in both languages), terms and contact, with or without a trailing slash.
     ['/privacy', 'public'], ['/privacy/ms', 'public'], ['/privacy/', 'public'], ['/terms', 'public'], ['/help', 'public'], ['/contact', 'public'], ['/contact/', 'public'],
     ['/privacy/en', 'private'], ['/privacyx', 'private'], ['/terms/x', 'private'], ['/help/me', 'private'],
-    ['/signin', 'signin'], ['/welcome', 'welcome'], ['/account', 'private'], ['/events/abc', 'private'], ['/nope', 'private'],
+    ['/signin', 'signin'], ['/signin/', 'signin'], ['/welcome', 'welcome'], ['/welcome/', 'welcome'], ['/account', 'private'], ['/signinx', 'private'], ['/events/abc', 'private'], ['/nope', 'private'],
     ['/api/cron/reminders', 'cron'], ['/api/cronjob', 'private'],
   ])('%s is %s', (path, access) => expect(classifyPath(path)).toBe(access));
 

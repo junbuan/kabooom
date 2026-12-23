@@ -1,4 +1,4 @@
-import { test } from '@playwright/test';
+import { test } from './test';
 import { expectAccessible } from './helpers';
 
 // After a page change the new content fades in, and half-faded text fails the contrast check.

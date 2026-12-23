@@ -1,3 +1,5 @@
+import { CALLED_OFF } from './send-failed';
+
 /**
  * Tile → page morph. Only the element that was clicked (and where it lands) gets a
  * view-transition-name, assigned just for that navigation, so a page holding several
@@ -141,10 +143,17 @@ export function initMorph(env: { reduce: boolean }): () => void {
     ev.viewTransition.finished.finally(() => clearMorph(document));
   };
 
+  const onCalledOff = () => {
+    clearMorph(document);
+    pending = null;
+  };
+
   document.addEventListener('astro:before-preparation', onPreparation);
   document.addEventListener('astro:before-swap', onSwap);
+  document.addEventListener(CALLED_OFF, onCalledOff);
   return () => {
     document.removeEventListener('astro:before-preparation', onPreparation);
     document.removeEventListener('astro:before-swap', onSwap);
+    document.removeEventListener(CALLED_OFF, onCalledOff);
   };
 }

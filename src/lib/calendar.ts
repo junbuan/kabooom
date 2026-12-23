@@ -26,7 +26,7 @@ const utc = (date: Date) => date.toISOString().replace(/[-:]/g, '').replace(/\.\
 const day = (date: Date) => new Date(date.getTime() + MALAYSIA_MS).toISOString().slice(0, 10).replace(/-/g, '');
 
 /** Backslash, semicolon and comma are escaped, and a line break (of any kind) is written as `\n`. */
-const text = (value: string) => value.replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r\n|\r|\n/g, '\\n');
+const text = (value: string) => value.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r\n|\r|\n/g, '\\n');
 
 const encoder = new TextEncoder();
 

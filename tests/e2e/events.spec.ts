@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type Page } from '@playwright/test';
+import { test, expect, type Browser, type Page, type Route } from './test';
 import { ageInvitations, invitedFriend, joinedFriend, mailArrives, mailsTo, newEventAsOrganiser, seedMember, seedPastEvents, signIn, uniqueEmail, inviteLinkFor, expectAccessible, daysAhead, EVENT_DATE, writtenWhen } from './helpers';
 
 async function organiserWithEvent(browser: Browser, title = 'Steamboat Night') {
@@ -103,6 +103,35 @@ test('the new event form keeps what was typed and explains a mistake beside the 
   await expect(page.getByText('Give the event a name.')).toBeVisible();
   await expect(page.getByLabel('Place')).toHaveValue('Haidilao SS15');
   await expectAccessible(page);
+});
+
+// A signal that goes in the middle of a form used to open the page afresh, and everything typed went with it.
+test("a form that can't be sent stays as it was typed, says so, and goes the second time", async ({ page }) => {
+  await signIn(page, uniqueEmail('host'), 'Aina');
+  await page.goto('/events/new');
+  await page.getByLabel('Title').fill('Karaoke at Red Box');
+  await page.getByLabel('Start date').fill(EVENT_DATE);
+  await page.getByLabel('Start time').fill('19:00');
+  await page.getByLabel('Place').fill('Pavilion KL');
+  const noSignal = (route: Route) => (route.request().method() === 'POST' ? route.abort('internetdisconnected') : route.continue());
+  await page.route('**/*', noSignal);
+  const create = page.getByRole('button', { name: 'Create event' });
+  await create.click();
+  const message = page.getByRole('alert').filter({ hasText: "Couldn't reach Kabooom, so that may not have gone through. Check your connection and try again." });
+  await expect(message).toBeInViewport();
+  await expect(page).toHaveURL('/events/new');
+  await expect(page.getByLabel('Title')).toHaveValue('Karaoke at Red Box');
+  await expect(page.getByLabel('Place')).toHaveValue('Pavilion KL');
+  // The bar across the top has gone, and the button is ready, with the keyboard still on it.
+  await expect(page.locator('.nav-progress.active')).toHaveCount(0);
+  await expect(create).toBeEnabled();
+  await expect(create).toBeFocused();
+  await expectAccessible(page);
+
+  await page.unroute('**/*', noSignal);
+  await create.click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Karaoke at Red Box' })).toBeVisible();
+  await expect(message).toHaveCount(0);
 });
 
 test('a trip over several days shows as a date range, and an end before the start is explained', async ({ page }) => {

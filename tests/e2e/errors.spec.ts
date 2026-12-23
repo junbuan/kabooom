@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 import { AINA, expectAccessible } from './helpers';
 
 test.use({ storageState: AINA });

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
 import { createTestAuth } from './helpers/auth';
 import { createCaptureMailer, readCaptured } from '../../src/lib/mail/capture';
 import { user, emailLog } from '../../src/lib/db/schema';
@@ -129,7 +130,77 @@ describe('a failed send', () => {
   });
 });
 
+// The library's endpoint takes a name and a picture for a new account from whoever posts the code, and keeps them as they are.
+describe('a name and picture sent along with the code', () => {
+  const signUp = async (email: string, extra: Record<string, string>) => {
+    await send(email);
+    expect((await t.request('/sign-in/email-otp', { email, otp: await t.codeFor(email), ...extra })).status).toBe(200);
+    return (await t.db.select().from(user).where(eq(user.email, email)))[0];
+  };
+
+  it('are not kept when the name breaks the rule for names: /welcome asks for one', async () => {
+    expect(await signUp('long@example.com', { name: 'a'.repeat(5000), image: 'https://tracker.example/pixel.png' })).toMatchObject({ name: '', image: null });
+  });
+  it('are tidied the way a name typed on Kabooom is', async () => {
+    expect(await signUp('lines@example.com', { name: ' Aina\r\nBcc: a@example.com ' })).toMatchObject({ name: 'Aina Bcc: a@example.com', image: null });
+  });
+});
+
 describe('Google sign-in', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  /** Signs in with Google as someone with these details. Only Google's own reply is made up; the library does the rest. */
+  async function comeBackFromGoogle(profile: Record<string, unknown>): Promise<Response> {
+    await t.cleanup();
+    t = await createTestAuth({ google: { clientId: 'id', clientSecret: 'secret' } });
+    const started = await t.request('/sign-in/social', { provider: 'google', callbackURL: '/' });
+    const state = new URL((await started.json()).url).searchParams.get('state')!;
+    const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const idToken = [part({ alg: 'RS256' }), part({ sub: 'google-1', email: 'aina@example.com', email_verified: true, ...profile }), 'signature'].join('.');
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      expect(String(input instanceof Request ? input.url : input)).toBe('https://oauth2.googleapis.com/token');
+      return Response.json({ access_token: 'token', id_token: idToken, token_type: 'Bearer', expires_in: 3600 });
+    });
+    return t.open(`/callback/google?state=${encodeURIComponent(state)}&code=from-google`, { cookie: cookieOf(started) });
+  }
+
+  it("keeps the name and picture Google gives a new account", async () => {
+    const back = await comeBackFromGoogle({ name: 'Aina Binti Ali', picture: 'https://lh3.googleusercontent.com/a/aina' });
+    expect(back.headers.get('location')).toBe('/');
+    expect(await t.db.select().from(user)).toMatchObject([{ email: 'aina@example.com', name: 'Aina Binti Ali', image: 'https://lh3.googleusercontent.com/a/aina', emailVerified: true }]);
+  });
+  it("leaves the name empty, for /welcome to ask, when Google's is longer than a name may be", async () => {
+    await comeBackFromGoogle({ name: 'a'.repeat(51) });
+    expect(await t.db.select().from(user)).toMatchObject([{ name: '' }]);
+  });
+
+  // It took more than ten minutes, or was finished in another browser: the library no longer knows which sign-in it was.
+  it("sends someone whose sign-in can't be finished to the sign-in page, not the library's own error page", async () => {
+    const back = await t.open('/callback/google?state=too-old&code=from-google');
+    expect(back.status).toBe(302);
+    const to = new URL(back.headers.get('location')!);
+    expect(to.origin + to.pathname).toBe('http://localhost:4329/signin');
+    expect(to.searchParams.get('error')).toBe('google');
+  });
+
+  // Someone who said no at Google, or whose account it refused: they are asked again, and their invitation is still where they go next.
+  it('comes back to the sign-in page with where they were going, when Google says no', async () => {
+    await t.cleanup();
+    t = await createTestAuth({ google: { clientId: 'id', clientSecret: 'secret' } });
+    const started = await t.request('/sign-in/social', {
+      provider: 'google', callbackURL: '/join/abc?from=chat', errorCallbackURL: '/signin?error=google&next=%2Fjoin%2Fabc%3Ffrom%3Dchat',
+    });
+    expect(started.status).toBe(200);
+    const state = new URL((await started.clone().json()).url).searchParams.get('state')!;
+    const back = await t.open(`/callback/google?state=${encodeURIComponent(state)}&error=access_denied`, { cookie: cookieOf(started) });
+    expect(back.status).toBe(302);
+    const to = new URL(back.headers.get('location')!, 'http://localhost:4329');
+    expect(to.origin + to.pathname).toBe('http://localhost:4329/signin');
+    // The library puts its own word for it after ours; the page reads the first.
+    expect(to.searchParams.get('error')).toBe('google');
+    expect(to.searchParams.get('next')).toBe('/join/abc?from=chat');
+  });
+
   it('starts when Google is configured', async () => {
     await t.cleanup();
     t = await createTestAuth({ google: { clientId: 'id', clientSecret: 'secret' } });
@@ -152,6 +223,25 @@ describe('simultaneous requests for one address', () => {
     expect(results.map(r => r.status).sort()).toEqual([200, 429, 429, 429, 429, 429, 429, 429, 429, 429]);
     expect(await readCaptured(t.mailDir)).toHaveLength(1);
     expect((await signIn('h@example.com', await t.codeFor('h@example.com'))).status).toBe(200);
+  });
+});
+
+// The library refuses a request a browser sends from another site. A preview has two addresses of its own, and people open either.
+describe('asking for a code from another address', () => {
+  const branch = 'https://kabooom-git-new-menu.vercel.app';
+  const sendFrom = (origin: string) =>
+    t.request('/email-otp/send-verification-otp', { email: 'n@example.com', type: 'sign-in' }, { origin, cookie: 'theme=dark' });
+
+  it("is refused when it isn't one of the site's own", async () => {
+    expect((await sendFrom(branch)).status).toBe(403);
+    expect(await readCaptured(t.mailDir)).toEqual([]);
+  });
+  it('works from one named as its own, and still from no other', async () => {
+    await t.cleanup();
+    t = await createTestAuth({ otherAddresses: [branch] });
+    expect((await sendFrom('https://kabooom-git-other.vercel.app')).status).toBe(403);
+    expect((await sendFrom(branch)).status).toBe(200);
+    expect(await readCaptured(t.mailDir)).toHaveLength(1);
   });
 });
 

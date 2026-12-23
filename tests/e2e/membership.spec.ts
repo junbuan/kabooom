@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 import { expectAccessible, invitedFriend, joinedFriend, newEventAsOrganiser } from './helpers';
 
 /** Leaving an event, removing someone from it, and the event's Bills page. */

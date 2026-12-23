@@ -1,6 +1,6 @@
 /**
  * "Add to home screen": the browser offers to install Kabooom with a `beforeinstallprompt` event (Chrome and most Android browsers); an
- * iPhone has no such event, so it is told how to do it by hand. A card marked `data-install` shows only where one of those is true
+ * iPhone or iPad has no such event, so it is told how to do it by hand. A card marked `data-install` shows only where one of those is true
  * and Kabooom isn't already installed. Its button asks the browser's own question; "Not now" (on a card that has it) hides the card
  * until the person clears their browser's data. Nothing is stored beyond that choice, and without scripts there is no card.
  */
@@ -24,9 +24,13 @@ export function isInstalled(): boolean {
     || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 }
 
-/** An iPhone or iPad in Safari, which can install a page but never says so. */
-export function needsManualInstall(userAgent = navigator.userAgent): boolean {
-  return /iphone|ipad|ipod/i.test(userAgent) && !/crios|fxios|edgios|opios/i.test(userAgent);
+/**
+ * An iPhone or iPad in Safari, which can install a page but never says so. An iPad says it is a Mac; only its touch screen, which no Mac
+ * has, tells them apart.
+ */
+export function needsManualInstall(userAgent = navigator.userAgent, touchPoints = navigator.maxTouchPoints): boolean {
+  const apple = /iphone|ipad|ipod/i.test(userAgent) || (/macintosh/i.test(userAgent) && touchPoints > 1);
+  return apple && !/crios|fxios|edgios|opios/i.test(userAgent);
 }
 
 function hiddenByPerson(): boolean {

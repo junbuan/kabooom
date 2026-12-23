@@ -18,7 +18,7 @@ export function codeToSend(input: string, refused: ReadonlySet<string>): string 
   return digits.length === 6 && !refused.has(digits) ? digits : null;
 }
 
-import { SOMETHING_WRONG } from '../messages';
+import { SOMETHING_WRONG, UNREACHABLE } from '../messages';
 
 const SEND_FAILED = "We couldn't send the code. Try again in a moment.";
 
@@ -31,14 +31,15 @@ const BY_CODE: Record<string, string> = {
   TOO_MANY_ATTEMPTS: 'Too many tries. Ask for a new code.',
 };
 
+/** What went wrong with a sign-in request: what the server refused it with, or that the server was never reached. */
+export interface AuthProblem { code?: string; status?: number; message?: string; unreachable?: true }
+
 /**
  * The message for a failed sign-in request. A known error code wins, then "too many requests",
  * then a fallback that depends on whether a code was being sent or checked.
  */
-export function authErrorMessage(
-  error: { code?: string; status?: number; message?: string } | null | undefined,
-  context: 'send' | 'verify',
-): string {
+export function authErrorMessage(error: AuthProblem | null | undefined, context: 'send' | 'verify'): string {
+  if (error?.unreachable) return UNREACHABLE;
   // The server says which limit was hit (a minute's wait, or the hourly cap).
   if (error?.code === 'CODE_THROTTLED') return error.message || 'Please wait a minute before asking for another code.';
   if (error?.code && BY_CODE[error.code]) return BY_CODE[error.code];

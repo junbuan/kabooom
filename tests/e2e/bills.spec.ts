@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type Page } from '@playwright/test';
+import { test, expect, type Browser, type Page } from './test';
 import { expectAccessible, joinedFriend, newEventAsOrganiser, seedMember, signIn, uniqueEmail } from './helpers';
 
 const NOT_A_PHOTO = "That photo can't be used. Try another.";
@@ -145,6 +145,35 @@ test('the payer adds someone not on Kabooom and marks a member off', async ({ br
   await expect(page.getByRole('row', { name: /Mei/ })).toContainText('Not on this bill');
   await expect(page.getByRole('row', { name: /Mei/ }).getByRole('button', { name: 'Put back' })).toBeVisible();
   await expectAccessible(page);
+});
+
+test('someone not on Kabooom joins an equal split with only a name, and is asked for a meal once the bill is split by meal', async ({ browser }) => {
+  const { page, eventUrl } = await organiser(browser);
+  await page.goto(eventUrl);
+  await page.getByRole('link', { name: 'Add a bill' }).click();
+  await page.getByLabel('What it was').fill('Taxi');
+  await page.getByLabel('Total').fill('40.00');
+  await page.getByRole('radio', { name: 'Equally' }).check();
+  await page.getByRole('button', { name: 'Save bill' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Taxi' })).toBeVisible();
+  // Splitting equally asks nobody what they ate.
+  await expect(page.getByLabel('Their meal')).toHaveCount(0);
+  await page.getByLabel('Name', { exact: true }).fill('Uncle Lim');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  const row = page.getByRole('row', { name: /Uncle Lim/ });
+  await expect(row).toBeVisible();
+  await expect(row.getByLabel('Meal for Uncle Lim')).toHaveCount(0);
+
+  await page.getByLabel('More actions').click();
+  await page.getByRole('link', { name: 'Edit' }).click();
+  await page.getByRole('radio', { name: 'By what each person ate' }).check();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(row).toContainText('Not entered · not on Kabooom');
+  await expectAccessible(page);
+  await row.getByLabel('Meal for Uncle Lim').fill('15.00');
+  await row.getByRole('button', { name: 'Enter for them' }).click();
+  await expect(row).toContainText('Waiting · not on Kabooom');
+  await expect(row).toContainText('15.00');
 });
 
 test("the payer edits a bill, and the total can't drop below a meal", async ({ browser }) => {

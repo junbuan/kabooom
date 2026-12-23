@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { initRail, syncTodo } from '../../src/scripts/rail';
+import { CALLED_OFF } from '../../src/scripts/send-failed';
 import { manualFrames } from './frames';
 
 const sections = ['events', 'account'];
@@ -65,6 +66,15 @@ describe('initRail', () => {
     nav.dispatchEvent(new Event('pointerleave'));
     frames.flush(90);
     expect(indicator.style.transform).toBe('translate(0px, 52px)');
+  });
+
+  it('goes back to the page being shown when a change to another is called off', () => {
+    history.replaceState({}, '', '/events');
+    initRail(nav, { canHover: true, reduce: true });
+    document.dispatchEvent(Object.assign(new Event('astro:before-preparation'), { to: new URL('/account', location.href) }));
+    expect(current()).toEqual(['account']);
+    document.dispatchEvent(new Event(CALLED_OFF));
+    expect(current()).toEqual(['events']);
   });
 
   it('updates after a client-side navigation', () => {

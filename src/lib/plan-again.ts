@@ -16,8 +16,6 @@ import type { SessionUser } from './session';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export { isYmd };
-
 const toDate = (ymd: string): Date => { const [y, m, d] = ymd.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
 const toYmd = (at: Date): string => at.toISOString().slice(0, 10);
 

@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { createTestDb, type TestDb } from './helpers/db';
 import { addUser, billFor, eventWithMembers } from './helpers/people';
 import { events, participants } from '../../src/lib/db/schema';
+import { addDateOption } from '../../src/lib/date-vote';
 import { createEvent } from '../../src/lib/events';
 import { leaveEvent } from '../../src/lib/membership';
 import { cleanQuery, likePattern, MAX_QUERY, MIN_QUERY, RESULTS_EACH, search } from '../../src/lib/search';
@@ -45,6 +46,14 @@ describe('search', () => {
     expect(byPlace.events).toEqual([{ id: eventId, title: 'Steamboat Night', place: 'Haidilao SS15', when: 'Sat, 30 Jan · 7:00 PM', answer: 'going', cancelled: false }]);
     // A word on the bill is not a word of the event.
     expect((await search(t.db, fariq, 'hot pot', now)).events).toEqual([]);
+  });
+
+  // While the date is voted on the event has no date yet: what it holds is only where the vote started (spec §6.3).
+  it('says the date is still to be decided while it is being voted on', async () => {
+    const aina = await addUser(t.db, 'Aina');
+    const { eventId } = await eventWithMembers(t.db, aina, []);
+    await addDateOption(t.db, aina, eventId, { startDate: '2027-02-06', startTime: '19:00', endDate: '', endTime: '' }, now);
+    expect((await search(t.db, aina, 'steamboat', now)).events.map(event => event.when)).toEqual(['Date to be decided']);
   });
 
   it('does not search the plan of an event someone has only been invited to, nor the bills of one', async () => {

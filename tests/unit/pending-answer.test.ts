@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { initPendingAnswers, rememberAnswer, takeAnswer } from '../../src/scripts/pending-answer';
+import { CALLED_OFF } from '../../src/scripts/send-failed';
 
 /** An answer tapped on an invitation before signing in is kept in the browser through sign-in, for that invitation, for an hour. */
 
@@ -100,6 +101,14 @@ describe('initPendingAnswers', () => {
     expect(document.querySelector('[data-pending-status]')!.textContent).toBe('Saving your answer: Going…');
     // Used once: another look finds nothing.
     expect(k.kept.size).toBe(0);
+  });
+
+  it('stops saying it is being saved when it could not be sent', () => {
+    rememberAnswer(k, PATH, 'going');
+    signedIn();
+    initPendingAnswers(document, k);
+    document.dispatchEvent(new Event(CALLED_OFF));
+    expect(document.querySelector('[data-pending-status]')!.textContent).toBe('');
   });
 
   it("sends Can't go as it is written on its button", () => {

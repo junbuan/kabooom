@@ -1,5 +1,6 @@
 import { formatMinor, isSupportedCurrency, parseMinor } from '../lib/currency';
 import { PHOTO_REFUSED } from '../lib/messages';
+import { holdUntil } from './submit-once';
 
 /**
  * The Add a bill form's receipt photo (spec §8.1). The photo is shrunk on the phone before anything is
@@ -9,7 +10,35 @@ import { PHOTO_REFUSED } from '../lib/messages';
 
 const MAX_SIDE = 1600;
 const MAX_BYTES = 1024 * 1024;
+/** How long the browser gets to make the smaller photo in its own time, before it is made at once. */
+const PATIENCE_MS = 500;
+const PREPARING = 'Preparing the photo…';
 const UNREADABLE = "Couldn't read this receipt — type the total.";
+const TOO_MANY = "That's a lot of receipts in a few minutes. Type the total, or try again in 10 minutes.";
+
+/**
+ * What is on the canvas as a JPEG, or null when the browser can't make one. Browsers make one in their own time: Chrome waits until the
+ * page is idle, and on a busy one that took 6.7 seconds. One that hasn't come in half a second is made at once instead, which holds the
+ * page up for no longer than the making takes.
+ */
+function toJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {
+  return new Promise(resolve => {
+    const hurry = setTimeout(() => {
+      try {
+        const [kind, data] = canvas.toDataURL('image/jpeg', quality).split(',');
+        // A browser that can't answers with a PNG, or with nothing.
+        if (kind !== 'data:image/jpeg;base64' || !data) return;
+        resolve(new Blob([Uint8Array.from(atob(data), character => character.charCodeAt(0))], { type: 'image/jpeg' }));
+      } catch {
+        // The one it makes in its own time is still to come.
+      }
+    }, PATIENCE_MS);
+    canvas.toBlob(blob => {
+      clearTimeout(hurry);
+      resolve(blob);
+    }, 'image/jpeg', quality);
+  });
+}
 
 /** A JPEG of the photo whose longest side is at most 1,600 px and that is under 1 MiB. Throws if it can't be opened. */
 export async function shrinkPhoto(file: File): Promise<File> {
@@ -27,7 +56,7 @@ export async function shrinkPhoto(file: File): Promise<File> {
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     const name = file.name.replace(/\.[^.]*$/, '') + '.jpg';
     for (let tenths = 8; ; tenths--) {
-      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', tenths / 10));
+      const blob = await toJpeg(canvas, tenths / 10);
       if (!blob) throw new Error('Could not make a JPEG');
       // Quality steps down by 0.1 until it fits; a 1,600 px receipt fits long before the floor.
       if (blob.size < MAX_BYTES || tenths <= 2) return new File([blob], name, { type: 'image/jpeg' });
@@ -117,9 +146,16 @@ export function initReceiptForm(root: ParentNode = document): void {
       // Nothing is attached until this photo is ready: a picker that came back empty, or a photo that is refused, leaves it so.
       if (attached) attached.textContent = '';
       if (!original) return;
+      status.textContent = PREPARING;
+      const ready = shrinkPhoto(original).then(smaller => {
+        if (run === latest) replaceFile(input, smaller);
+        return smaller;
+      });
+      // A Save tapped before then waits for it: the photo as the phone took it is too big to send.
+      holdUntil(form, ready.then(() => true, () => run !== latest));
       let photo: File;
       try {
-        photo = await shrinkPhoto(original);
+        photo = await ready;
       } catch {
         if (run !== latest) return;
         input.value = '';
@@ -127,12 +163,11 @@ export function initReceiptForm(root: ParentNode = document): void {
         return;
       }
       if (run !== latest) return;
-      replaceFile(input, photo);
       if (attached) attached.textContent = attachedLine(photo);
 
       const scanUrl = form.dataset.scanUrl;
+      status.textContent = scanUrl ? 'Reading the receipt…' : '';
       if (!scanUrl) return;
-      status.textContent = 'Reading the receipt…';
       try {
         const body = new FormData();
         body.append('eventId', form.dataset.eventId ?? '');
@@ -140,6 +175,11 @@ export function initReceiptForm(root: ParentNode = document): void {
         const response = await fetch(scanUrl, { method: 'POST', body, credentials: 'same-origin' });
         const answer: ScanAnswer | null = response.ok ? await response.json() : null;
         if (run !== latest) return;
+        // Another photo wouldn't help: what is too many is how often, not what is in it.
+        if (response.status === 429) {
+          status.textContent = TOO_MANY;
+          return;
+        }
         const fixed = currency && !(currency instanceof HTMLSelectElement) ? currency.value : null;
         const unsupported = answer?.unsupportedCurrency;
         if (typeof unsupported === 'string' && unsupported !== '') {
@@ -226,7 +266,7 @@ export function initReceiptForm(root: ParentNode = document): void {
 }
 
 /**
- * Shrinks a picture chosen in any `input[data-shrink-photo]` (the payment QR code on the Account page) the
+ * Shrinks a picture chosen in any `input[data-shrink-photo]` (the payment QR code on the Account page, the transfer slip on a bill) the
  * same way as a receipt, before the form uploads it. A file that can't be opened is cleared, with a message.
  */
 export function initPhotoShrink(root: ParentNode = document): void {
@@ -240,9 +280,10 @@ export function initPhotoShrink(root: ParentNode = document): void {
       const original = input.files?.[0];
       if (error) error.textContent = '';
       if (!original) return;
+      const ready = shrinkPhoto(original).then(smaller => { if (run === latest) replaceFile(input, smaller); });
+      if (input.form) holdUntil(input.form, ready.then(() => true, () => run !== latest));
       try {
-        const smaller = await shrinkPhoto(original);
-        if (run === latest) replaceFile(input, smaller);
+        await ready;
       } catch {
         if (run !== latest) return;
         input.value = '';

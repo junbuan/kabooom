@@ -1,7 +1,7 @@
-import { and, asc, count, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { recordActivity } from './activity';
 import type { Db } from './db/client';
-import { account, activity, billShares, bills, emailLog, eventDateVotes, events, participants, profiles, session, user, verification } from './db/schema';
+import { account, activity, billShares, bills, emailLog, eventDateVotes, events, eventUpdates, participants, profiles, session, user, verification } from './db/schema';
 import { conflict, notFound } from './errors';
 import { holdsMoney } from './membership';
 import type { SessionUser } from './session';
@@ -19,6 +19,9 @@ export const FORMER_MEMBER = 'Former member';
 
 /** The address that takes the place of theirs: unique to them, and one that mail can never reach (".invalid" is reserved). */
 export const deletedEmail = (userId: string) => `deleted-${userId.toLowerCase()}@deleted.invalid`;
+
+/** What the sign-in library sends codes for. Kabooom only uses the first, but anyone can ask its endpoint for the others. */
+const OTP_KINDS = ['sign-in', 'email-verification', 'forget-password'];
 
 export interface Blocker { id: string; title: string }
 export interface DeletionBlockers {
@@ -52,11 +55,15 @@ export function blockersMessage(blockers: DeletionBlockers): string {
 
 /**
  * What stands in the way of deleting the account, for the Account page to show (and for the rule itself to check, under its
- * locks). Reads only.
+ * locks). Reads only. One question covers every event they have ever been in, and settles those whose bills are all finished,
+ * so only an event with an unfinished bill needs a closer look.
  */
 export async function deletionBlockers(db: Db, actor: SessionUser): Promise<DeletionBlockers> {
   const mine = await db.select({
     eventId: participants.eventId, participantId: participants.id, role: participants.role, title: events.title,
+    others: sql<boolean>`exists (select 1 from ${participants} o where o.event_id = ${events.id} and o.user_id <> ${actor.id} and o.answer <> 'invited' and o.left_at is null)`,
+    openBill: sql<boolean>`exists (select 1 from ${bills} b where b.event_id = ${events.id} and b.status = 'open')`,
+    unsettled: sql<boolean>`exists (select 1 from ${billShares} s join ${bills} b on b.id = s.bill_id where b.event_id = ${events.id} and s.payment_status <> 'paid')`,
   })
     .from(participants)
     .innerJoin(events, eq(events.id, participants.eventId))
@@ -67,19 +74,11 @@ export async function deletionBlockers(db: Db, actor: SessionUser): Promise<Dele
   for (const row of mine) {
     const blocker = { id: row.eventId, title: row.title };
     if (row.role === 'host') {
-      const [{ others }] = await db.select({ others: count() }).from(participants).where(and(
-        eq(participants.eventId, row.eventId), ne(participants.userId, actor.id), ne(participants.answer, 'invited'), isNull(participants.leftAt),
-      ));
-      if (others > 0) {
-        // Handing it over comes first; money is looked at again then, when they are one member among others.
-        result.organising.push(blocker);
-        continue;
-      }
+      // Handing it over comes first; money is looked at again then, when they are one member among others.
+      if (row.others) result.organising.push(blocker);
       // On their own, the event goes with the account, and deleting an event is refused while anything on it is unsettled.
-      const [{ unsettled }] = await db.select({ unsettled: count() }).from(billShares).innerJoin(bills, eq(bills.id, billShares.billId))
-        .where(and(eq(bills.eventId, row.eventId), ne(billShares.paymentStatus, 'paid')));
-      if (unsettled > 0) result.money.push(blocker);
-    } else if (await holdsMoney(db, row.eventId, row.participantId)) {
+      else if (row.unsettled) result.money.push(blocker);
+    } else if ((row.openBill || row.unsettled) && await holdsMoney(db, row.eventId, row.participantId)) {
       result.money.push(blocker);
     }
   }
@@ -87,11 +86,35 @@ export async function deletionBlockers(db: Db, actor: SessionUser): Promise<Dele
 }
 
 /**
+ * Takes a person's name out of the lines that say who paid a bill changed. They note both accounts beside the names; lines written
+ * before they did hold only names, so those go by the name, within the events the person was in.
+ */
+async function forgetAsPayer(tx: Db, actor: SessionUser): Promise<void> {
+  const isThem = (end: 'from' | 'to') => sql`case when change ? ${sql.raw(`'${end}UserId'`)} then change->>${sql.raw(`'${end}UserId'`)} = ${actor.id} else change->>${sql.raw(`'${end}'`)} = ${actor.name} end`;
+  const changes = sql`jsonb_array_elements(${activity.details}->'changes')`;
+  await tx.update(activity)
+    .set({
+      details: sql`jsonb_set(${activity.details}, '{changes}', (
+        select jsonb_agg(
+          change
+            || case when change->>'field' = 'payer' and ${isThem('from')} then jsonb_build_object('from', ${FORMER_MEMBER}::text) else '{}'::jsonb end
+            || case when change->>'field' = 'payer' and ${isThem('to')} then jsonb_build_object('to', ${FORMER_MEMBER}::text) else '{}'::jsonb end
+          order by place)
+        from ${changes} with ordinality as listed(change, place)))`,
+    })
+    .where(and(
+      eq(activity.kind, 'bill_edited'),
+      inArray(activity.eventId, tx.select({ id: participants.eventId }).from(participants).where(eq(participants.userId, actor.id))),
+      sql`exists (select 1 from ${changes} as listed(change) where change->>'field' = 'payer' and (${isThem('from')} or ${isThem('to')}))`,
+    ));
+}
+
+/**
  * Deletes the account. Refused, with what to do about it, while they organise an event that other people are in or while money
  * still ties them to a bill. Otherwise, in one go: the events they organise alone are deleted; they leave every other event
  * (each organiser is told in Activity); their email, name, pay details, QR code, Activity log, sign-in sessions and linked
- * Google account are removed; the names in other people's Activity lines and on bills become "Former member"; and invitations
- * sent to their address that nobody took are taken back. Signing up again with the same address starts a new, empty account.
+ * Google account are removed; their name in other people's Activity lines, on bills and on the updates they posted becomes "Former
+ * member"; and invitations sent to their address that nobody took are taken back. Signing up again with the same address starts a new, empty account.
  */
 export async function deleteAccount(db: Db, actor: SessionUser, now = new Date()): Promise<void> {
   await db.transaction(async tx => {
@@ -146,13 +169,18 @@ export async function deleteAccount(db: Db, actor: SessionUser, now = new Date()
       .where(sql`${activity.details}->>'subjectUserId' = ${actor.id}`);
     await tx.update(activity).set({ details: sql`jsonb_set(${activity.details}, '{payerName}', ${former}::jsonb)` })
       .where(sql`${activity.details}->>'payerUserId' = ${actor.id}`);
+    await forgetAsPayer(tx, actor);
+    // What they told everyone in an event stays, as a bill's lines do, without their name.
+    await tx.update(eventUpdates).set({ authorName: FORMER_MEMBER }).where(eq(eventUpdates.authorUserId, actor.id));
 
     // Their details, and every way of signing in as them.
     await tx.delete(profiles).where(eq(profiles.userId, actor.id));
     await tx.delete(emailLog).where(sql`lower(${emailLog.toEmail}) = ${self.email.toLowerCase()}`);
     await tx.delete(session).where(eq(session.userId, actor.id));
     await tx.delete(account).where(eq(account.userId, actor.id));
-    await tx.delete(verification).where(sql`position(${self.email.toLowerCase()} in lower(${verification.identifier})) > 0`);
+    // Codes sent to their address, by the names the sign-in library gives them. Never by looking for the address inside a name: it can be
+    // the end of somebody else's ("jo" + "ann@example.com").
+    await tx.delete(verification).where(inArray(verification.identifier, OTP_KINDS.map(kind => `${kind}-otp-${self.email.toLowerCase()}`)));
 
     // The account itself stays, as nobody: other people's bills and lines point at it.
     await tx.update(user).set({ name: FORMER_MEMBER, email: deletedEmail(actor.id), emailVerified: false, image: null, updatedAt: now }).where(eq(user.id, actor.id));

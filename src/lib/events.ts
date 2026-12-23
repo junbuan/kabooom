@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, or, sql } fr
 import { alias } from 'drizzle-orm/pg-core';
 import { recordActivity } from './activity';
 import type { Db } from './db/client';
-import { bills, billShares, eventDateOptions, events, participants, user } from './db/schema';
+import { billPeople, bills, billShares, eventDateOptions, events, participants, user } from './db/schema';
 import { formatEventWhen, formatYmd, isPastEvent, isYmd, parseEventWhen, sameWhen, startOfMalaysiaDay, whenFields, type EventWhen, type WhenFields } from './datetime';
 import { conflict, forbidden, notFound, validation } from './errors';
 import { newId } from './ids';
@@ -274,11 +274,17 @@ export async function updateEvent(db: Db, actor: SessionUser, eventId: string, i
 /**
  * Members of an event in bill order: the organiser, then by invitation time. `going` (the default) is who
  * new bills list; `answered` is everyone who answered, who changed their mind included. Both leave out people who
- * have left the event. `ever` keeps them, flagged `left`, for bills: a closed bill keeps its people and its payer's name.
+ * have left the event. `ever` keeps them, flagged `left`, for bills: a closed bill keeps its people and its payer's name. So does
+ * someone invited back who hasn't answered yet, when a bill has them on it.
  */
 export async function listMembers(db: Db, eventId: string, include: MemberFilter = 'going'): Promise<EventMember[]> {
   return (await listMembersByEvent(db, [eventId], include)).get(eventId) ?? [];
 }
+
+/** Whether a bill of the event has the participant on it, or was paid by them. */
+const onABill = sql`exists (
+  select 1 from ${bills} b left join ${billPeople} bp on bp.bill_id = b.id and bp.participant_id = ${participants.id}
+  where b.event_id = ${participants.eventId} and (b.payer_participant_id = ${participants.id} or bp.id is not null))`;
 
 /** Members of several events in one query, each list in bill order (see listMembers). */
 export async function listMembersByEvent(db: Db, eventIds: string[], include: MemberFilter = 'going'): Promise<Map<string, EventMember[]>> {
@@ -293,13 +299,15 @@ export async function listMembersByEvent(db: Db, eventIds: string[], include: Me
     .innerJoin(user, eq(user.id, participants.userId))
     .where(and(
       inArray(participants.eventId, eventIds),
-      include === 'going' ? eq(participants.answer, 'going') : ne(participants.answer, 'invited'),
+      include === 'going' ? eq(participants.answer, 'going') : include === 'ever' ? or(ne(participants.answer, 'invited'), onABill) : ne(participants.answer, 'invited'),
       include === 'ever' ? undefined : isNull(participants.leftAt),
     ))
     .orderBy(sql`${participants.role} = 'host' desc`, asc(participants.invitedAt), asc(participants.id));
   for (const r of rows) {
     byEvent.get(r.eventId)?.push({
-      participantId: r.participantId, userId: r.userId!, name: r.name, isOrganiser: r.role === 'host', answer: r.answer as Answer, left: r.leftAt !== null,
+      participantId: r.participantId, userId: r.userId!, name: r.name, isOrganiser: r.role === 'host', answer: r.answer as Answer,
+      // Invited back isn't back: they are in the event again once they answer.
+      left: r.leftAt !== null || r.answer === 'invited',
     });
   }
   return byEvent;
@@ -393,7 +401,7 @@ export async function cancelEvent(db: Db, actor: SessionUser, eventId: string, n
 }
 
 /** Whether an event's date vote is open, as a column: exactly when it has date options (spec §6.3). */
-const voteOpen = sql<boolean>`exists (select 1 from ${eventDateOptions} o where o.event_id = ${events.id})`;
+export const voteOpen = sql<boolean>`exists (select 1 from ${eventDateOptions} o where o.event_id = ${events.id})`;
 const organiserAccount = alias(user, 'organiser');
 
 /** How many people are going to an event: who answered Going and is still in it. A number, never names: it is shown to anyone with an invitation. */

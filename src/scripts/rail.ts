@@ -1,6 +1,7 @@
 import { createSpring } from './spring';
 import { playIcon, stopIcon } from './icon-motion';
 import { bellBadge, bellLabel, sectionForPath, type Section } from '../lib/nav';
+import { CALLED_OFF } from './send-failed';
 
 /**
  * The dot and the count on the bell. The nav stays in place across pages, so what the server drew into it on the first page would
@@ -107,6 +108,7 @@ export function initRail(nav: HTMLElement, env: { canHover: boolean; reduce: boo
     setCurrent(sectionForPath(location.pathname));
     syncTodo(nav);
   });
+  document.addEventListener(CALLED_OFF, () => setCurrent(sectionForPath(location.pathname)));
   addEventListener('resize', () => moveTo(linkFor(current), true));
 
   syncTodo(nav);

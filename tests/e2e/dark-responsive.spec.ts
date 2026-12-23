@@ -1,0 +1,8 @@
+import { test } from './test';
+import { sweepEveryPage } from './sweep';
+
+test.skip(({ isMobile }) => isMobile, 'It sets its own sizes.');
+
+test('every page that changed holds up at five widths, in dark', async ({ browser }) => {
+  await sweepEveryPage(browser, 'dark');
+});

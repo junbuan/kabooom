@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 import { addDays, addMonths } from '../../src/lib/plan-again';
 import { EVENT_DATE, expectAccessible, joinedFriend, newEventAsOrganiser } from './helpers';
 

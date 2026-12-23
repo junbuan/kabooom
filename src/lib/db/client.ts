@@ -3,6 +3,7 @@ import { drizzle, type NodePgQueryResultHKT } from 'drizzle-orm/node-postgres';
 import type { PgDatabase } from 'drizzle-orm/pg-core';
 import * as schema from './schema';
 import { requireEnv } from '../env';
+import { withCheckedSsl } from './url';
 
 /**
  * The database, or a transaction on it. Rules take either, so one rule can call another inside a
@@ -12,7 +13,7 @@ export type Db = PgDatabase<NodePgQueryResultHKT, typeof schema>;
 
 /** Opens a small connection pool on a database. Nothing connects until the first query. */
 export function createDb(url: string, opts: { max?: number } = {}): { db: Db; pool: pg.Pool } {
-  const pool = new pg.Pool({ connectionString: url, max: opts.max ?? 5, connectionTimeoutMillis: 5000 });
+  const pool = new pg.Pool({ connectionString: withCheckedSsl(url), max: opts.max ?? 5, connectionTimeoutMillis: 5000 });
   // A sleeping database drops its idle connections. pg reports each as an 'error' event on the pool,
   // and Node treats an 'error' event with no listener as fatal. The pool replaces the connection itself.
   pool.on('error', error => console.error('Database connection dropped:', error.message));

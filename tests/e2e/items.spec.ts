@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from './test';
 import { AINA, EVENT_DATE, expectAccessible, joinedFriend, newEventAsOrganiser } from './helpers';
 
 /** Splitting a bill by item (split-by-item design): list what was ordered, tick what you had, and each meal follows. */
@@ -155,7 +155,8 @@ test('the payer edits and removes items, ticks for someone not on Kabooom, and c
   // Removing the item takes its tick away.
   await aina.getByText('Edit items', { exact: true }).click();
   await aina.getByRole('button', { name: 'Remove Satay' }).click();
-  await expect(aina.getByRole('row', { name: /Uncle Lim/ })).toContainText('RM 6.00');
+  // The meal itself: the row also lists the items he could tick, and one of those is RM 6.00 before and after.
+  await expect(aina.getByRole('row', { name: /Uncle Lim/ }).locator('td.amount')).toHaveText('RM 6.00');
 
   // Stopping keeps every meal and brings the meal box back.
   await aina.getByText('Edit items', { exact: true }).click();
