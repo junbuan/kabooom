@@ -105,6 +105,7 @@ test('the payer can nudge for a meal, remind everyone who owes, and message a gu
   await expect(aina.getByRole('heading', { level: 1, name: 'Haidilao SS15' })).toBeVisible();
   await aina.getByLabel('Your meal').fill('40.00');
   await aina.getByRole('button', { name: 'Save' }).first().click();
+  await expect(aina.locator('.your-status')).toHaveText('Approved');
 
   // Mei has entered nothing: a nudge emails her, once a day.
   await aina.getByRole('button', { name: 'Nudge Mei' }).click();

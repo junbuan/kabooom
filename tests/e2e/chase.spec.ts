@@ -60,7 +60,8 @@ test('during a date vote, everyone sees who has not voted, and the organiser can
 
   // Once Fariq has ticked a date, he is off the list; only the organiser is left, and there is nobody to nudge.
   await fariq.getByRole('button', { name: 'I can make it' }).first().click();
+  await expect(fariq.getByRole('button', { name: 'I can make it' }).first()).toHaveAttribute('aria-pressed', 'true');
   await aina.goto(eventUrl);
-  await expect(aina.getByText("Haven't voted yet: You")).toBeVisible();
+  await expect(aina.getByText("Haven't voted yet: You", { exact: true })).toBeVisible();
   await expect(aina.getByRole('button', { name: "Nudge the ones who haven't voted" })).toHaveCount(0);
 });
