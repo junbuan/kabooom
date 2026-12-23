@@ -73,7 +73,9 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      # Not --with-deps: GitHub's machines have the libraries Chromium needs, so it only adds fonts for writing the tests don't use,
+      # from a mirror that has taken 12 minutes to send them.
+      - run: npx playwright install chromium
       - run: npm run test:e2e -- --trace off --shard=${{ matrix.part }}/${{ strategy.job-total }}
       # What was on the page when a test failed: a picture of it, and its text.
       - if: failure()
