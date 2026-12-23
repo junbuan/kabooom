@@ -97,6 +97,20 @@ Google sign-in and the phone behaviours can't be tested automatically. Try these
 
 If a page shows "Something went wrong", open the Vercel project's **Logs** tab. A missing setting is named there, e.g. `Email is not configured. Missing: SMTP_PASS`.
 
+## Putting a change live
+
+Merging a pull request does **not** change the live site. Vercel builds `main` as a preview, like any other branch, and going live is a step of its own:
+
+1. Merge the pull request, and wait for the **Tests** run on `main` to pass on GitHub's **Actions** tab. Vercel doesn't wait for it.
+2. In the Vercel project's **Deployments**, find the newest one from `main`, open the menu beside it and choose **Promote to Production**. Vercel builds it again with the live site's settings, which takes about a minute, and migrates the database if the change needs it. Or ask Claude Code to put `main` live, if it is connected to Vercel.
+3. Open the live site and try what changed. If something shows an error, look in the **Logs** tab.
+
+**If it goes wrong**, choose **Instant Rollback** on the project's overview page. On the free plan it goes back one version. Two things to know:
+- The database stays as it is. That is safe, because changes to its tables only ever add to them.
+- Vercel stops putting new versions live by itself until the rollback is undone: **Manage** on the overview page, then pick the version to put live.
+
+**To go live on every merge instead**, make `main` the production branch: **Settings → Environments → Production → Branch Tracking**. A merge is then live within minutes, whether or not the tests pass, so also have GitHub require them before a merge (in the repository's **Settings → Rules**).
+
 ## Good to know
 
 **Limits**
