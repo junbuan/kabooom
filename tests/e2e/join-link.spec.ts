@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type Page } from '@playwright/test';
+import { test, expect, type Browser, type Page } from './test';
 import { expectAccessible, inviteLinkFor, newEventAsOrganiser, signIn, uniqueEmail } from './helpers';
 
 /** The host's event and its shared link: Steamboat Night, with Aina going. */

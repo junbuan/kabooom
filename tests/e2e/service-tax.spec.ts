@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 import { expectAccessible, joinedFriend, newEventAsOrganiser } from './helpers';
 
 /** The receipt's service charge and tax: read off the photo or typed, kept with the bill, and said to everyone as how their share comes about. */

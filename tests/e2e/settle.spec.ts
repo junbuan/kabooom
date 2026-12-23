@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 import { expectAccessible, joinedFriend, mailArrives, mailsTo, newEventAsOrganiser, seedMember, signIn, uniqueEmail } from './helpers';
 
 test('the design example, from receipt to paid', async ({ browser }) => {

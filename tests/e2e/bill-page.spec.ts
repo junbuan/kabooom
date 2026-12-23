@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 import { expectAccessible, joinedFriend, newEventAsOrganiser } from './helpers';
 
 /** The bill page where people stall (review #7): plainer words, the next step kept in view, Edit and Delete tucked away, and how the last bill was split. */

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 import { AINA, expectAccessible, joinedFriend, newEventAsOrganiser } from './helpers';
 
 // Review #18: with the phone set to dark, the site stayed cream. `npm run test:e2e:dark` runs every test this way; these are the

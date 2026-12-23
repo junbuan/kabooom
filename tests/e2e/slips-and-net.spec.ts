@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 import { EVENT_DATE, expectAccessible, joinedFriend, newEventAsOrganiser } from './helpers';
 
 /** Review #21: a transfer slip with "I've paid", and what two people owe each other set against each other. */

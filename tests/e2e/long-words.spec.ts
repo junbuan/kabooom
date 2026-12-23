@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 import { EVENT_DATE, daysAhead, joinedFriend, seedMember, signIn, uniqueEmail } from './helpers';
 import { expectNoSidewaysScroll, useWideFont } from './sweep';
 

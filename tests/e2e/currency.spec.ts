@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type Page } from '@playwright/test';
+import { test, expect, type Browser, type Page } from './test';
 import { AINA, expectAccessible, joinedFriend, newEventAsOrganiser } from './helpers';
 
 /** Bills in other currencies (spec §6): today's rate, the forms, the bill page and receipts. */

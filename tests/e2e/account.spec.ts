@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 import { AINA, signIn, uniqueEmail, expectAccessible } from './helpers';
 
 test.describe('account page', () => {

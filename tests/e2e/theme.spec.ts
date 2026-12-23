@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 import { AINA, expectAccessible } from './helpers';
 
 // The light and dark button, from the personal site: it turns every page light or dark, remembers the choice, and where there is no

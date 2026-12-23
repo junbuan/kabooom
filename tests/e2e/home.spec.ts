@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 import { expectAccessible, moveEventToTomorrow, newEventAsOrganiser, signIn, uniqueEmail } from './helpers';
 
 test('a new account is invited to create an event', async ({ page }) => {

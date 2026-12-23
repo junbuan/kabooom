@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 import { codeFor, uniqueEmail, ageEmailLog, resetRateLimits, signIn, expectAccessible } from './helpers';
 
 test.beforeEach(async () => { await resetRateLimits(); });

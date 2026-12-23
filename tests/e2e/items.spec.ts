@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from './test';
 import { AINA, EVENT_DATE, expectAccessible, joinedFriend, newEventAsOrganiser } from './helpers';
 
 /** Splitting a bill by item (split-by-item design): list what was ordered, tick what you had, and each meal follows. */

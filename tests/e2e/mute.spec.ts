@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 import { expectAccessible, joinedFriend, newEventAsOrganiser } from './helpers';
 
 /** Mute one event: its emails and new-notification dots stop, for the one who asked; it still shows in Notifications. */

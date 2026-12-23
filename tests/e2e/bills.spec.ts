@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type Page } from '@playwright/test';
+import { test, expect, type Browser, type Page } from './test';
 import { expectAccessible, joinedFriend, newEventAsOrganiser, seedMember, signIn, uniqueEmail } from './helpers';
 
 const NOT_A_PHOTO = "That photo can't be used. Try another.";

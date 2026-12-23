@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 import { AINA, expectAccessible, joinedFriend, mailArrives, mailsTo, moveEventToTomorrow, newEventAsOrganiser } from './helpers';
 
 /** Payment reminders (spec §6.4). */

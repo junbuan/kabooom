@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 import { daysAhead, expectAccessible, joinedFriend, newEventAsOrganiser, writtenWhen } from './helpers';
 
 /** Getting to an event and putting it in a calendar: more than one map, a copyable address, and Google Calendar. */

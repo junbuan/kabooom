@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 import { expectAccessible, joinedFriend, mailArrives, mailsTo, newEventAsOrganiser } from './helpers';
 
 /** Telling people when something changes (review #1): in their Notifications, and by email unless they have turned it off. */

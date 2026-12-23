@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 import pg from 'pg';
 import { readCaptured } from '../../src/lib/mail/capture';
 import { addDays } from '../../src/lib/plan-again';

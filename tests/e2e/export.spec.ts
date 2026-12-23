@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 import { BASE_URL } from './e2e-env.mjs';
 import { joinedFriend, newEventAsOrganiser, signIn, uniqueEmail } from './helpers';
 

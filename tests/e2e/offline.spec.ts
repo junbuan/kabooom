@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 import { expectAccessible, signIn, uniqueEmail } from './helpers';
 
 // Review #16: offline, tapping a link showed the browser's own error page, and nothing said Kabooom could be put on a phone.

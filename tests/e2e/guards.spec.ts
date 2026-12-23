@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 import { BASE_URL } from './e2e-env.mjs';
 
 const noFollow = { maxRedirects: 0 };

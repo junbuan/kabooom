@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 import { expectAccessible, newEventAsOrganiser } from './helpers';
 
 /** Search: events and bills whose words match, among those a person can open. */

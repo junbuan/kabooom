@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type Page, type Route } from '@playwright/test';
+import { test, expect, type Browser, type Page, type Route } from './test';
 import { ageInvitations, invitedFriend, joinedFriend, mailArrives, mailsTo, newEventAsOrganiser, seedMember, seedPastEvents, signIn, uniqueEmail, inviteLinkFor, expectAccessible, daysAhead, EVENT_DATE, writtenWhen } from './helpers';
 
 async function organiserWithEvent(browser: Browser, title = 'Steamboat Night') {

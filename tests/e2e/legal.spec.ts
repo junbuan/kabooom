@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 import { AINA, expectAccessible, newEventAsOrganiser } from './helpers';
 
 /** Help, privacy (in English and in Bahasa Malaysia), terms and contact: readable by anyone, linked from every footer, the sign-in page and the receipt box. */

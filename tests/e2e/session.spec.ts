@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 import { ageSession, signIn, uniqueEmail } from './helpers';
 
 const SESSION_COOKIE = 'better-auth.session_token';

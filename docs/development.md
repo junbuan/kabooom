@@ -54,7 +54,8 @@ Open http://localhost:4321.
 - On another computer, run `npx playwright install chromium` once before the browser tests.
 - Side by side, each part has its own server, port and database (`tests/e2e/e2e-env.mjs`). `-- --parts=2` says how many parts, and anything else after the `--` goes to Playwright: `npm run test:e2e:parallel -- --parts=2 --project=phone`.
 - GitHub runs all of this except the dark run on every push (`.github/workflows/tests.yml`): the check and `npm test` on the oldest Node.js version Kabooom supports and on the one the live site uses, and the browser tests in six parts, each on its own machine. A new push to a branch stops the run before it. Vercel's builds only type-check, since the tests need Postgres and a browser.
-- When a browser test fails, `test-results/` has a picture of the page and its text. For a run on GitHub, download them from **Artifacts** at the bottom of the run's page.
+- A browser test takes `test` and `expect` from `tests/e2e/test.ts`, not from Playwright. It closes the extra windows a test opens for a second person.
+- When a browser test fails, `test-results/` has a picture of each page it had open, and the text of one. For a run on GitHub, download them from **Artifacts** at the bottom of the run's page.
 
 ## How it is built
 

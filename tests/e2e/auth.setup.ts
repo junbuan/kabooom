@@ -1,4 +1,4 @@
-import { test as setup } from '@playwright/test';
+import { test as setup } from './test';
 import { AINA, signIn } from './helpers';
 
 // Runs once before the other projects. Tests that only need "someone signed in" reuse this session

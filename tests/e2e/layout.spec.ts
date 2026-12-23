@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 import { EVENT_DATE, expectAccessible, newEventAsOrganiser, seedMember, signIn, uniqueEmail } from './helpers';
 
 /**

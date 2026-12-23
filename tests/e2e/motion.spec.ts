@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 
 const scaleOf = (el: Element) => new DOMMatrixReadOnly(getComputedStyle(el).transform).a;
 

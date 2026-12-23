@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 import { readCaptured } from '../../src/lib/mail/capture';
 import { MAIL_DIR } from './e2e-env.mjs';
 import { daysAhead, expectAccessible, invitedFriend, joinedFriend, newEventAsOrganiser, writtenWhen } from './helpers';

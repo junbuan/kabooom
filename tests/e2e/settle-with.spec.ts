@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 import { expectAccessible, joinedFriend, newEventAsOrganiser } from './helpers';
 
 /** "Settle with Aina": one tap each side across the bills between two people, on the event's Bills page. */

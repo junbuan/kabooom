@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 import { daysAhead, expectAccessible, joinedFriend, newEventAsOrganiser, writtenWhen } from './helpers';
 
 /** Voting on an event's date (spec §6.3). */

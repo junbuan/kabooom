@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 import { contrastRatio } from '../../src/lib/color';
 import { expectAccessible, newEventAsOrganiser } from './helpers';
 

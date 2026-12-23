@@ -1,4 +1,4 @@
-import { test } from '@playwright/test';
+import { test } from './test';
 import { sweepEveryPage } from './sweep';
 
 test.skip(({ isMobile }) => isMobile, 'It sets its own sizes.');

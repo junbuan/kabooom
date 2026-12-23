@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 import { AINA, expectAccessible } from './helpers';
 
 /** "Add to home screen": offered where the browser can install Kabooom, never forced. */
