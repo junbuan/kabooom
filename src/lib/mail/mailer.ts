@@ -11,7 +11,7 @@ export interface MailMessage {
 
 /** The one way Kabooom sends email. Rules that send receive a Mailer as an argument. */
 export interface Mailer {
-  readonly kind: 'smtp' | 'capture';
+  readonly kind: 'smtp' | 'capture' | 'none';
   send(message: MailMessage): Promise<void>;
 }
 
@@ -20,6 +20,9 @@ const SMTP_SETTINGS = ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'MAIL
 /**
  * Chooses the transport from settings. Capturing is for development and tests only, so it is refused
  * on Vercel; with no transport configured this fails loudly rather than silently dropping email.
+ *
+ * A preview is the exception. It shares the live database, so leaving its password out is the way to keep it from
+ * emailing anyone's friends. Its pages open all the same, and each send fails and says why.
  */
 export function selectMailer(vars: Record<string, string | undefined>): Mailer {
   const captureDir = vars.MAIL_CAPTURE_DIR;
@@ -28,6 +31,10 @@ export function selectMailer(vars: Record<string, string | undefined>): Mailer {
     return createCaptureMailer(captureDir);
   }
   const missing = SMTP_SETTINGS.filter(name => !vars[name]);
+  if (missing.length && vars.VERCEL_ENV === 'preview') {
+    const reason = `This preview sends no email. Missing: ${missing.join(', ')}`;
+    return { kind: 'none', send: async () => { throw new Error(reason); } };
+  }
   if (missing.length) throw new Error(`Email is not configured. Missing: ${missing.join(', ')}`);
   const port = Number(vars.SMTP_PORT);
   if (!Number.isInteger(port) || port <= 0) throw new Error(`SMTP_PORT must be a number, got "${vars.SMTP_PORT}"`);
@@ -38,6 +45,6 @@ let shared: Mailer | undefined;
 
 /** The app's mailer, chosen on first use from the environment. */
 export function getMailer(): Mailer {
-  shared ??= selectMailer(Object.fromEntries(['MAIL_CAPTURE_DIR', 'VERCEL', ...SMTP_SETTINGS].map(name => [name, env(name)])));
+  shared ??= selectMailer(Object.fromEntries(['MAIL_CAPTURE_DIR', 'VERCEL', 'VERCEL_ENV', ...SMTP_SETTINGS].map(name => [name, env(name)])));
   return shared;
 }

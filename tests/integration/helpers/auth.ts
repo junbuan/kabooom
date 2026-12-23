@@ -13,13 +13,13 @@ const BASE_URL = 'http://localhost:4329';
  * The sign-in system on a database of its own, with emails captured to a temp folder.
  * Requests go through the same wrapper the site uses.
  */
-export async function createTestAuth(opts: { mailer?: Mailer; google?: AuthConfig['google'] } = {}) {
+export async function createTestAuth(opts: { mailer?: Mailer; google?: AuthConfig['google']; otherAddresses?: string[] } = {}) {
   const testDb = await createTestDb();
   const mailDir = mkdtempSync(join(tmpdir(), 'kabooom-auth-mail-'));
   const auth = createAuth({
     db: testDb.db,
     mailer: opts.mailer ?? createCaptureMailer(mailDir),
-    config: { baseURL: BASE_URL, secret: 'k9Zr2pQ7wX4eT6uY8iO0aS3dF5gH1jL2', google: opts.google },
+    config: { baseURL: BASE_URL, secret: 'k9Zr2pQ7wX4eT6uY8iO0aS3dF5gH1jL2', google: opts.google, otherAddresses: opts.otherAddresses },
   });
 
   return {
@@ -28,10 +28,10 @@ export async function createTestAuth(opts: { mailer?: Mailer; google?: AuthConfi
     pool: testDb.pool,
     mailDir,
     /** A JSON POST to a sign-in endpoint, e.g. `/sign-in/email-otp`. */
-    request(path: string, body?: unknown, init: { cookie?: string; ip?: string } = {}): Promise<Response> {
+    request(path: string, body?: unknown, init: { cookie?: string; ip?: string; origin?: string } = {}): Promise<Response> {
       const headers: Record<string, string> = {
         'content-type': 'application/json',
-        origin: BASE_URL,
+        origin: init.origin ?? BASE_URL,
         'x-forwarded-for': init.ip ?? '203.0.113.7',
       };
       if (init.cookie) headers.cookie = init.cookie;

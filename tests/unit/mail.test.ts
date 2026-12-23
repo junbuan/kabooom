@@ -24,6 +24,21 @@ describe('selectMailer', () => {
     expect(() => selectMailer({})).toThrow(/SMTP_HOST.*SMTP_PORT.*SMTP_USER.*SMTP_PASS.*MAIL_FROM/));
   it('refuses a port that is not a number', () =>
     expect(() => selectMailer({ ...smtp, SMTP_PORT: 'ssl' })).toThrow('SMTP_PORT must be a number'));
+
+  // A preview is a copy of the site for looking at. Left without the password, it can't email anyone's friends.
+  describe('on a preview left without the password', () => {
+    const { SMTP_PASS, ...partial } = smtp;
+    const preview = { ...partial, VERCEL: '1', VERCEL_ENV: 'preview' };
+
+    it('lets pages open, and says why nothing can be sent', async () => {
+      const mailer = selectMailer(preview);
+      expect(mailer.kind).toBe('none');
+      await expect(mailer.send(message)).rejects.toThrow('This preview sends no email. Missing: SMTP_PASS');
+    });
+    it('is as strict as ever on the live site', () =>
+      expect(() => selectMailer({ ...preview, VERCEL_ENV: 'production' })).toThrow('Email is not configured. Missing: SMTP_PASS'));
+    it('sends when it is given every setting', () => expect(selectMailer({ ...preview, SMTP_PASS }).kind).toBe('smtp'));
+  });
 });
 
 describe('capture mailer', () => {

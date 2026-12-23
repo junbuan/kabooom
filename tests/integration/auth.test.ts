@@ -226,6 +226,25 @@ describe('simultaneous requests for one address', () => {
   });
 });
 
+// The library refuses a request a browser sends from another site. A preview has two addresses of its own, and people open either.
+describe('asking for a code from another address', () => {
+  const branch = 'https://kabooom-git-new-menu.vercel.app';
+  const sendFrom = (origin: string) =>
+    t.request('/email-otp/send-verification-otp', { email: 'n@example.com', type: 'sign-in' }, { origin, cookie: 'theme=dark' });
+
+  it("is refused when it isn't one of the site's own", async () => {
+    expect((await sendFrom(branch)).status).toBe(403);
+    expect(await readCaptured(t.mailDir)).toEqual([]);
+  });
+  it('works from one named as its own, and still from no other', async () => {
+    await t.cleanup();
+    t = await createTestAuth({ otherAddresses: [branch] });
+    expect((await sendFrom('https://kabooom-git-other.vercel.app')).status).toBe(403);
+    expect((await sendFrom(branch)).status).toBe(200);
+    expect(await readCaptured(t.mailDir)).toHaveLength(1);
+  });
+});
+
 describe("the sign-in library's own profile endpoint", () => {
   const signedIn = async (email: string) => {
     await send(email);
