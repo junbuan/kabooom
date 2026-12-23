@@ -27,8 +27,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The oldest version Kabooom supports ("engines" in package.json), and the one the live site runs on.
-        node: [22, 26]
+        # The oldest version Kabooom supports ("engines" in package.json), and the one the live site runs on. Vercel builds with 26,
+        # but Astro's adapter for it doesn't know 26 yet and picks 24 to run on: the build log says so.
+        node: [22, 24]
     services: &services
       postgres:
         image: postgres:16
@@ -53,8 +54,8 @@ jobs:
       - run: npm run check
       - run: npm test
 
-  # One after the other these take 24 minutes, so they are split between machines, each with its own Postgres. To change how many, change
-  # the list of parts.
+  # One after the other these take a long time, so they are split between machines, each with its own Postgres. To change how many,
+  # change the list of parts.
   browser:
     name: Browser tests, part ${{ matrix.part }} of ${{ strategy.job-total }}
     runs-on: ubuntu-latest
@@ -69,7 +70,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 26
+          node-version: 24
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium

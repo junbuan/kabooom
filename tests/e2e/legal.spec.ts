@@ -43,12 +43,12 @@ test.describe('signed out', () => {
   test('the privacy notice comes in Bahasa Malaysia too, each pointing to the other', async ({ page }) => {
     await page.goto('/privacy');
     await expect(page.getByRole('heading', { level: 2, name: 'Receipt photos and Google Gemini' })).toBeVisible();
-    await expect(page.getByText('Updated 10 December 2026')).toBeVisible();
+    await expect(page.getByText('Updated 23 December 2026')).toBeVisible();
     await page.getByRole('link', { name: 'Bahasa Malaysia' }).click();
     await expect(page).toHaveURL(/\/privacy\/ms$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Notis Privasi' })).toBeVisible();
     await expect(page.getByRole('heading', { level: 2, name: 'Gambar resit dan Google Gemini' })).toBeVisible();
-    await expect(page.getByText('Dikemas kini 10 Disember 2026')).toBeVisible();
+    await expect(page.getByText('Dikemas kini 23 Disember 2026')).toBeVisible();
     await expect(page.locator('.doc')).toHaveAttribute('lang', 'ms');
     await page.getByRole('link', { name: 'English', exact: true }).click();
     await expect(page).toHaveURL(/\/privacy$/);

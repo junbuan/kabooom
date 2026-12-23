@@ -10,7 +10,7 @@ import type { Doc } from './types';
 export const PRIVACY_EN: Doc = {
   lang: 'en',
   title: 'Privacy notice',
-  updated: '10 December 2026',
+  updated: '23 December 2026',
   intro: [
     { p: 'Kabooom is a free app, made and run by Jun, that helps friends plan outings, split the bill and settle up. This page says what personal information Kabooom keeps, why, who can see it, who it is shared with, and how to see it, correct it or delete it. It follows Malaysia\'s Personal Data Protection Act 2010 (PDPA).' },
     { ul: [
@@ -40,7 +40,7 @@ export const PRIVACY_EN: Doc = {
           { term: 'Transfer slips', text: 'If you attach a photo of a bank transfer to "I\'ve paid", Kabooom keeps it only until the person you paid has answered, then deletes it. A slip can show an account number.' },
           { term: 'Notifications and emails', text: 'The notifications in your bell ("Aina closed Boba run: your share is RM 10.00") and a record of the emails Kabooom sent you: when, what kind and whether they were delivered.' },
           { term: 'Your settings', text: 'Whether you want payment reminders and emails about changes.' },
-          { term: 'In your browser', text: 'One cookie that keeps you signed in for up to 30 days, and for a moment the answer you tapped on an invitation before signing in. No advertising or tracking cookies, and no analytics.' },
+          { term: 'In your browser', text: 'One cookie that keeps you signed in for up to 30 days, and another for a few minutes while you sign in with Google. For a moment, the answer you tapped on an invitation before signing in. Your choice of light or dark, and whether you put away the card about keeping Kabooom on your home screen. Until you close the tab, the pages you opened in it from a card, so that going back can play the same movement. The "You\'re offline" page, to show when there is no connection. No advertising or tracking cookies, and no analytics.' },
         ] },
         { p: 'Kabooom does not ask for your location, your contacts or your phone number.' },
       ],
