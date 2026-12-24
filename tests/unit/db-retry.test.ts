@@ -35,6 +35,13 @@ describe('createDb', () => {
     logged.mockRestore();
     await pool.end();
   });
+
+  // Reading a page often takes longer than pg's own ten seconds, and then the next page had to open a new connection first.
+  it('keeps an idle connection for half a minute', async () => {
+    const { pool } = createDb('postgres://nobody:nothing@localhost:1/none');
+    expect(pool.options.idleTimeoutMillis).toBe(30_000);
+    await pool.end();
+  });
 });
 
 // "require" and its neighbours mean "check the server's certificate" to pg today, which warns on every start that its next major
