@@ -65,9 +65,9 @@
 
 **Files:** Modify `src/scripts/morph.ts` (`fadeIn`), `src/styles/transitions.css` (`vt-in`). Test: `tests/unit/morph.test.ts`.
 
-**Interfaces:** Produces `export const FADE_MS = 200` in `morph.ts`.
+**Interfaces:** Produces `export const PAGE_FADE_MS = 200` in `morph.ts` (the progress bar has a `FADE_MS` of its own).
 
-- [ ] Write the failing test: `FADE_MS` is 200, `fadeIn` animates for that long, and `transitions.css` gives `vt-in` the same time (the two hold together, and the comment says so).
+- [ ] Write the failing test: `PAGE_FADE_MS` is 200, `fadeIn` animates for that long, and `transitions.css` gives `vt-in` the same time (the two hold together, and the comment says so).
 - [ ] Change both. Run `morph`, then the `transitions` and `motion` browser tests; commit.
 
 ### Task 5: The bell is worked out once, alongside the page

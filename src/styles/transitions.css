@@ -27,9 +27,10 @@
 ::view-transition-old(morph),
 ::view-transition-new(morph) { block-size: 100%; object-fit: cover; }
 
-/* Everything else cross-fades: the old page out quickly, the new one up and in. */
+/* Everything else cross-fades: the old page out quickly, the new one up and in. A page that nothing grows into fades in by script instead,
+   and takes the same time (PAGE_FADE_MS in scripts/morph.ts). */
 ::view-transition-old(root) { animation: .18s ease-out both vt-out; }
-::view-transition-new(root) { animation: .38s .08s var(--ease-out) both vt-in; }
+::view-transition-new(root) { animation: .2s .08s var(--ease-out) both vt-in; }
 @keyframes vt-out { to { opacity: 0; } }
 @keyframes vt-in { from { opacity: 0; translate: 0 10px; } }
 

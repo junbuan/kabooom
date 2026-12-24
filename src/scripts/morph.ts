@@ -87,11 +87,14 @@ export function skipQuietly(transition: SwapEvent['viewTransition']): void {
   transition.skipTransition();
 }
 
+/** How long a new page takes to fade in: long enough to see that it changed, and no longer. transitions.css has the same time. */
+export const PAGE_FADE_MS = 200;
+
 /** The new page's content rises in gently. A normal animation, so the page stays interactive. */
 export function fadeIn(el: Element | null): void {
   el?.animate(
     [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
-    { duration: 380, easing: 'cubic-bezier(.22, 1, .36, 1)' },
+    { duration: PAGE_FADE_MS, easing: 'cubic-bezier(.22, 1, .36, 1)' },
   );
 }
 
