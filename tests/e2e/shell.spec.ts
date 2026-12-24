@@ -122,6 +122,28 @@ test.describe('signed in', () => {
       expect(text.x + text.width).toBeLessThanOrEqual(nav.x + nav.width);
     }
   });
+
+  // No page is ever stored, so one fetched ahead of a tap was thrown away and made again: twice the work for one visit, and a whole file
+  // of someone's data for a pointer that only passed over its link.
+  test('nothing is fetched until it is opened', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'a phone has no pointer to pass over a link');
+    await page.goto('/account', { waitUntil: 'networkidle' });
+    const asked: string[] = [];
+    page.on('request', request => {
+      const { pathname } = new URL(request.url());
+      // The site's own scripts, styles and pictures are stored, and cost nothing to look at again.
+      if (!pathname.startsWith('/_astro/')) asked.push(pathname);
+    });
+    await page.locator('.rail').getByRole('link', { name: 'Events' }).hover();
+    await page.waitForTimeout(400);
+    await page.getByRole('link', { name: 'Download my data' }).hover();
+    await page.waitForTimeout(400);
+    expect(asked).toEqual([]);
+    // Opened, it is fetched, once.
+    await page.locator('.rail').getByRole('link', { name: 'Events' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Events' })).toBeVisible();
+    expect(asked).toEqual(['/events']);
+  });
 });
 
 /** How far the footer's bottom edge sits above where it belongs: the bottom of the screen, less the page's own bottom padding. */
