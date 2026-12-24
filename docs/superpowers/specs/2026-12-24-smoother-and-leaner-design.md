@@ -30,7 +30,7 @@ For links fetched early, the other way was to keep the early copy in memory and 
 
 **Where the page goes.** It stays where it was on the screen, measured from the first of these that is still on the page and can be seen:
 
-1. the form that was sent (known by its address and its hidden fields, except `expected`, which is a price or a meal that may have changed);
+1. the button that was pressed, or its form (a form is known by its address and its hidden fields, leaving out the ones that only say what the page was showing: `expected`, `canMake` and `muted`);
 2. then outwards from the button: its row, its panel, its section;
 3. for a row that has gone, the row above it in the same list, or else the row below, which takes its place.
 
