@@ -13,6 +13,7 @@ import { RuleError } from '../../../../lib/errors';
 import { actionErrorMessage } from '../../../../lib/messages';
 import { siteUrl } from '../../../../lib/env';
 import { formatAmount } from '../../../../lib/money';
+import { navStatus } from '../../../../lib/nav-status';
 import { whatsappLink } from '../../../../lib/share';
 
 // An event's Bills page: everything about its bills on one screen, like Home's "Bills to sort out" but for this event,
@@ -36,6 +37,7 @@ const settledSaid = Astro.url.searchParams.has('settled') && Number.isInteger(se
   ? settledNote({ count: settledCount, totalSen: Math.max(0, Math.trunc(Number(Astro.url.searchParams.get('total')) || 0)), as: settledAs })
   : undefined;
 
+const nav = navStatus(getDb(), user);
 let dash: BillsDashboard;
 try {
   dash = await getBillsDashboard(getDb(), user, Astro.params.id ?? '');
@@ -54,7 +56,7 @@ const stats = [
   { label: 'Still to be paid', value: formatAmount(dash.stillOwedSen), note: billStatesLine({ total: dash.bills.length, open: dash.openCount, settled: dash.settledCount }) },
 ];
 ---
-<AppLayout title={`Bills · ${dash.eventTitle}`}>
+<AppLayout title={`Bills · ${dash.eventTitle}`} nav={nav}>
   <div class="bills-dashboard">
     <a class="back-link" href={eventHref}>‹ {dash.eventTitle}</a>
     <div class="section-head">

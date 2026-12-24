@@ -4,29 +4,20 @@ import Footer from '../components/Footer.astro';
 import Rail from '../components/Rail.astro';
 import { getDb } from '../lib/db/client';
 import { sectionForPath } from '../lib/nav';
-import { countUnread } from '../lib/activity';
-import { hasTodo } from '../lib/todo';
+import { navStatus, type NavStatus } from '../lib/nav-status';
 
 // The layout for signed-in pages: the nav, then the page.
 interface Props {
   title?: string;
   description?: string;
+  /** The bell, from a page that started working it out beside its own questions. Without it, it is worked out here, after them. */
+  nav?: Promise<NavStatus>;
 }
 
-const { title, description } = Astro.props;
-// The dot and the count on the bell (review #1): is something waiting on this person, and how many notifications are new? A bell that
-// can't be worked out is a quiet bell, never a page that fails. Both ride on <main>, which each page change swaps in, because the nav
-// itself is kept across pages.
-let todo = false;
-let unread = 0;
-if (Astro.locals.user) {
-  const db = getDb();
-  const user = Astro.locals.user;
-  [todo, unread] = await Promise.all([
-    hasTodo(db, user).catch(() => false),
-    countUnread(db, user.id).catch(() => 0),
-  ]);
-}
+const { title, description, nav } = Astro.props;
+// The dot and the count on the bell (review #1): is something waiting on this person, and how many notifications are new? Both ride on
+// <main>, which each page change swaps in, because the nav itself is kept across pages.
+const { todo, unread } = await (nav ?? (Astro.locals.user ? navStatus(getDb(), Astro.locals.user) : { todo: false, unread: 0 }));
 ---
 <!doctype html>
 <html lang="en">

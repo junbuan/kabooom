@@ -154,7 +154,7 @@ describe('a cancelled event', () => {
     await cancelEvent(t.db, aina, eventId, now);
     for (const person of [sam, fariq]) {
       expect(await listTodo(t.db, person, now), person.name).toEqual([]);
-      expect(await hasTodo(t.db, person, now), person.name).toBe(false);
+      expect(await hasTodo(t.db, person), person.name).toBe(false);
     }
   });
 

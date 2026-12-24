@@ -15,6 +15,7 @@ import { RuleError } from '../../../../../lib/errors';
 import { currencyOf, formatMinor, ownTotalOf, plainMinor, RINGGIT } from '../../../../../lib/currency';
 import { actionErrorMessage } from '../../../../../lib/messages';
 import { formatAmount, plainAmount } from '../../../../../lib/money';
+import { navStatus } from '../../../../../lib/nav-status';
 
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
 const user = Astro.locals.user;
@@ -46,6 +47,7 @@ const nudged = !acted && Astro.url.searchParams.get('nudged') === '1';
 // Items read off the receipt land on a fresh copy of the page, which says so and asks for them to be checked.
 const itemsRead = acted ? 0 : Math.max(0, Math.floor(Number(Astro.url.searchParams.get('itemsRead'))) || 0);
 
+const nav = navStatus(getDb(), user);
 let bill: BillView;
 try {
   bill = await getBillForUser(getDb(), user, billId);
@@ -105,7 +107,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
   ? bill.people.filter(person => !person.isPayer && person.share && person.share.amountSen > 0 && person.share.paymentStatus !== 'owed').map(person => person.name)
   : [];
 ---
-<AppLayout title={bill.description}>
+<AppLayout title={bill.description} nav={nav}>
   {nextStep && (
     <div class="next-step" role="region" aria-label="Next step">
       <p class="next-step-text">{nextStep.text}</p>

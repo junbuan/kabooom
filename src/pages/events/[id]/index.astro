@@ -20,6 +20,7 @@ import { siteUrl } from '../../../lib/env';
 import { RuleError } from '../../../lib/errors';
 import { getEventForUser, headcountLine, type EventView } from '../../../lib/events';
 import { inviteSummaryKind, nudgeSummaryKind, summariseInvites, summariseNudge } from '../../../lib/invites';
+import { navStatus } from '../../../lib/nav-status';
 import type { NoticeKind } from '../../../lib/notice';
 import { actionErrorMessage, SOMETHING_WRONG } from '../../../lib/messages';
 import { albumHost } from '../../../lib/album';
@@ -135,6 +136,7 @@ const picked = Astro.url.searchParams.get('picked') === '1';
 const voteFailure = canMakeResult?.error ?? removeDateResult?.error ?? pickResult?.error;
 const voteError = voteFailure ? actionErrorMessage(voteFailure) : undefined;
 
+const nav = navStatus(getDb(), user);
 let event: EventView;
 try {
   event = await getEventForUser(getDb(), user, eventId);
@@ -256,7 +258,7 @@ const jumps = event.you.joined
   ].filter((jump): jump is { href: string; label: string } => Boolean(jump))
   : [];
 ---
-<AppLayout title={event.title}>
+<AppLayout title={event.title} nav={nav}>
   <div class="event-page">
     <a class="back-link" href="/events">‹ Events</a>
     <header class="event-head" data-morph-dest={`event-${event.id}`}>

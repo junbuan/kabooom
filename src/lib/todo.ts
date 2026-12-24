@@ -134,30 +134,12 @@ async function onUnfinishedBill(db: Db, actor: SessionUser): Promise<boolean> {
   return row !== undefined;
 }
 
-/**
- * Whether anything is waiting on the actor: the dot on Activity's icon, which every page asks for. So it asks the cheap
- * questions first, one row each is enough (an invitation, a payment to confirm, a meal to approve, a date to tick), and only
- * when none says yes and the actor is on a bill that isn't finished does it build the whole list, for what only that can
- * tell: money owed, a meal to enter, a bill ready to close. It never says anything `listTodo` wouldn't.
- */
-export async function hasTodo(db: Db, actor: SessionUser, now = new Date()): Promise<boolean> {
-  const [invited, confirm, approve, vote] = await Promise.all([
-    hasInvitation(db, actor), paymentsToConfirm(db, actor, 1), mealsToApprove(db, actor, 1), votesToTick(db, actor, 1),
-  ]);
-  if (invited || confirm.length > 0 || approve.length > 0 || vote.length > 0) return true;
-  if (!(await onUnfinishedBill(db, actor))) return false;
-  return (await listTodo(db, actor, now)).length > 0;
-}
+/** What `listPendingBills` gives, for a caller that has already asked for it. */
+type PendingBills = ReturnType<typeof listPendingBills>;
 
-/**
- * What's waiting on the actor, in this order: invitations to answer, money owed, payments to confirm, meals to
- * approve, meals to enter, bills ready to close, and date votes to tick (spec §6.5).
- */
-export async function listTodo(db: Db, actor: SessionUser, now = new Date()): Promise<TodoItem[]> {
-  const [lists, pending, confirm, approve, vote, ownMeals] = await Promise.all([
-    listEventsForUser(db, actor, now, 'current'), listPendingBills(db, actor), paymentsToConfirm(db, actor), mealsToApprove(db, actor), votesToTick(db, actor),
-    payersOwnMealsToEnter(db, actor),
-  ]);
+/** What the actor's unfinished bills ask of them: money owed, their own meals to enter, and bills ready to close. */
+async function billTodos(db: Db, actor: SessionUser, reading: PendingBills = listPendingBills(db, actor)): Promise<{ owe: TodoItem[]; enterMeal: TodoItem[]; close: TodoItem[] }> {
+  const [pending, ownMeals] = await Promise.all([reading, payersOwnMealsToEnter(db, actor)]);
   const ref = (bill: (typeof pending.bills)[number]): BillRef => ({ billId: bill.id, eventId: bill.eventId, billDescription: bill.description, eventTitle: bill.eventTitle });
   const owe: TodoItem[] = [];
   const enterMeal: TodoItem[] = [];
@@ -170,6 +152,34 @@ export async function listTodo(db: Db, actor: SessionUser, now = new Date()): Pr
     else if (position.kind === 'payer_open' && ownMeals.has(bill.id)) enterMeal.push({ kind: 'enter_meal', ...ref(bill) });
     else if (position.kind === 'payer_open' && position.ready) close.push({ kind: 'close', ...ref(bill) });
   }
+  return { owe, enterMeal, close };
+}
+
+/**
+ * Whether anything is waiting on the actor: the dot on Activity's icon, which every page asks for. So it asks the cheap
+ * questions first, one row each is enough (an invitation, a payment to confirm, a meal to approve, a date to tick), and only
+ * when none says yes and the actor is on a bill that isn't finished does it look at the bills themselves, for what only they can
+ * tell: money owed, a meal to enter, a bill ready to close. It never says anything `listTodo` wouldn't. `bills` is the actor's
+ * pending bills, from a page that reads them anyway.
+ */
+export async function hasTodo(db: Db, actor: SessionUser, bills?: PendingBills): Promise<boolean> {
+  const [invited, confirm, approve, vote] = await Promise.all([
+    hasInvitation(db, actor), paymentsToConfirm(db, actor, 1), mealsToApprove(db, actor, 1), votesToTick(db, actor, 1),
+  ]);
+  if (invited || confirm.length > 0 || approve.length > 0 || vote.length > 0) return true;
+  if (!bills && !(await onUnfinishedBill(db, actor))) return false;
+  const { owe, enterMeal, close } = await billTodos(db, actor, bills);
+  return owe.length + enterMeal.length + close.length > 0;
+}
+
+/**
+ * What's waiting on the actor, in this order: invitations to answer, money owed, payments to confirm, meals to
+ * approve, meals to enter, bills ready to close, and date votes to tick (spec §6.5).
+ */
+export async function listTodo(db: Db, actor: SessionUser, now = new Date()): Promise<TodoItem[]> {
+  const [lists, { owe, enterMeal, close }, confirm, approve, vote] = await Promise.all([
+    listEventsForUser(db, actor, now, 'current'), billTodos(db, actor), paymentsToConfirm(db, actor), mealsToApprove(db, actor), votesToTick(db, actor),
+  ]);
   return [
     ...lists.invitations.map(event => ({ kind: 'invitation' as const, event })),
     ...owe, ...confirm, ...approve, ...enterMeal, ...close, ...vote,

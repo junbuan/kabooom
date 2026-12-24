@@ -10,6 +10,7 @@ import { activityHref, activityIcon, activityText, dayLabel, foldAnswerChanges, 
 import { eventsLeftBy } from '../lib/membership';
 import { actionErrorMessage } from '../lib/messages';
 import { getDb } from '../lib/db/client';
+import { navStatus } from '../lib/nav-status';
 import { listTodo } from '../lib/todo';
 
 // Notifications (spec §6.5, once Activity): a To do worked out from how things stand, then what your friends did, new ones first.
@@ -37,8 +38,11 @@ const db = getDb();
 const now = new Date();
 // Older ones come on their own: the To do is about now, so it shows only with the newest.
 const olderPage = before !== undefined;
+const todoRead = olderPage ? undefined : listTodo(db, user, now);
+// The whole To do says whether the bell has its dot. An older page doesn't read it, so there the bell asks for itself.
+const nav = navStatus(db, user, { todo: todoRead });
 const [todo, log, eventsLeft] = await Promise.all([
-  olderPage ? [] : listTodo(db, user, now),
+  todoRead ?? [],
   listActivity(db, user, { before, othersOnly: !mine }),
   eventsLeftBy(db, user),
 ]);
@@ -56,8 +60,8 @@ const days = dayRows.map(day => ({ label: day.label, lines: foldAnswerChanges(da
 const older = log.hasOlder ? withKeep(`before=${log.rows.at(-1)!.id}`) : null;
 const newest = withKeep('');
 
-// What this page shows as new: the page's own script marks them seen once it has really been looked at (a prefetch runs no script),
-// and "Mark all as read" does the same without one. Both name the lines shown, oldest to newest.
+// What this page shows as new: the page's own script marks them seen once it has really been looked at (a browser that fetches it ahead
+// of a tap runs no script), and "Mark all as read" does the same without one. Both name the lines shown, oldest to newest.
 const fresh = log.rows.filter(row => row.readAt === null).length;
 const shown = log.rows.length > 0 ? { from: log.rows.at(-1)!.id, to: log.rows[0].id } : null;
 
@@ -65,7 +69,7 @@ const answerAction = `/notifications${actions.events.answer.queryString}`;
 const act = `/notifications${actions.bills.act.queryString}`;
 const billHref = (item: { eventId: string; billId: string }) => `/events/${item.eventId}/bills/${item.billId}`;
 ---
-<AppLayout title="Notifications">
+<AppLayout title="Notifications" nav={nav}>
   {olderPage && <a class="back-link" href={newest}>‹ Newest</a>}
   <h1 class="page-title">Notifications</h1>
   {error && <Notice kind="error" class="activity-alert" role="alert">{error}</Notice>}
