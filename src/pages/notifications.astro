@@ -10,7 +10,8 @@ import { activityHref, activityIcon, activityText, dayLabel, foldAnswerChanges, 
 import { eventsLeftBy } from '../lib/membership';
 import { actionErrorMessage } from '../lib/messages';
 import { getDb } from '../lib/db/client';
-import { listTodo } from '../lib/todo';
+import { navStatus } from '../lib/nav-status';
+import { listTodo, type TodoItem } from '../lib/todo';
 
 // Notifications (spec §6.5, once Activity): a To do worked out from how things stand, then what your friends did, new ones first.
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
@@ -37,8 +38,11 @@ const db = getDb();
 const now = new Date();
 // Older ones come on their own: the To do is about now, so it shows only with the newest.
 const olderPage = before !== undefined;
+const todoRead = olderPage ? undefined : listTodo(db, user, now);
+// The whole To do says whether the bell has its dot. An older page doesn't read it, so there the bell asks for itself.
+const nav = navStatus(db, user, { todo: todoRead });
 const [todo, log, eventsLeft] = await Promise.all([
-  olderPage ? [] : listTodo(db, user, now),
+  todoRead ?? [],
   listActivity(db, user, { before, othersOnly: !mine }),
   eventsLeftBy(db, user),
 ]);
@@ -56,16 +60,21 @@ const days = dayRows.map(day => ({ label: day.label, lines: foldAnswerChanges(da
 const older = log.hasOlder ? withKeep(`before=${log.rows.at(-1)!.id}`) : null;
 const newest = withKeep('');
 
-// What this page shows as new: the page's own script marks them seen once it has really been looked at (a prefetch runs no script),
-// and "Mark all as read" does the same without one. Both name the lines shown, oldest to newest.
+// What this page shows as new: the page's own script marks them seen once it has really been looked at (a browser that fetches it ahead
+// of a tap runs no script), and "Mark all as read" does the same without one. Both name the lines shown, oldest to newest.
 const fresh = log.rows.filter(row => row.readAt === null).length;
 const shown = log.rows.length > 0 ? { from: log.rows.at(-1)!.id, to: log.rows[0].id } : null;
 
 const answerAction = `/notifications${actions.events.answer.queryString}`;
 const act = `/notifications${actions.bills.act.queryString}`;
 const billHref = (item: { eventId: string; billId: string }) => `/events/${item.eventId}/bills/${item.billId}`;
+/** The name a to-do goes by on this page: what kind it is, and what it is about. */
+const todoRow = (item: TodoItem) => {
+  const about = item.kind === 'invitation' ? [item.event.id] : item.kind === 'vote' ? [item.eventId] : [item.billId, 'personKey' in item ? item.personKey : ''];
+  return ['todo', item.kind, ...about].join(':');
+};
 ---
-<AppLayout title="Notifications">
+<AppLayout title="Notifications" nav={nav}>
   {olderPage && <a class="back-link" href={newest}>‹ Newest</a>}
   <h1 class="page-title">Notifications</h1>
   {error && <Notice kind="error" class="activity-alert" role="alert">{error}</Notice>}
@@ -77,16 +86,16 @@ const billHref = (item: { eventId: string; billId: string }) => `/events/${item.
         <ul class="todo-list">
           {todo.map((item, i) => (
             item.kind === 'invitation' ? (
-              <li class="event-item todo-invitation">
+              <li class="event-item todo-invitation" data-row={todoRow(item)}>
                 <EventTile event={item.event} />
                 <AnswerButtons action={answerAction} hidden={{ eventId: item.event.id }} label={`Your answer to ${item.event.title}`} />
               </li>
             ) : item.kind === 'enter_meal' || item.kind === 'close' || item.kind === 'vote' ? (
-              <li>
+              <li data-row={todoRow(item)}>
                 <a class="todo-item todo-link" href={item.kind === 'vote' ? `/events/${item.eventId}` : billHref(item)}><Icon name={todoIcon(item.kind)} class="todo-icon" />{todoText(item)}</a>
               </li>
             ) : (
-              <li class="todo-item">
+              <li class="todo-item" data-row={todoRow(item)}>
                 {/* Each button is described by its line, so "Got it" says whose payment it is. */}
                 <p class="todo-text" id={`todo-${i}`}><Icon name={todoIcon(item.kind)} class={item.kind === 'owe' ? 'todo-icon bad' : 'todo-icon'} />{todoText(item)}</p>
                 <div class="todo-actions">

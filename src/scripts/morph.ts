@@ -87,16 +87,22 @@ export function skipQuietly(transition: SwapEvent['viewTransition']): void {
   transition.skipTransition();
 }
 
+/** How long a new page takes to fade in: long enough to see that it changed, and no longer. transitions.css has the same time. */
+export const PAGE_FADE_MS = 200;
+
 /** The new page's content rises in gently. A normal animation, so the page stays interactive. */
 export function fadeIn(el: Element | null): void {
   el?.animate(
     [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
-    { duration: 380, easing: 'cubic-bezier(.22, 1, .36, 1)' },
+    { duration: PAGE_FADE_MS, easing: 'cubic-bezier(.22, 1, .36, 1)' },
   );
 }
 
-/** Wires the morph into Astro's navigation lifecycle. Returns a function that unhooks it. */
-export function initMorph(env: { reduce: boolean }): () => void {
+/**
+ * Wires the morph into Astro's navigation lifecycle. Returns a function that unhooks it. `stays` says whether the page just swapped in is
+ * the one that was there, kept in its place (keep-place.ts): fading that in would look like going somewhere.
+ */
+export function initMorph(env: { reduce: boolean; stays?: () => boolean }): () => void {
   let pending: { key: string; direction: Direction } | null = null;
 
   const onPreparation = (event: Event) => {
@@ -126,7 +132,7 @@ export function initMorph(env: { reduce: boolean }): () => void {
         const swap = ev.swap;
         ev.swap = () => {
           swap();
-          fadeIn(document.querySelector('main'));
+          if (!env.stays?.()) fadeIn(document.querySelector('main'));
         };
       }
       return;

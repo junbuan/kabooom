@@ -3,9 +3,9 @@ import { markRead } from '../../../lib/activity';
 import { getDb } from '../../../lib/db/client';
 
 /**
- * Marks the notifications a page showed as seen. The page's script posts here once it has really been looked at (a prefetch
- * runs no script, so hovering the nav never clears anything), and "Mark all as read" posts here without a script. Each says which
- * lines it showed, `from` the oldest `to` the newest, so one that arrived since, or sits on an older page, stays new.
+ * Marks the notifications a page showed as seen. The page's script posts here once it has really been looked at (a browser that
+ * fetches a page ahead of a tap runs no script, so that clears nothing), and "Mark all as read" posts here without a script. Each says
+ * which lines it showed, `from` the oldest `to` the newest, so one that arrived since, or sits on an older page, stays new.
  */
 
 const json = (body: unknown, status = 200) =>

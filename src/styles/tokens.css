@@ -45,6 +45,8 @@
   --line-strong: rgba(60, 60, 42, .3);
   /* Writing on the amber highlight (the leading date, happening now, a spare sen). Fixed dark in both appearances: ink turns cream in dark. */
   --on-accent: #3C3C2A;
+  /* The wash on what a button press just changed, for a moment (.lit in pages.css): that amber over the page. */
+  --lit: #FBE0B3;
   /* Three friends, as discs: the logo's tan, the brand brown, and the primary button's green. Each with the writing that sits on it. */
   --friend-1: #CCB496;
   --on-friend-1: #3C3C2A;
@@ -113,6 +115,7 @@
     --line: rgba(243, 236, 218, .16);
     --line-strong: rgba(243, 236, 218, .34);
     --on-accent: #1B1D15;
+    --lit: #473818;
     --friend-1: #E8D8BC;
     --on-friend-1: #1B1D15;
     --friend-2: #CE915A;
@@ -166,6 +169,7 @@
     --line: rgba(243, 236, 218, .16);
     --line-strong: rgba(243, 236, 218, .34);
     --on-accent: #1B1D15;
+    --lit: #473818;
     --friend-1: #E8D8BC;
     --on-friend-1: #1B1D15;
     --friend-2: #CE915A;

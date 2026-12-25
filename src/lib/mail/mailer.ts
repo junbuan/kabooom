@@ -1,6 +1,6 @@
 import { env } from '../env';
 import { createCaptureMailer } from './capture';
-import { createSmtpMailer } from './smtp';
+import type { SmtpConfig } from './smtp';
 
 export interface MailMessage {
   to: string;
@@ -16,6 +16,26 @@ export interface Mailer {
 }
 
 const SMTP_SETTINGS = ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'MAIL_FROM'] as const;
+
+/** Sends through SMTP. The library for it is loaded by the first email, so a visit that sends nothing doesn't wait for it. */
+function smtpMailer(config: SmtpConfig): Mailer {
+  let opened: Promise<Mailer> | undefined;
+  return {
+    kind: 'smtp',
+    async send(message) {
+      const opening = opened ??= import('./smtp').then(({ createSmtpMailer }) => createSmtpMailer(config));
+      let mailer: Mailer;
+      try {
+        mailer = await opening;
+      } catch (error) {
+        // A load that failed isn't kept, or every email after it would fail too.
+        if (opened === opening) opened = undefined;
+        throw error;
+      }
+      await mailer.send(message);
+    },
+  };
+}
 
 /**
  * Chooses the transport from settings. Capturing is for development and tests only, so it is refused
@@ -38,7 +58,7 @@ export function selectMailer(vars: Record<string, string | undefined>): Mailer {
   if (missing.length) throw new Error(`Email is not configured. Missing: ${missing.join(', ')}`);
   const port = Number(vars.SMTP_PORT);
   if (!Number.isInteger(port) || port <= 0) throw new Error(`SMTP_PORT must be a number, got "${vars.SMTP_PORT}"`);
-  return createSmtpMailer({ host: vars.SMTP_HOST!, port, user: vars.SMTP_USER!, pass: vars.SMTP_PASS!, from: vars.MAIL_FROM! });
+  return smtpMailer({ host: vars.SMTP_HOST!, port, user: vars.SMTP_USER!, pass: vars.SMTP_PASS!, from: vars.MAIL_FROM! });
 }
 
 let shared: Mailer | undefined;

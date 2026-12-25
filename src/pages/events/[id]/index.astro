@@ -20,6 +20,7 @@ import { siteUrl } from '../../../lib/env';
 import { RuleError } from '../../../lib/errors';
 import { getEventForUser, headcountLine, type EventView } from '../../../lib/events';
 import { inviteSummaryKind, nudgeSummaryKind, summariseInvites, summariseNudge } from '../../../lib/invites';
+import { navStatus } from '../../../lib/nav-status';
 import type { NoticeKind } from '../../../lib/notice';
 import { actionErrorMessage, SOMETHING_WRONG } from '../../../lib/messages';
 import { albumHost } from '../../../lib/album';
@@ -135,6 +136,7 @@ const picked = Astro.url.searchParams.get('picked') === '1';
 const voteFailure = canMakeResult?.error ?? removeDateResult?.error ?? pickResult?.error;
 const voteError = voteFailure ? actionErrorMessage(voteFailure) : undefined;
 
+const nav = navStatus(getDb(), user);
 let event: EventView;
 try {
   event = await getEventForUser(getDb(), user, eventId);
@@ -256,7 +258,7 @@ const jumps = event.you.joined
   ].filter((jump): jump is { href: string; label: string } => Boolean(jump))
   : [];
 ---
-<AppLayout title={event.title}>
+<AppLayout title={event.title} nav={nav}>
   <div class="event-page">
     <a class="back-link" href="/events">‹ Events</a>
     <header class="event-head" data-morph-dest={`event-${event.id}`}>
@@ -281,7 +283,7 @@ const jumps = event.you.joined
         </div>
       )}
       {event.you.joined && (
-        <details class="confirm directions">
+        <details class="confirm directions" data-panel="directions">
           <summary class="btn secondary small">Directions</summary>
           <div class="more-menu-body">
             <a class="btn secondary small" href={mapLink} target="_blank" rel="noopener noreferrer">Google Maps</a>
@@ -306,7 +308,8 @@ const jumps = event.you.joined
     {cancelError && <Notice kind="error" role="alert">{cancelError}</Notice>}
     {picked && <Notice role="status">{`Date set to ${eventWhenText(event)}`}</Notice>}
     {voteError && <Notice kind="error" role="alert">{voteError}</Notice>}
-    {/* Up here with the other notices, where a page lands after an action: Remove and Leave are far down it. */}
+    {/* Up here with the other notices, where the page starts. Remove and Leave are far down it, so there these come to the person instead
+        (scripts/raise-notice.ts). */}
     {removed && <Notice role="status">Member removed.</Notice>}
     {handedOver && !event.you.isOrganiser && <Notice role="status">{`You handed ${event.title} to ${event.organiserName}. You're still in it, as a member.`}</Notice>}
     {removeError && <Notice kind="error" role="alert">{removeError}</Notice>}
@@ -365,7 +368,7 @@ const jumps = event.you.joined
             )}
             <ul class="date-options">
               {vote.options.map(option => (
-                <li class={`date-option${option.leading ? ' leading' : ''}`}>
+                <li class={`date-option${option.leading ? ' leading' : ''}`} data-row={`dates:${option.id}`}>
                   <p class="date-option-when" id={`option-${option.id}`}>{formatEventWhen(option.when)}{option.leading && <span class="tag tag-leading">Leading</span>}</p>
                   <p class="event-note">{canMakeLine(option.names)}</p>
                   <div class="date-option-actions">
@@ -380,7 +383,7 @@ const jumps = event.you.joined
                     {event.you.isOrganiser && (
                       <>
                         {/* Picking ends the vote and clears everyone's ticks, so it asks first (review F5). */}
-                        <details class="confirm date-confirm">
+                        <details class="confirm date-confirm" data-panel="pick">
                           <summary class="btn secondary small" aria-describedby={`option-${option.id}`}>Pick this date</summary>
                           <div class="confirm-body">
                             <p>{`Make it ${formatEventWhen(option.when)}? That ends the vote, and everyone's ticks are cleared.`}</p>
@@ -399,7 +402,7 @@ const jumps = event.you.joined
                             <button class="link-btn" type="submit" aria-describedby={`option-${option.id}`}>Remove</button>
                           </form>
                         ) : (
-                          <details class="confirm confirm-danger date-confirm">
+                          <details class="confirm confirm-danger date-confirm" data-panel="remove">
                             <summary class="link-btn" aria-describedby={`option-${option.id}`}>Remove</summary>
                             <div class="confirm-body">
                               <p>{`Remove this date? ${option.count === 1 ? '1 person ticked it' : `${option.count} people ticked it`}, and ${option.count === 1 ? 'their tick goes' : 'their ticks go'} with it.`}</p>
@@ -431,7 +434,7 @@ const jumps = event.you.joined
         )}
 
         {event.you.isOrganiser && !vote && !event.cancelled && !event.ended && (
-          <details class="confirm vote-start" open={addDateFailed ? true : undefined}>
+          <details class="confirm vote-start" data-panel="start-vote" open={addDateFailed ? true : undefined}>
             <summary class="btn secondary small">Vote on the date</summary>
             <div class="confirm-body">
               <p>Offer up to 6 dates, and everyone in the event ticks the ones they can make.</p>
@@ -450,7 +453,7 @@ const jumps = event.you.joined
             <h2 id="updates-heading">Updates</h2>
             {posted && <Notice role="status">Posted. Everyone in the event has been told.</Notice>}
             {event.you.isOrganiser && !event.cancelled && (
-              <details class="confirm update-post" open={updateError ? true : undefined}>
+              <details class="confirm update-post" data-panel="post-update" open={updateError ? true : undefined}>
                 <summary class="btn secondary small">Post an update</summary>
                 <div class="confirm-body">
                   <form class="auth-form" method="POST" action={actions.events.postUpdate}>
@@ -469,7 +472,7 @@ const jumps = event.you.joined
             {updates.length > 0 && (
               <ul class="update-list">
                 {updates.map(update => (
-                  <li class="update">
+                  <li class="update" data-row={event.you.isOrganiser ? `updates:${update.id}` : undefined}>
                     <p class="update-meta">{update.authorName} · {formatEventWhen({ startsAt: update.createdAt, endsAt: null, allDay: false })}</p>
                     <PlanText text={update.body} />
                   </li>
@@ -491,7 +494,7 @@ const jumps = event.you.joined
               </div>
             )}
             {event.you.isOrganiser && !event.cancelled && (
-              <details class="confirm photos-edit" open={albumError ? true : undefined}>
+              <details class="confirm photos-edit" data-panel="photos" open={albumError ? true : undefined}>
                 <summary class="btn secondary small">{event.albumUrl ? 'Change the link' : 'Add a link to the photos'}</summary>
                 <div class="confirm-body">
                   <form class="auth-form" method="POST" action={actions.events.setAlbum}>
@@ -552,7 +555,7 @@ const jumps = event.you.joined
                 {group.visible.map(member => <MemberRow member={member} eventId={event.id} eventTitle={event.title} canRemove={event.you.isOrganiser} />)}
               </ul>
               {group.more.length > 0 && (
-                <details class="more-people">
+                <details class="more-people" data-panel={`more-people-${group.answer}`}>
                   <summary class="link-btn">
                     <span class="when-closed">{`Show ${group.more.length} more`}</span>
                     <span class="when-open">Show fewer</span>
@@ -573,11 +576,11 @@ const jumps = event.you.joined
         {!event.you.isOrganiser && (
           <div class="event-delete event-leave">
             {/* Two steps, so leaving is never an accident: Leave event, then Yes, leave, then the button that does it. */}
-            <details class="confirm confirm-danger">
+            <details class="confirm confirm-danger" data-panel="leave">
               <summary class="btn secondary small"><Icon name="log-out" />Leave event</summary>
               <div class="confirm-body">
                 <p>{`Leave ${event.title}? You won't see it or its bills any more.`}</p>
-                <details class="confirm confirm-again">
+                <details class="confirm confirm-again" data-panel="leave-again">
                   <summary class="btn secondary small">Yes, leave</summary>
                   <div class="confirm-body">
                     <p>Are you sure? To get back in, you'd need the invite link or a new invitation.</p>
@@ -596,7 +599,7 @@ const jumps = event.you.joined
           <div class="event-delete">
             {deleteError && <Notice kind="error" role="alert">{deleteError}</Notice>}
             {!event.cancelled && (
-              <details class="confirm confirm-danger" open={cancelError ? true : undefined}>
+              <details class="confirm confirm-danger" data-panel="cancel" open={cancelError ? true : undefined}>
                 <summary class="btn secondary small"><Icon name="x-circle" />Cancel event</summary>
                 <div class="confirm-body">
                   <p>{`Cancel ${event.title}? Everyone in it is told, and it takes no more answers or invitations. Its bills stay, so you can still settle up. This can't be undone.`}</p>
@@ -608,7 +611,7 @@ const jumps = event.you.joined
               </details>
             )}
             {handOverChoices.length > 0 && (
-              <details class="confirm" open={handOverError ? true : undefined}>
+              <details class="confirm" data-panel="hand-over" open={handOverError ? true : undefined}>
                 <summary class="btn secondary small"><Icon name="swap" />Hand over organising</summary>
                 <div class="confirm-body">
                   <p>{`Hand ${event.title} to someone else? They become its organiser, with everything that comes with it. You stay in it as a member, still Going.`}</p>
@@ -626,7 +629,7 @@ const jumps = event.you.joined
                 </div>
               </details>
             )}
-            <details class="confirm confirm-danger" open={deleteError ? true : undefined}>
+            <details class="confirm confirm-danger" data-panel="delete" open={deleteError ? true : undefined}>
               <summary class="btn secondary small"><Icon name="trash" />Delete event</summary>
               <div class="confirm-body">
                 <p>{`Delete ${event.title}? Its bills and receipt photos are deleted for everyone.`}</p>

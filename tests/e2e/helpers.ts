@@ -221,6 +221,30 @@ export async function seedMember(eventId: string, name: string): Promise<{ userI
 }
 
 /**
+ * Puts each of these people into the event of an open bill, going, with a meal typed in and waiting for approval: RM 10.00 for the
+ * first, RM 11.00 for the next, and so on. The bill lists them in this order, after whoever was in the event already.
+ */
+export async function seedWaitingMeals(billUrl: string, names: string[]): Promise<void> {
+  const [, eventId, billId] = new URL(billUrl).pathname.match(/^\/events\/([^/]+)\/bills\/([^/]+)$/)!;
+  for (const [i, name] of names.entries()) {
+    const { userId } = await seedMember(eventId, name);
+    await sql(
+      `insert into bill_people (id, bill_id, participant_id, meal_sen, status, entered_by_participant_id) values ($1, $2, $3, $4, 'waiting', $3)`,
+      [`b${userId}`, billId, `p${userId}`, 1000 + i * 100],
+    );
+  }
+}
+
+/** Changes a waiting meal behind the back of whoever has the bill open, as its owner would from their own phone. */
+export async function changeWaitingMeal(name: string, billUrl: string, mealSen: number): Promise<void> {
+  await sql(
+    `update bill_people set meal_sen = $1 where bill_id = $2 and participant_id in
+     (select p.id from participants p join "user" u on u.id = p.user_id where u.name = $3)`,
+    [mealSen, new URL(billUrl).pathname.split('/').at(-1), name],
+  );
+}
+
+/**
  * Signs in a new address as `organiserName` and creates "Steamboat Night" on EVENT_DATE (60 days ahead) at 7 PM at
  * Haidilao SS15 through the New event page. Returns the event's address.
  */
