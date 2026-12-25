@@ -103,11 +103,11 @@ const stats = [
             <>
               <ul class="debt-list">
                 {dash.debts.map(debt => (
-                  <li>
+                  <li data-row={debt.debtorIsYou || debt.payerIsYou ? `debts:${debt.debtorParticipantId ?? debt.debtor}:${debt.payerParticipantId}` : undefined}>
                     <span class="debt-line">{debtLine(debt)}</span>
                     <span class="debt-note">{debtNote(debt)}</span>
                     {settleOffers(debt).map(offer => (
-                      <details class="confirm settle-offer">
+                      <details class="confirm settle-offer" data-panel={`settle-${offer.side}-${offer.mode ?? 'pay'}`}>
                         <summary class="btn secondary small">{offer.summary}</summary>
                         <div class="confirm-body">
                           <p>{offer.question}</p>

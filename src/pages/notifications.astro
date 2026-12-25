@@ -11,7 +11,7 @@ import { eventsLeftBy } from '../lib/membership';
 import { actionErrorMessage } from '../lib/messages';
 import { getDb } from '../lib/db/client';
 import { navStatus } from '../lib/nav-status';
-import { listTodo } from '../lib/todo';
+import { listTodo, type TodoItem } from '../lib/todo';
 
 // Notifications (spec §6.5, once Activity): a To do worked out from how things stand, then what your friends did, new ones first.
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
@@ -68,6 +68,11 @@ const shown = log.rows.length > 0 ? { from: log.rows.at(-1)!.id, to: log.rows[0]
 const answerAction = `/notifications${actions.events.answer.queryString}`;
 const act = `/notifications${actions.bills.act.queryString}`;
 const billHref = (item: { eventId: string; billId: string }) => `/events/${item.eventId}/bills/${item.billId}`;
+/** The name a to-do goes by on this page: what kind it is, and what it is about. */
+const todoRow = (item: TodoItem) => {
+  const about = item.kind === 'invitation' ? [item.event.id] : item.kind === 'vote' ? [item.eventId] : [item.billId, 'personKey' in item ? item.personKey : ''];
+  return ['todo', item.kind, ...about].join(':');
+};
 ---
 <AppLayout title="Notifications" nav={nav}>
   {olderPage && <a class="back-link" href={newest}>‹ Newest</a>}
@@ -81,16 +86,16 @@ const billHref = (item: { eventId: string; billId: string }) => `/events/${item.
         <ul class="todo-list">
           {todo.map((item, i) => (
             item.kind === 'invitation' ? (
-              <li class="event-item todo-invitation">
+              <li class="event-item todo-invitation" data-row={todoRow(item)}>
                 <EventTile event={item.event} />
                 <AnswerButtons action={answerAction} hidden={{ eventId: item.event.id }} label={`Your answer to ${item.event.title}`} />
               </li>
             ) : item.kind === 'enter_meal' || item.kind === 'close' || item.kind === 'vote' ? (
-              <li>
+              <li data-row={todoRow(item)}>
                 <a class="todo-item todo-link" href={item.kind === 'vote' ? `/events/${item.eventId}` : billHref(item)}><Icon name={todoIcon(item.kind)} class="todo-icon" />{todoText(item)}</a>
               </li>
             ) : (
-              <li class="todo-item">
+              <li class="todo-item" data-row={todoRow(item)}>
                 {/* Each button is described by its line, so "Got it" says whose payment it is. */}
                 <p class="todo-text" id={`todo-${i}`}><Icon name={todoIcon(item.kind)} class={item.kind === 'owe' ? 'todo-icon bad' : 'todo-icon'} />{todoText(item)}</p>
                 <div class="todo-actions">

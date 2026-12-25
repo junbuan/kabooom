@@ -97,6 +97,38 @@
   box-shadow: 0 6px 16px -8px rgb(var(--shadow-rgb) / .35);
 }
 .send-failed .notice-text { flex: 1; padding: 4px 0; }
+/* What the page has to say, when it would be out of sight (scripts/raise-notice.ts). It takes its place at the top of the page and stays at
+   the top of the screen as the page scrolls, the way a bill's next step does, and under that one where there is one: --under is how far
+   down that reaches. */
+.message-bar {
+  position: sticky;
+  z-index: 5;
+  top: calc(var(--nav-clear, 0px) + var(--under, env(safe-area-inset-top, 0px)) + 8px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 760px;
+  margin-bottom: 20px;
+  padding: 2px 14px;
+  border-radius: 16px;
+  box-shadow: 0 6px 16px -8px rgb(var(--shadow-rgb) / .35);
+}
+.message-bar > :first-child { flex: 1; min-width: 0; padding: 8px 0; background: none; color: var(--ink); overflow-wrap: anywhere; }
+/* It wears the wash of the message in it. */
+.message-bar[data-kind="done"] { background: var(--success-tint); }
+.message-bar[data-kind="info"] { background: var(--info-tint); }
+.message-bar[data-kind="warn"] { background: var(--warn-tint); }
+.message-bar[data-kind="error"] { background: var(--danger-tint); }
+/* What a button press changed (scripts/light-up.ts): a stroke of highlighter that stays long enough to be seen, then fades to the row's own
+   colours. It reaches a little past a row on both sides, since most start right at their words. One that is a card of its own is washed to
+   its edges, and your own part of a bill, which has no room above or below its words either, gets some all round. Someone who asked for
+   less motion sees none of it (global.css). */
+.lit { animation: lit 1.6s ease-in-out; }
+.lit:is(.update, .your-share) { animation-name: lit-card; }
+.lit.your-entry { animation-name: lit-part; }
+@keyframes lit { from, 35% { background-color: var(--lit); box-shadow: -10px 0 0 var(--lit), 10px 0 0 var(--lit); } }
+@keyframes lit-card { from, 35% { background-color: var(--lit); } }
+@keyframes lit-part { from, 35% { background-color: var(--lit); box-shadow: 0 0 0 10px var(--lit); } }
 .empty { padding: 32px 0; font-size: 1.0625rem; color: var(--muted); }
 /* Search: its box and button, and room before what it found. */
 .search-form { display: grid; gap: 16px; margin-top: 20px; }

@@ -93,11 +93,11 @@ const saved = Astro.url.searchParams.get('saved') === '1';
           )}
         </div>
       ) : (
-        <details class="confirm confirm-danger" open={deleteError ? true : undefined}>
+        <details class="confirm confirm-danger" data-panel="delete" open={deleteError ? true : undefined}>
           <summary class="btn secondary small"><Icon name="trash" />Delete account</summary>
           <div class="confirm-body">
             <p>Delete your account for good?</p>
-            <details class="confirm confirm-again">
+            <details class="confirm confirm-again" data-panel="delete-again">
               <summary class="btn secondary small">Yes, delete it</summary>
               <div class="confirm-body">
                 <p>Are you sure? You won't be able to get it back.</p>

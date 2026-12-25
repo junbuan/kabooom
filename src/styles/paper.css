@@ -46,7 +46,8 @@
 
 /*
  * A slip: money on paper, with a torn bottom edge. The edge is a row of small triangles in the paper's own colour, hung
- * beneath the box, so it follows the page whatever the page's colour is.
+ * beneath the box, so it follows the page whatever the page's colour is. It takes that colour from the paper, so it is washed
+ * with it when something on the slip changes (.lit in pages.css).
  */
 .your-share, .recap-card, .slip {
   position: relative;
@@ -65,5 +66,7 @@
   right: 0;
   top: 100%;
   height: 7px;
-  background: conic-gradient(from -45deg at 50% 100%, var(--surface) 0 90deg, transparent 0) 0 0 / 14px 7px repeat-x;
+  background-color: inherit;
+  -webkit-mask: conic-gradient(from -45deg at 50% 100%, #000 0 90deg, transparent 0) 0 0 / 14px 7px repeat-x;
+  mask: conic-gradient(from -45deg at 50% 100%, #000 0 90deg, transparent 0) 0 0 / 14px 7px repeat-x;
 }

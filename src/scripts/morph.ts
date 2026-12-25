@@ -98,8 +98,11 @@ export function fadeIn(el: Element | null): void {
   );
 }
 
-/** Wires the morph into Astro's navigation lifecycle. Returns a function that unhooks it. */
-export function initMorph(env: { reduce: boolean }): () => void {
+/**
+ * Wires the morph into Astro's navigation lifecycle. Returns a function that unhooks it. `stays` says whether the page just swapped in is
+ * the one that was there, kept in its place (keep-place.ts): fading that in would look like going somewhere.
+ */
+export function initMorph(env: { reduce: boolean; stays?: () => boolean }): () => void {
   let pending: { key: string; direction: Direction } | null = null;
 
   const onPreparation = (event: Event) => {
@@ -129,7 +132,7 @@ export function initMorph(env: { reduce: boolean }): () => void {
         const swap = ev.swap;
         ev.swap = () => {
           swap();
-          fadeIn(document.querySelector('main'));
+          if (!env.stays?.()) fadeIn(document.querySelector('main'));
         };
       }
       return;

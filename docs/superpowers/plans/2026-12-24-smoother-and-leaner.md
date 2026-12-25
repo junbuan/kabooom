@@ -4,7 +4,7 @@
 
 **Goal:** Keep people where they are when they press a button, and stop the work the site does that nobody asked for.
 
-**Architecture:** The server goes on drawing whole pages. Five small changes take work away (early fetches, reconnecting, the bell's repeated questions, the email library, a slow fade). The sixth adds three small scripts that act only when a form was posted and the answer is the same page: one carries panels and typing over, one shows the page's message where it can be seen, one puts the page back in place and lights up what changed.
+**Architecture:** The server goes on drawing whole pages. Five small changes take work away (early fetches, reconnecting, the bell's repeated questions, the email library, a slow fade). The sixth adds four small scripts that act only when a form was posted and the answer is the same page: one carries panels and typing over, one shows the page's message where it can be seen, one lights up what changed, and one puts the page back in place and calls the others.
 
 **Tech Stack:** Astro 7 with `<ClientRouter />`, TypeScript, plain CSS, Drizzle on Postgres, Vitest (happy-dom for scripts), Playwright.
 
@@ -46,7 +46,7 @@
 
 **Interfaces:** `createDb(url, opts)` is unchanged for its callers.
 
-- [ ] Write two failing tests: `pool.options.idleTimeoutMillis` is `30_000`; and with `VERCEL_URL`, `VERCEL_REGION` and a stand-in request context (`globalThis[Symbol.for('@vercel/request-context')] = { get: () => ({ waitUntil }) }`), `pool.emit('release', undefined, {})` calls `waitUntil` once with a promise, and without the two variables it does not.
+- [ ] Write two failing tests: `pool.options.idleTimeoutMillis` is `30_000`; and with `VERCEL_URL`, `VERCEL_REGION` and a stand-in request context (`globalThis[Symbol.for('@vercel/request-context')] = { get: () => ({ waitUntil }) }`), giving a connection back calls `waitUntil` once with a promise, and without the two variables it does not.
 - [ ] `npm install @vercel/functions@^3.13.0`; check that `git diff package-lock.json` is the root's one new line.
 - [ ] In `createDb`, set the timeout and call `attachDatabasePool(pool)` from `@vercel/functions/db-connections`.
 - [ ] Run the file, then `npm run test:integration`. Build once with `VERCEL=1` and check that the function's files include `@vercel/functions/db-connections`. Commit.
@@ -76,11 +76,12 @@
 
 **Interfaces:**
 - Produces `interface NavStatus { todo: boolean; unread: number }`
-- Produces `navStatus(db: Db, user: SessionUser, known?: Promise<TodoItem[]>): Promise<NavStatus>`: never rejects. `known` is the page's own To do, when it reads it.
+- Produces `interface AlreadyReading { todo?: Promise<…>; bills?: Promise<…> }`: what the page reads for itself anyway, its To do (Notifications) or its unfinished bills (Home).
+- Produces `navStatus(db: Db, user: SessionUser, reading?: AlreadyReading): Promise<NavStatus>`: never rejects.
 - `AppLayout` takes `nav?: Promise<NavStatus>`.
 - In `todo.ts`, `billTodos(db, actor)` (not exported) gives `{ owe, enterMeal, close }`, and both `listTodo` and `hasTodo` use it.
 
-- [ ] Write the failing tests. With a pool that counts: for a friend on an open bill with nothing to do, `hasTodo` asks nothing twice (the texts of its queries, less any `limit`, are all different). `navStatus` on a database that refuses gives `{ todo: false, unread: 0 }`; with `known` it reads no bills; a `known` that rejects gives `todo: false`.
+- [ ] Write the failing tests. With a pool that counts: for a friend on an open bill with nothing to do, `hasTodo` asks nothing twice (the texts of its queries, less any `limit`, are all different). `navStatus` on a database that refuses gives `{ todo: false, unread: 0 }`; given the page's To do it reads no bills; a To do that rejects gives `todo: false`.
 - [ ] Split `billTodos` out; `hasTodo` ends with it instead of `listTodo`. The tests that hold `hasTodo` to `listTodo` stay as they are and pass.
 - [ ] Write `navStatus`; give `AppLayout` its `nav`; start it on the eight pages beside their own first question, after the redirects. Notifications passes its To do, except on `?before=` pages.
 - [ ] Run `npm run check`, `npm test`, and the browser tests `notifications`, `home`, `shell`, `events`, `bill-page`, `account`. Count the queries again with the measuring server. Commit.
@@ -93,8 +94,8 @@
 - Test: create `tests/unit/carry-over.test.ts`, `tests/unit/raise-notice.test.ts`, `tests/unit/keep-place.test.ts`, `tests/e2e/keep-place.spec.ts`; update `tests/unit/morph.test.ts`, `tests/e2e/items.spec.ts`, `tests/e2e/membership.spec.ts` (comment only) and any test the new behaviour makes out of date
 
 **Interfaces:**
-- `carry-over.ts`: `formKey(form): string` (address, then hidden fields except `expected`, `canMake`, `muted`); `findForm(key): HTMLFormElement | null`; `isShowing(el): boolean` (has a box and is not inside a closed fold); `takeState(control: Element, went: boolean): () => void` (notes open panels and unsent typing, and returns what puts them back).
-- `raise-notice.ts`: `screenBand(): { top: number; bottom: number }` (from `scroll-padding` and `[data-place="screen"]`); `showMessage(): HTMLElement | null` (floats a notice that is off screen, or scrolls to a field's message and returns it); `putAwayNotice(): void`.
+- `carry-over.ts`: `formKey(form): string` (address, then hidden fields except `expected`, `approvals`, `canMake`, `muted`, `submitToken`); `findForm(key): HTMLFormElement | null`; `isShowing(el): boolean` (has a box and is not inside a closed fold); `takeState(sent: HTMLFormElement | null, went: boolean): () => void` (notes open panels and unsent typing, and returns what puts them back).
+- `raise-notice.ts`: `screenBand(): { top: number; bottom: number }` (from `scroll-padding` and `[data-place="screen"]`); `showMessage(): HTMLElement | null` (brings a message that is off screen in a bar, or scrolls to a field that has to be put right and returns it); `putAwayMessage(): void`.
 - `keep-place.ts`: `initKeepPlace(): void`, installed after `initContentSwap` and before `initMorph`; `placeKept(): boolean`; `settlePlace(): void`, called last at `astro:page-load`.
 - `initMorph(env: { reduce: boolean; stays?: () => boolean })`: no fade when `stays()` is true.
 
@@ -103,7 +104,7 @@
 - [ ] **Keep-place, test first** (events dispatched as in `send-failed.test.ts`). A link, a GET form and a form that lands on another path do nothing; `placeKept()` is true when the pressed button, form, row, neighbour or section is left and false when none is; focus goes to the same button, else the row, and never to another button; someone typing in another box keeps it; a change called off is forgotten.
 - [ ] Write the three scripts and wire them up; `initMorph` takes `stays: placeKept`.
 - [ ] Name the rows, panels and places in the pages as the spec's tables say. Row ids only for people who can act.
-- [ ] Style `.message-bar`: fixed, at the top under the nav and `[data-place="screen"]`, `min(480px, 100% - 32px)` wide, hidden in print; `.send-failed` keeps its own place.
+- [ ] Style `.message-bar`: sticky, at the top of the page and then of the screen, under the nav and `[data-place="screen"]`, as wide as the page's column, hidden in print; `.send-failed` keeps its own place.
 - [ ] **Browser tests** (both sizes), with a bill of eight members waiting for approval:
   - Approve on a low row leaves the row where it was (within 2 px) and the page doesn't fade.
   - Nudge on a low row: the scroll is unchanged, the message is wholly on screen and covers neither `.next-step` nor the nav; Close puts it away.
@@ -119,12 +120,12 @@
 
 ### Task 7: Light up what changed
 
-**Files:** Modify `src/scripts/keep-place.ts`, `src/styles/pages.css`. Test: `tests/unit/keep-place.test.ts`, `tests/e2e/keep-place.spec.ts`.
+**Files:** Create `src/scripts/light-up.ts`. Modify `src/scripts/keep-place.ts`, `src/styles/pages.css`, `src/styles/paper.css`, `src/styles/tokens.css` (`--lit`). Test: create `tests/unit/light-up.test.ts`, `tests/unit/keep-place.test.ts`, `tests/e2e/keep-place.spec.ts`.
 
-**Interfaces:** Rows get the class `lit`. A row's words are its text without `details`, `form` and `button`.
+**Interfaces:** `takeWords(pressed: HTMLElement | null): () => void` notes what every row says and returns what lights up those that changed. Rows get the class `lit`. A row's words are its text without `details`, `form` and `button`.
 
 - [ ] Write the failing unit tests: the pressed row is lit even when its words are the same; a row whose words changed is lit; one whose panel or form changed is not; a new row is lit only when its list had rows before; nothing is lit after a refusal or when the place has gone.
-- [ ] Add `.lit` and `@keyframes lit`: from the accent colour at about 28% to the row's own background, once. Check the text's contrast on the strongest wash in both themes in `tests/unit/tokens.test.ts`.
+- [ ] Add `.lit` and `@keyframes lit`: from `--lit` (the accent over the page, 28% in light and 20% in dark) to the row's own background, once. Check the text's contrast on the strongest wash in both themes in `tests/unit/tokens.test.ts`.
 - [ ] Browser test: after saving an item's price, the item and the people whose meals moved are lit and the others are not. Run `long-words`, `responsive`, `dark-responsive`, `keep-place`. Look at screenshots of the wash. Commit.
 
 ### Task 8: Prove it

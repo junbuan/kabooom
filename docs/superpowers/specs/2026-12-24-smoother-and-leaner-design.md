@@ -26,28 +26,28 @@ For links fetched early, the other way was to keep the early copy in memory and 
 
 ### 1. Keep your place after a button press
 
-`src/scripts/keep-place.ts`. It acts when a form was sent with POST and the answer is the same page (the same path, once any redirect has been followed). Every other change of page is as before. It works with reduced motion too: only the highlight is motion.
+`src/scripts/keep-place.ts`, with three helpers: `carry-over.ts` (what was open and typed), `raise-notice.ts` (messages) and `light-up.ts` (what changed). It acts when a form was sent with POST and the answer is the same page (the same path, once any redirect has been followed). Every other change of page is as before. It works with reduced motion too: only the highlight is motion.
 
 **Where the page goes.** It stays where it was on the screen, measured from the first of these that is still on the page and can be seen:
 
-1. the button that was pressed, or its form (a form is known by its address and its hidden fields, leaving out the ones that only say what the page was showing: `expected`, `canMake` and `muted`);
+1. the button that was pressed, or its form (a form is known by its address and its hidden fields, leaving out the ones that only say what the page was showing: `expected`, `approvals`, `canMake`, `muted` and `submitToken`);
 2. then outwards from the button: its row, its panel, its section;
 3. for a row that has gone, the row above it in the same list, or else the row below, which takes its place.
 
-A button in the bar that follows the screen ("Approve all waiting") has no place of its own, so whatever is at the top of the screen stays there. When none of these is left, the page has become a different one (Close bill, Reopen, picking a date, cancelling): it starts at the top and fades in, as now *(my call)*.
+A button in the bar that follows the screen ("Approve all waiting") has no place of its own, so whatever is at the top of the screen stays there. When none of these is left, the page has become a different one (Close bill, Reopen, picking a date, cancelling): it starts at the top and fades in, as now *(my call)*. Someone who was at the very top of the page stays at its top, as long as what they pressed is still in sight there: a message above it pushes the page down a little, as it did before.
 
 **What keeps its state.**
 
 - Panels that were open are open again. The one the sent form sits in closes once it has gone through, since it asked one question and has its answer. **Edit items** stays open, because people work down it. After a refusal everything stays open. Panels the server opens itself are left alone.
-- **What was typed and not sent stays**, in every form except the one that was sent *(my call: with Edit items staying open, saving one price would otherwise quietly undo the change waiting in the next one)*. The sent form is the server's to fill in, as now.
+- **What was typed and not sent stays**, in every form except the one that was sent *(my call: with Edit items staying open, saving one price would otherwise quietly undo the change waiting in the next one)*. The sent form is the server's to fill in, as now. Text that was refused and given back counts as not sent yet, so it is still there after something else is pressed.
 - The keyboard's focus goes back to the button that was pressed, if it is still there; otherwise to its row, panel or section, never to a different button, where a second Enter would do something else *(my call)*. Someone who has gone on to type in another box stays in it.
 
-**What shows that it worked.** The pressed row, any row whose words changed, and any row added to a list that was already there get a short wash of the accent colour that fades away. The whole page no longer fades in. A refused press lights nothing.
+**What shows that it worked.** The pressed row, any row whose words changed, and any row added to a list that was already there get a short wash of the accent colour that fades away (`--lit`, 28% of the accent over the page in light and 20% in dark, so that every word on it can still be read). When one price is corrected, the dish and the people who had it light up, and nobody else. A list that wasn't there at all lights nothing: it is a new part of the page. The whole page no longer fades in. A refused press lights nothing, and neither does sending new invitations, which is answered in place like a refusal and says how many went. Someone who asked for less motion sees no wash.
 
 **Messages.** The page never scrolls away from the row just to show one *(my call, and different from what was shown: "scrolling only if a message would be off screen" would still have thrown Nudge, Remind, Remove member, Settle and every refusal back to the top, since their messages are up there)*:
 
-- A notice (`.notice` with a role) that would be off screen is shown at the top of the screen instead, under the nav and the bar that follows the screen, with a Close button. It stays until it is closed or something else is sent or opened, as the "Couldn't reach Kabooom" bar does. It is the same element, not a copy, so it is read out and found once.
-- A message beside a field, or in a form, stays there and the page scrolls to it if it is off screen, because that is where it gets fixed.
+- A message with a role that would be off screen comes to the person in a bar instead, with a Close button. The bar has its place at the top of the page and stays at the top of the screen as the page scrolls, under the nav and under a bill's next step, so it covers neither. It stays until it is closed or something else is sent or opened, as the "Couldn't reach Kabooom" bar does. It is the same element, not a copy, so it is read out and found once.
+- A field that has to be put right is the exception: the page scrolls to it if it is off screen and the keyboard goes to it, because that is where the person goes next.
 
 **Names in the pages.** A script can only keep what it can recognise:
 
@@ -58,14 +58,15 @@ A button in the bar that follows the screen ("Approve all waiting") has no place
 | `data-panel-stays` | a `<details>` with a `data-panel` | stays open even when its own form went through |
 | `data-place="name"` | a part of a page with no heading of its own | keeps its place; `screen` means the bar that follows it |
 
-A `<section aria-labelledby>` needs none: it is known by its heading. Rows are named only for people who can act on them, so nobody is given an id they didn't have.
+A `<section aria-labelledby>` needs none: it is known by its heading. Rows are named only for people who can act on them: on the Bills page, that is a debt of yours or to you. The ids in the names open nothing by themselves, since every rule checks who is asking, but there is no reason to hand them round. A test checks that every `<details>` has a name.
 
 | Page | Rows | Panels |
 | --- | --- | --- |
-| Bill, open | `people:`, `items:`, `you` | more, delete, add-items, edit-items (stays), stop-items, their-items, pay-details |
+| Bill, open | `people:`, `items:`, `claims:`, `you` | more, delete, add-items, edit-items (stays), stop-items, their-items, pay-details |
 | Bill, closed | `shares:`, `you` | slip, bill-items, message, pay-details |
-| Event | `dates:`, `members:`, `invites:`, `updates:` | directions, pick, remove, start-vote, post-update, photos, more-people, leave, leave-again, cancel, hand-over, delete, invite-message, reset-link |
-| Bills page | `debts:` | settle, by side |
+| Event | `dates:`, `members:`, `invites:`, `updates:` | directions, pick, remove, start-vote, post-update, photos, more-people (one for each answer), leave, leave-again, cancel, hand-over, delete, invite-message, reset-link |
+| Bills page | `debts:` | settle, by side and by what it does |
+| New bill, Edit bill | none | extras |
 | Notifications | `todo:` | none |
 | Account | none | delete, delete-again |
 
@@ -80,8 +81,8 @@ A `<section aria-labelledby>` needs none: it is known by its heading. Rows are n
 ### 4. The bell is worked out once, alongside the page
 
 - `hasTodo` and `listTodo` share the part that reads bills, so the dot no longer asks its first questions twice.
-- `navStatus(db, user)` answers the dot and the count together and never fails: a bell that can't be worked out is a quiet bell. A page that asks the database something starts it next to its own questions and hands it to `AppLayout`, which works it out itself when it is given nothing. That goes for Home, Events, History, an event, its Bills page, a bill, Notifications and Account; the forms don't need it *(my call)*.
-- Notifications already has the whole To do, so it hands over the answer. Its older pages (`?before=`) don't read the To do, so there the bell is worked out as anywhere else.
+- `navStatus(db, user, reading)` answers the dot and the count together and never fails: a bell that can't be worked out is a quiet bell. A page that asks the database something starts it next to its own questions and hands it to `AppLayout`, which works it out itself when it is given nothing. That goes for Home, Events, History, an event, its Bills page, a bill, Notifications and Account; the forms don't need it *(my call)*.
+- `reading` is what the page is reading for itself anyway: Notifications hands over its whole To do, and Home its bills. The older pages of Notifications (`?before=`) don't read the To do, so there the bell is worked out as anywhere else.
 
 The dot must never say anything the list wouldn't. The tests that hold the two together stay.
 

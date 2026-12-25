@@ -250,6 +250,31 @@ describe('which navigations use the browser transition', () => {
  * it takes one time: change both together.
  */
 describe('the fade between pages', () => {
+  it('is for a new page, not for one that stays where it was after a button press', () => {
+    const animate = vi.fn();
+    const original = Element.prototype.animate;
+    Element.prototype.animate = animate;
+    try {
+      let kept = false;
+      // Whether the page is kept in its place is known only once it has been swapped in.
+      dispose = initMorph({ reduce: false, stays: () => kept });
+      const swapIn = (keep: boolean) => {
+        const ev = Object.assign(new Event('astro:before-swap'), {
+          direction: 'forward',
+          swap: () => { document.body.innerHTML = '<main>bill</main>'; kept = keep; },
+          viewTransition: { finished: new Promise(() => {}), skipTransition: vi.fn() },
+        });
+        document.dispatchEvent(ev);
+        ev.swap();
+      };
+      swapIn(true);
+      expect(animate).not.toHaveBeenCalled();
+      swapIn(false);
+      expect(animate).toHaveBeenCalledOnce();
+    } finally {
+      Element.prototype.animate = original;
+    }
+  });
   it('takes a fifth of a second, in the script and in the stylesheet', () => {
     const main = document.createElement('main');
     const animate = vi.fn();
