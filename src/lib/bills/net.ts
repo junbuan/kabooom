@@ -3,6 +3,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../db/client';
 import { billPeople, billShares, bills, participants, user } from '../db/schema';
 import type { SessionUser } from '../session';
+import { inEventsOf } from './access';
 
 /**
  * Netting what people owe each other (review #21). Two people who each owe the other something, on different bills or in
@@ -77,7 +78,7 @@ export async function listNetBalances(db: Db, actor: SessionUser): Promise<Nette
     .innerJoin(debtor, eq(debtor.id, billPeople.participantId))
     .innerJoin(debtorAccount, eq(debtorAccount.id, debtor.userId))
     .where(and(
-      ne(billShares.paymentStatus, 'paid'), gt(billShares.amountSen, 0),
+      inEventsOf(actor), ne(billShares.paymentStatus, 'paid'), gt(billShares.amountSen, 0),
       or(eq(payer.userId, actor.id), eq(debtor.userId, actor.id)),
     ));
   const owing = rows.filter(row => row.payerId !== null && row.debtorId !== null && row.payerId !== row.debtorId).map(row => ({

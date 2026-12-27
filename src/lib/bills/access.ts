@@ -1,4 +1,4 @@
-import { and, eq, isNull, ne } from 'drizzle-orm';
+import { and, eq, isNull, ne, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { bills, participants, user } from '../db/schema';
 import { ownTotalOf } from '../currency';
@@ -56,6 +56,17 @@ export async function withBillLock<T>(db: Db, actor: SessionUser, billId: string
     });
   });
 }
+
+/**
+ * Keeps a question about someone's bills to the events they have a place in, whatever they answered and even once they have left. It
+ * changes no answer: everyone on a bill has a place in its event, its payer included, and so has the organiser. But it gives Postgres
+ * somewhere to start, where it would otherwise read every bill on the site (tests/integration/busy-site.test.ts).
+ *
+ * The events are gathered into a list first. As one more table to join, they would cost more in planning than they save while the site
+ * is small, and the bell asks this on every page.
+ */
+export const inEventsOf = (actor: SessionUser) =>
+  sql`${bills.eventId} = any(array(select ${participants.eventId} from ${participants} where ${participants.userId} = ${actor.id}))`;
 
 /**
  * People on a bill are named by keys: `member:<participant id>` for someone in the event, and

@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { guestKey, memberKey } from './bills/access';
+import { guestKey, inEventsOf, memberKey } from './bills/access';
 import { listPendingBills } from './bills/read';
 import type { Db } from './db/client';
 import { billPeople, billShares, bills, eventDateOptions, eventDateVotes, events, participants, user } from './db/schema';
@@ -50,7 +50,7 @@ async function paymentsToConfirm(db: Db, actor: SessionUser, limit?: number) {
     .innerJoin(billPeople, eq(billPeople.id, billShares.billPersonId))
     .leftJoin(person, eq(person.id, billPeople.participantId))
     .leftJoin(user, eq(user.id, person.userId))
-    .where(and(eq(payer.userId, actor.id), eq(bills.status, 'closed'), eq(billShares.paymentStatus, 'says_paid')))
+    .where(and(inEventsOf(actor), eq(payer.userId, actor.id), eq(bills.status, 'closed'), eq(billShares.paymentStatus, 'says_paid')))
     .orderBy(asc(bills.closedAt), asc(bills.id), ...asPutOnBill);
   const rows = await (limit === undefined ? query : query.limit(limit));
   return rows.map(row => ({
@@ -73,7 +73,7 @@ async function mealsToApprove(db: Db, actor: SessionUser, limit?: number) {
     .leftJoin(person, eq(person.id, billPeople.participantId))
     .leftJoin(user, eq(user.id, person.userId))
     .where(and(
-      eq(bills.status, 'open'), eq(bills.splitMode, 'by_meal'), eq(billPeople.status, 'waiting'),
+      inEventsOf(actor), eq(bills.status, 'open'), eq(bills.splitMode, 'by_meal'), eq(billPeople.status, 'waiting'),
       or(eq(payer.userId, actor.id), eq(events.hostId, actor.id)),
     ))
     .orderBy(asc(bills.createdAt), asc(bills.id), ...asPutOnBill);
@@ -98,7 +98,7 @@ async function payersOwnMealsToEnter(db: Db, actor: SessionUser): Promise<Set<st
     .innerJoin(payer, eq(payer.id, bills.payerParticipantId))
     .leftJoin(billPeople, and(eq(billPeople.billId, bills.id), eq(billPeople.participantId, payer.id)))
     .where(and(
-      eq(payer.userId, actor.id), eq(bills.status, 'open'), eq(bills.splitMode, 'by_meal'),
+      inEventsOf(actor), eq(payer.userId, actor.id), eq(bills.status, 'open'), eq(bills.splitMode, 'by_meal'),
       or(and(isNull(billPeople.id), eq(payer.answer, 'going')), inArray(billPeople.status, ['not_entered', 'sent_back'])),
     ));
   return new Set(rows.map(row => row.billId));
