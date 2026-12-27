@@ -3,7 +3,7 @@ import { recordActivity } from './activity';
 import type { Db } from './db/client';
 import { account, activity, billShares, bills, emailLog, eventDateVotes, events, eventUpdates, participants, profiles, session, user, verification } from './db/schema';
 import { conflict, notFound } from './errors';
-import { holdsMoney } from './membership';
+import { tiedToMoney } from './membership';
 import type { SessionUser } from './session';
 
 /**
@@ -55,15 +55,14 @@ export function blockersMessage(blockers: DeletionBlockers): string {
 
 /**
  * What stands in the way of deleting the account, for the Account page to show (and for the rule itself to check, under its
- * locks). Reads only. One question covers every event they have ever been in, and settles those whose bills are all finished,
- * so only an event with an unfinished bill needs a closer look.
+ * locks). Reads only. One question covers every event they have ever been in, so somebody in many waits no longer than somebody in two.
  */
 export async function deletionBlockers(db: Db, actor: SessionUser): Promise<DeletionBlockers> {
   const mine = await db.select({
-    eventId: participants.eventId, participantId: participants.id, role: participants.role, title: events.title,
+    eventId: participants.eventId, role: participants.role, title: events.title,
     others: sql<boolean>`exists (select 1 from ${participants} o where o.event_id = ${events.id} and o.user_id <> ${actor.id} and o.answer <> 'invited' and o.left_at is null)`,
-    openBill: sql<boolean>`exists (select 1 from ${bills} b where b.event_id = ${events.id} and b.status = 'open')`,
     unsettled: sql<boolean>`exists (select 1 from ${billShares} s join ${bills} b on b.id = s.bill_id where b.event_id = ${events.id} and s.payment_status <> 'paid')`,
+    tied: tiedToMoney,
   })
     .from(participants)
     .innerJoin(events, eq(events.id, participants.eventId))
@@ -78,7 +77,7 @@ export async function deletionBlockers(db: Db, actor: SessionUser): Promise<Dele
       if (row.others) result.organising.push(blocker);
       // On their own, the event goes with the account, and deleting an event is refused while anything on it is unsettled.
       else if (row.unsettled) result.money.push(blocker);
-    } else if ((row.openBill || row.unsettled) && await holdsMoney(db, row.eventId, row.participantId)) {
+    } else if (row.tied) {
       result.money.push(blocker);
     }
   }

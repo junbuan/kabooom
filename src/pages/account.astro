@@ -19,9 +19,11 @@ const deleteResult = Astro.getActionResult(actions.account.deleteAccount);
 if (deleteResult && !deleteResult.error) return Astro.redirect('/?accountDeleted=1');
 const deleteError = deleteResult?.error ? actionErrorMessage(deleteResult.error) : undefined;
 const nav = navStatus(getDb(), user);
-const profile = await getProfile(getDb(), user.id);
-// What is in the way of deleting the account, shown up front, with a way to each event, rather than found out on the last tap.
-const blockers = await deletionBlockers(getDb(), user);
+const [profile, blockers] = await Promise.all([
+  getProfile(getDb(), user.id),
+  // What is in the way of deleting the account, shown up front, with a way to each event, rather than found out on the last tap.
+  deletionBlockers(getDb(), user),
+]);
 const blocked = blockers.organising.length + blockers.money.length > 0;
 const saved = Astro.url.searchParams.get('saved') === '1';
 ---
