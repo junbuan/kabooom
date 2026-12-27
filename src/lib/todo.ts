@@ -30,6 +30,12 @@ const person = alias(participants, 'person');
 const keyOf = (row: { participantId: string | null; billPersonId: string }) =>
   row.participantId ? memberKey(row.participantId) : guestKey(row.billPersonId);
 
+/**
+ * The people on one bill, as they were put on it. Closing a bill split equally puts everyone on it at the same moment, so those come in
+ * the order they were invited, as on the bill's own page. Left unsaid, their order would depend on how Postgres went about finding them.
+ */
+const asPutOnBill = [asc(billPeople.createdAt), asc(person.invitedAt), asc(person.id)];
+
 /** Payments marked as paid to the actor, on bills the actor paid, waiting for Got it. Only the payer can know. `limit` stops at that many. */
 async function paymentsToConfirm(db: Db, actor: SessionUser, limit?: number) {
   const query = db.select({
@@ -45,7 +51,7 @@ async function paymentsToConfirm(db: Db, actor: SessionUser, limit?: number) {
     .leftJoin(person, eq(person.id, billPeople.participantId))
     .leftJoin(user, eq(user.id, person.userId))
     .where(and(eq(payer.userId, actor.id), eq(bills.status, 'closed'), eq(billShares.paymentStatus, 'says_paid')))
-    .orderBy(asc(bills.closedAt), asc(bills.id), asc(billPeople.createdAt));
+    .orderBy(asc(bills.closedAt), asc(bills.id), ...asPutOnBill);
   const rows = await (limit === undefined ? query : query.limit(limit));
   return rows.map(row => ({
     kind: 'confirm' as const, billId: row.billId, eventId: row.eventId, billDescription: row.billDescription, eventTitle: row.eventTitle,
@@ -70,7 +76,7 @@ async function mealsToApprove(db: Db, actor: SessionUser, limit?: number) {
       eq(bills.status, 'open'), eq(bills.splitMode, 'by_meal'), eq(billPeople.status, 'waiting'),
       or(eq(payer.userId, actor.id), eq(events.hostId, actor.id)),
     ))
-    .orderBy(asc(bills.createdAt), asc(bills.id), asc(billPeople.createdAt));
+    .orderBy(asc(bills.createdAt), asc(bills.id), ...asPutOnBill);
   const rows = await (limit === undefined ? query : query.limit(limit));
   return rows.map(row => ({
     kind: 'approve' as const, billId: row.billId, eventId: row.eventId, billDescription: row.billDescription, eventTitle: row.eventTitle,
