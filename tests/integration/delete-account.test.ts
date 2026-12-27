@@ -191,6 +191,15 @@ describe('deleting an account', () => {
 });
 
 describe('what stops it', () => {
+  /** What stands in the person's way, and how many questions it took the database to say so. */
+  const lookedUp = async (who: SessionUser) => {
+    const asked = vi.spyOn(t.pool, 'query');
+    const blockers = await deletionBlockers(t.db, who);
+    const questions = asked.mock.calls.length;
+    asked.mockRestore();
+    return { blockers, questions };
+  };
+
   it('names the events they organise with other people in them, and changes nothing', async () => {
     const [aina, fariq] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq')];
     const { eventId, pid } = await eventWithMembers(t.db, aina, [fariq], 'Penang weekend');
@@ -284,17 +293,29 @@ describe('what stops it', () => {
       await markPaid(t.db, aina, billId, member(pid(fariq)));
       await eventWithMembers(t.db, fariq, []);
     };
-    const questions = async () => {
-      const asked = vi.spyOn(t.pool, 'query');
-      expect(await deletionBlockers(t.db, fariq)).toEqual({ organising: [], money: [] });
-      const times = asked.mock.calls.length;
-      asked.mockRestore();
-      return times;
-    };
     await twoFinishedEvents();
-    const before = await questions();
+    const before = await lookedUp(fariq);
+    expect(before.blockers).toEqual({ organising: [], money: [] });
     for (let more = 0; more < 4; more += 1) await twoFinishedEvents();
-    expect(await questions()).toBe(before);
+    expect(await lookedUp(fariq)).toEqual(before);
+  });
+
+  it('asks no more about someone with money in many events than about someone with money in one, and names them by date', async () => {
+    const [aina, fariq] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq')];
+    /** Two events of Aina's with an open bill: Fariq has a meal on the dinner's, on that day of June, and no entry on the lunch's. */
+    const twoUnfinishedEvents = async (day: number) => {
+      const dinner = (await eventWithMembers(t.db, aina, [fariq], `Dinner ${day}`)).eventId;
+      await t.db.update(events).set({ startsAt: new Date(Date.UTC(2027, 5, day)) }).where(eq(events.id, dinner));
+      await enterMeal(t.db, fariq, await billFor(t.db, aina, dinner), '40');
+      await billFor(t.db, aina, (await eventWithMembers(t.db, aina, [fariq], `Lunch ${day}`)).eventId);
+    };
+    await twoUnfinishedEvents(5);
+    const one = await lookedUp(fariq);
+    expect(one.blockers.money.map(event => event.title)).toEqual(['Dinner 5']);
+    for (const day of [4, 3, 2, 1]) await twoUnfinishedEvents(day);
+    const many = await lookedUp(fariq);
+    expect(many.blockers.money.map(event => event.title)).toEqual(['Dinner 1', 'Dinner 2', 'Dinner 3', 'Dinner 4', 'Dinner 5']);
+    expect(many.questions).toBe(one.questions);
   });
 
   it('says both things when both are in the way', async () => {

@@ -61,6 +61,41 @@ describe('To do', () => {
     expect((await listTodo(t.db, fariq, now))[0]).toMatchObject({ kind: 'enter_meal', billId: haidilao });
   });
 
+  describe('people put on a bill at the same moment come in the order they were invited', () => {
+    const names = ['Fariq', 'Mei', 'Jun Hao', 'Sam', 'Devi'];
+    let aina: SessionUser;
+    let lastInvitedFirst: SessionUser[];
+    let billId: string;
+    beforeEach(async () => {
+      aina = await addUser(t.db, 'Aina');
+      const friends: SessionUser[] = [];
+      for (const name of names) friends.push(await addUser(t.db, name));
+      lastInvitedFirst = [...friends].reverse();
+      const { eventId } = await eventWithMembers(t.db, aina, friends);
+      billId = await billFor(t.db, aina, eventId, { splitMode: 'equal' });
+      // Closing a bill split equally is what puts everyone on it at once.
+      await closeBill(t.db, aina, billId);
+    });
+    /** Who Aina's To do names, once Postgres has counted its tables: until then it happens to give them in the right order. */
+    const named = async () => {
+      await t.pool.query('analyze');
+      return (await listTodo(t.db, aina, now)).flatMap(item => item.kind === 'confirm' || item.kind === 'approve' ? [item.name] : []);
+    };
+
+    it('in payments to confirm', async () => {
+      for (const friend of lastInvitedFirst) await markIPaid(t.db, friend, billId);
+      expect(await named()).toEqual(names);
+    });
+
+    it('in meals to approve', async () => {
+      // Reopening the bill leaves everyone on it.
+      await reopenBill(t.db, aina, billId);
+      await updateBill(t.db, aina, billId, { splitMode: 'by_meal' });
+      for (const friend of lastInvitedFirst) await enterMeal(t.db, friend, billId, '40');
+      expect(await named()).toEqual(names);
+    });
+  });
+
   it('shows Got it to the payer only', async () => {
     const [aina, fariq, mei] = [await addUser(t.db, 'Aina'), await addUser(t.db, 'Fariq'), await addUser(t.db, 'Mei')];
     const { eventId } = await eventWithMembers(t.db, aina, [fariq, mei]);

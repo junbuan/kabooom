@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import { recordActivity } from './activity';
 import type { Db } from './db/client';
 import { billPeople, billShares, bills, eventDateOptions, eventDateVotes, events, participants, user } from './db/schema';
@@ -32,29 +32,26 @@ const CANT_LEAVE_MONEY = "You're still on a bill here that isn't settled. Once i
  */
 
 /**
- * Whether a person is tied to money in an event: they're the payer of an open bill or have an entry on one, or they
- * owe or are owed on a closed bill with a share not yet confirmed as paid. Someone marked "not on this bill" isn't.
+ * Whether the participant a query is reading is tied to money in their event: they're the payer of an open bill or have an entry
+ * on one, or they owe or are owed on a closed bill with a share not yet confirmed as paid. Someone marked "not on this bill" isn't.
  * Being Going with no entry on an open bill doesn't count: an open bill lists the people Going plus anyone with an entry
  * (spec §6.2.4), so saying Maybe would take them off it just the same, and nothing is owed on it until it closes.
+ *
+ * It is a part of a query, so that one question can cover every event a person is in. The table's name is written out beside each
+ * column because Drizzle leaves it off a column selected from one table alone, and `event_id` by itself would then be the bill's own.
  */
-export async function holdsMoney(tx: Db, eventId: string, participantId: string): Promise<boolean> {
-  const [onOpenBill] = await tx.select({ id: bills.id }).from(bills)
-    .leftJoin(billPeople, and(eq(billPeople.billId, bills.id), eq(billPeople.participantId, participantId)))
-    .where(and(
-      eq(bills.eventId, eventId), eq(bills.status, 'open'),
-      or(eq(bills.payerParticipantId, participantId), and(isNotNull(billPeople.id), ne(billPeople.status, 'not_on_bill'))),
-    ))
-    .limit(1);
-  if (onOpenBill) return true;
-  const [unsettled] = await tx.select({ id: billShares.billPersonId }).from(billShares)
-    .innerJoin(bills, eq(bills.id, billShares.billId))
-    .innerJoin(billPeople, eq(billPeople.id, billShares.billPersonId))
-    .where(and(
-      eq(bills.eventId, eventId), ne(billShares.paymentStatus, 'paid'),
-      or(eq(bills.payerParticipantId, participantId), eq(billPeople.participantId, participantId)),
-    ))
-    .limit(1);
-  return unsettled !== undefined;
+export const tiedToMoney = sql<boolean>`(exists (
+    select 1 from ${bills} b left join ${billPeople} bp on bp.bill_id = b.id and bp.participant_id = ${participants}.id
+    where b.event_id = ${participants}.event_id and b.status = 'open' and (b.payer_participant_id = ${participants}.id or bp.status <> 'not_on_bill')
+  ) or exists (
+    select 1 from ${billShares} s join ${bills} b on b.id = s.bill_id join ${billPeople} bp on bp.id = s.bill_person_id
+    where b.event_id = ${participants}.event_id and s.payment_status <> 'paid' and (b.payer_participant_id = ${participants}.id or bp.participant_id = ${participants}.id)
+  ))`;
+
+/** Whether money ties one person to the event they are in (see tiedToMoney). */
+async function holdsMoney(tx: Db, participantId: string): Promise<boolean> {
+  const [tied] = await tx.select({ id: participants.id }).from(participants).where(and(eq(participants.id, participantId), tiedToMoney));
+  return tied !== undefined;
 }
 
 /**
@@ -63,7 +60,7 @@ export async function holdsMoney(tx: Db, eventId: string, participantId: string)
  */
 async function depart(tx: Db, eventId: string, participantId: string, reason: LeftReason, now: Date): Promise<boolean> {
   await tx.select({ id: bills.id }).from(bills).where(eq(bills.eventId, eventId)).for('no key update');
-  if (await holdsMoney(tx, eventId, participantId)) return false;
+  if (await holdsMoney(tx, participantId)) return false;
   await tx.update(participants).set({ leftAt: now, leftReason: reason }).where(eq(participants.id, participantId));
   await tx.delete(eventDateVotes).where(eq(eventDateVotes.participantId, participantId));
   return true;

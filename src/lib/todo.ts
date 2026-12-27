@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { guestKey, memberKey } from './bills/access';
+import { guestKey, inEventsOf, memberKey } from './bills/access';
 import { listPendingBills } from './bills/read';
 import type { Db } from './db/client';
 import { billPeople, billShares, bills, eventDateOptions, eventDateVotes, events, participants, user } from './db/schema';
@@ -30,6 +30,12 @@ const person = alias(participants, 'person');
 const keyOf = (row: { participantId: string | null; billPersonId: string }) =>
   row.participantId ? memberKey(row.participantId) : guestKey(row.billPersonId);
 
+/**
+ * The people on one bill, as they were put on it. Closing a bill split equally puts everyone on it at the same moment, so those come in
+ * the order they were invited, as on the bill's own page. Left unsaid, their order would depend on how Postgres went about finding them.
+ */
+const asPutOnBill = [asc(billPeople.createdAt), asc(person.invitedAt), asc(person.id)];
+
 /** Payments marked as paid to the actor, on bills the actor paid, waiting for Got it. Only the payer can know. `limit` stops at that many. */
 async function paymentsToConfirm(db: Db, actor: SessionUser, limit?: number) {
   const query = db.select({
@@ -44,8 +50,8 @@ async function paymentsToConfirm(db: Db, actor: SessionUser, limit?: number) {
     .innerJoin(billPeople, eq(billPeople.id, billShares.billPersonId))
     .leftJoin(person, eq(person.id, billPeople.participantId))
     .leftJoin(user, eq(user.id, person.userId))
-    .where(and(eq(payer.userId, actor.id), eq(bills.status, 'closed'), eq(billShares.paymentStatus, 'says_paid')))
-    .orderBy(asc(bills.closedAt), asc(bills.id), asc(billPeople.createdAt));
+    .where(and(inEventsOf(actor), eq(payer.userId, actor.id), eq(bills.status, 'closed'), eq(billShares.paymentStatus, 'says_paid')))
+    .orderBy(asc(bills.closedAt), asc(bills.id), ...asPutOnBill);
   const rows = await (limit === undefined ? query : query.limit(limit));
   return rows.map(row => ({
     kind: 'confirm' as const, billId: row.billId, eventId: row.eventId, billDescription: row.billDescription, eventTitle: row.eventTitle,
@@ -67,10 +73,10 @@ async function mealsToApprove(db: Db, actor: SessionUser, limit?: number) {
     .leftJoin(person, eq(person.id, billPeople.participantId))
     .leftJoin(user, eq(user.id, person.userId))
     .where(and(
-      eq(bills.status, 'open'), eq(bills.splitMode, 'by_meal'), eq(billPeople.status, 'waiting'),
+      inEventsOf(actor), eq(bills.status, 'open'), eq(bills.splitMode, 'by_meal'), eq(billPeople.status, 'waiting'),
       or(eq(payer.userId, actor.id), eq(events.hostId, actor.id)),
     ))
-    .orderBy(asc(bills.createdAt), asc(bills.id), asc(billPeople.createdAt));
+    .orderBy(asc(bills.createdAt), asc(bills.id), ...asPutOnBill);
   const rows = await (limit === undefined ? query : query.limit(limit));
   return rows.map(row => ({
     kind: 'approve' as const, billId: row.billId, eventId: row.eventId, billDescription: row.billDescription, eventTitle: row.eventTitle,
@@ -92,7 +98,7 @@ async function payersOwnMealsToEnter(db: Db, actor: SessionUser): Promise<Set<st
     .innerJoin(payer, eq(payer.id, bills.payerParticipantId))
     .leftJoin(billPeople, and(eq(billPeople.billId, bills.id), eq(billPeople.participantId, payer.id)))
     .where(and(
-      eq(payer.userId, actor.id), eq(bills.status, 'open'), eq(bills.splitMode, 'by_meal'),
+      inEventsOf(actor), eq(payer.userId, actor.id), eq(bills.status, 'open'), eq(bills.splitMode, 'by_meal'),
       or(and(isNull(billPeople.id), eq(payer.answer, 'going')), inArray(billPeople.status, ['not_entered', 'sent_back'])),
     ));
   return new Set(rows.map(row => row.billId));

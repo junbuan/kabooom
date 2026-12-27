@@ -60,6 +60,7 @@ Open http://localhost:4321.
 ## How it is built
 
 - [Astro](https://astro.build) pages rendered on the server for whoever is signed in; no page is pre-rendered. Plain Node server locally, Vercel adapter when deployed.
+- A build packs the libraries into the server, so that one that has been asleep answers sooner (`packLibraries` in `astro.config.mjs`). A new library with a native part, or that the tests replace with a fake, stays outside: add it to the list there.
 - Postgres through [Drizzle](https://orm.drizzle.team): tables in `src/lib/db/schema.ts`, migrations in `drizzle/`. After changing the schema, run `npm run db:generate` and commit the new migration.
 - [Better Auth](https://www.better-auth.com) for sign-in (`src/lib/auth/`); one `Mailer` for email (`src/lib/mail/`).
 - What every change keeps to (the order of locks, emails after the commit, migrations that only add) is in [CLAUDE.md](../CLAUDE.md), which Claude Code reads by itself.
