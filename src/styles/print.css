@@ -7,7 +7,7 @@
   :root { color-scheme: light; }
   html, body { background: #fff !important; color: #000 !important; }
   /* Nothing floats or slides on paper. */
-  .rail, .skip-link, .nav-progress, .send-failed, .site-footer, .back-link, .no-print, .event-delete { display: none !important; }
+  .rail, .skip-link, .nav-progress, .send-failed, .message-bar, .site-footer, .back-link, .no-print, .event-delete { display: none !important; }
   .page { max-width: none; padding: 0 !important; margin: 0; }
   /* What only works on a screen: buttons, forms that post, and the folds that hold them. A fold that is open prints as it is. */
   .btn, button, .link-btn, .confirm, .more-menu, .invite-message, .mute-form, form[method="POST"], .link-box { display: none !important; }

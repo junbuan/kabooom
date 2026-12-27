@@ -1,8 +1,8 @@
 import { setBell } from './rail';
 
 /**
- * Marks what a Notifications page showed as seen, once the page really is on screen. A prefetch (hovering the nav) fetches a page but
- * runs none of its script, so it never clears anything; and a page opened in a background tab waits until it is looked at. Without
+ * Marks what a Notifications page showed as seen, once the page really is on screen. A browser that fetches the page ahead of a tap
+ * runs none of its script, so that clears nothing; and a page opened in a background tab waits until it is looked at. Without
  * this script, "Mark all as read" does the same. The nav's bell follows at once.
  */
 export function initNotifications(doc: Document = document): void {

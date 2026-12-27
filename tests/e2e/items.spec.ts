@@ -152,14 +152,12 @@ test('the payer edits and removes items, ticks for someone not on Kabooom, and c
   await aina.getByRole('button', { name: 'Save Satay' }).click();
   await expect(aina.getByRole('row', { name: /Uncle Lim/ })).toContainText('RM 46.00');
   await expectAccessible(aina);
-  // Removing the item takes its tick away.
-  await aina.getByText('Edit items', { exact: true }).click();
+  // Removing the item takes its tick away. Edit items is still open: people work down it.
   await aina.getByRole('button', { name: 'Remove Satay' }).click();
   // The meal itself: the row also lists the items he could tick, and one of those is RM 6.00 before and after.
   await expect(aina.getByRole('row', { name: /Uncle Lim/ }).locator('td.amount')).toHaveText('RM 6.00');
 
   // Stopping keeps every meal and brings the meal box back.
-  await aina.getByText('Edit items', { exact: true }).click();
   await aina.locator('summary', { hasText: 'Stop splitting by item' }).click();
   await aina.getByRole('button', { name: 'Stop splitting by item' }).click();
   await expect(aina.getByLabel('Your meal')).toBeVisible();

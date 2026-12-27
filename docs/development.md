@@ -72,4 +72,5 @@ Open http://localhost:4321.
   - dates and times in `datetime.ts`, always Malaysian time.
 - Who is told what: `notify.ts` says who should hear as plain data and sends emails after the change is saved. `QUIET_WHEN_MUTED` (`activity.ts`) and `QUIET_NOTICES` (`notify.ts`) list what muting silences; a kind not listed is always heard, so a new one is never silenced by accident.
 - Colours in `src/styles/tokens.css` (light and dark, contrast pinned in `tests/unit/tokens.test.ts`); motion in `src/scripts/`.
+- A page that comes back after a button press is put back where it was by `src/scripts/keep-place.ts`. It can only keep what it can recognise, so give a new row of a list a `data-row` and a new `<details>` a `data-panel`; `carry-over.ts` says how.
 - Help, Privacy and Terms text is data in `src/lib/docs/`; `tests/unit/docs.test.ts` checks that both languages of the privacy notice say the same things and every link goes somewhere.

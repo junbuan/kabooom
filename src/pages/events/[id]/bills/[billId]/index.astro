@@ -15,6 +15,7 @@ import { RuleError } from '../../../../../lib/errors';
 import { currencyOf, formatMinor, ownTotalOf, plainMinor, RINGGIT } from '../../../../../lib/currency';
 import { actionErrorMessage } from '../../../../../lib/messages';
 import { formatAmount, plainAmount } from '../../../../../lib/money';
+import { navStatus } from '../../../../../lib/nav-status';
 
 // The middleware only lets signed-in people reach this page; this check is a second lock, not the first.
 const user = Astro.locals.user;
@@ -46,6 +47,7 @@ const nudged = !acted && Astro.url.searchParams.get('nudged') === '1';
 // Items read off the receipt land on a fresh copy of the page, which says so and asks for them to be checked.
 const itemsRead = acted ? 0 : Math.max(0, Math.floor(Number(Astro.url.searchParams.get('itemsRead'))) || 0);
 
+const nav = navStatus(getDb(), user);
 let bill: BillView;
 try {
   bill = await getBillForUser(getDb(), user, billId);
@@ -105,9 +107,9 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
   ? bill.people.filter(person => !person.isPayer && person.share && person.share.amountSen > 0 && person.share.paymentStatus !== 'owed').map(person => person.name)
   : [];
 ---
-<AppLayout title={bill.description}>
+<AppLayout title={bill.description} nav={nav}>
   {nextStep && (
-    <div class="next-step" role="region" aria-label="Next step">
+    <div class="next-step" role="region" aria-label="Next step" data-place="screen">
       <p class="next-step-text">{nextStep.text}</p>
       {nextStep.kind === 'approve' && nextStep.count >= 2 && (
         <form method="POST" action={act}>
@@ -147,11 +149,11 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
           )}
           {/* Editing and deleting are rare: tucked into one button, so the page is mostly what people came to do (review #7). */}
           {manage && (
-            <details class="more-menu">
+            <details class="more-menu" data-panel="more">
               <summary class="btn secondary small" aria-label="More actions">⋯</summary>
               <div class="more-menu-body">
                 <a class="btn secondary small" href={`${here}/edit`}>Edit</a>
-                <details class="confirm confirm-danger">
+                <details class="confirm confirm-danger" data-panel="delete">
                   <summary class="btn secondary small"><Icon name="trash" />Delete</summary>
                   <div class="confirm-body">
                     <p>Delete this bill?</p>
@@ -178,7 +180,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
 
     {open && !you && <p class="event-note">You're not on this bill. If you were there, change your answer to Going.</p>}
     {open && you && (
-      <section class="your-entry" aria-label="You on this bill">
+      <section class="your-entry" aria-label="You on this bill" data-row="you">
     {showMealForm && (
       <form class="meal-form" method="POST" action={act}>
         <input type="hidden" name="billId" value={bill.id} />
@@ -229,7 +231,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                 <p class="field-hint">The photo is read by Google Gemini (<a href="/privacy#receipts">privacy</a>). You check what it read before anyone ticks anything.</p>
               </form>
             )}
-            <details class="confirm items-add" open={linesText !== '' ? true : undefined}>
+            <details class="confirm items-add" data-panel="add-items" open={linesText !== '' ? true : undefined}>
               <summary class="btn secondary small">Split by item</summary>
               <div class="confirm-body">
                 <form class="auth-form" method="POST" action={act}>
@@ -258,7 +260,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                   <legend>What you had</legend>
                   <ul class="item-list">
                     {bill.items.map(item => (
-                      <li>
+                      <li data-row={`claims:${item.id}`}>
                         <label class="item-check">
                           <input type="checkbox" name="itemIds" value={item.id} checked={youTicked.has(item.id)} />
                           <span class="item-name">{item.name}</span>
@@ -282,12 +284,12 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
               </ul>
             )}
             {manage && (
-              <details class="confirm items-edit">
+              <details class="confirm items-edit" data-panel="edit-items" data-panel-stays>
                 <summary class="btn secondary small">Edit items</summary>
                 <div class="confirm-body">
                   <ul class="item-edit-list">
                     {bill.items.map(item => (
-                      <li>
+                      <li data-row={`items:${item.id}`}>
                         <form class="item-edit" method="POST" action={act}>
                           <input type="hidden" name="op" value="updateItem" />
                           <input type="hidden" name="billId" value={bill.id} />
@@ -314,7 +316,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                     </div>
                     <div><button class="btn secondary small" type="submit">Add items</button></div>
                   </form>
-                  <details class="confirm confirm-danger">
+                  <details class="confirm confirm-danger" data-panel="stop-items">
                     <summary class="btn secondary small">Stop splitting by item</summary>
                     <div class="confirm-body">
                       <p>Stop splitting by item? The items and ticks go. Every meal stays as it is, and from then on meals are typed in.</p>
@@ -346,7 +348,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
         </thead>
         <tbody>
           {others.map(person => { const statusIcon = personStatusIcon(person.status, bill.splitMode); return (
-            <tr data-status={person.status}>
+            <tr data-row={manage ? `people:${person.key}` : undefined} data-status={person.status}>
               <th scope="row">{person.name}</th>
               {byMeal && <td class="amount">{person.mealSen === null || person.status === 'not_on_bill' ? '—' : own(person.mealSen)}</td>}
               <td>
@@ -376,7 +378,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                     </>
                   )}
                   {byMeal && itemised && person.status !== 'not_on_bill' && (
-                    <details class="their-items">
+                    <details class="their-items" data-panel="their-items">
                       {/* Its name starts with the words on it, so it can be asked for by voice as it reads. */}
                       <summary class="link-btn" aria-label={`${person.isGuest ? 'Their items' : 'Tick for them'}: ${person.name}`}>{person.isGuest ? 'Their items' : 'Tick for them'}</summary>
                       <form method="POST" action={act}>
@@ -447,7 +449,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
     ) : (
       <>
         {myShare && you && (
-          <section class="your-share" aria-label="Your share">
+          <section class="your-share" aria-label="Your share" data-row="you">
             <p class="your-share-amount">{`Your share ${formatAmount(myShare.amountSen)}`}</p>
             {you.parts
               ? <p class="share-detail">({partsOf(you.parts).map((part, i) => <>{i > 0 && ' + '}<span class="nowrap">{part}</span></>)})</p>
@@ -461,7 +463,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                 <input type="hidden" name="op" value="iPaid" />
                 <input type="hidden" name="billId" value={bill.id} />
                 {/* A photo of the transfer is optional, and tucked away: paying in cash needs none (review #21). */}
-                <details class="slip-attach">
+                <details class="slip-attach" data-panel="slip">
                   <summary class="link-btn">Add a transfer slip</summary>
                   <div class="field">
                     <label for="slip-file">Photo of the transfer</label>
@@ -479,7 +481,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
         )}
 
         {bill.items.length > 0 && (
-          <details class="bill-items-closed">
+          <details class="bill-items-closed" data-panel="bill-items">
             <summary class="link-btn">{`What was on the bill (${bill.items.length})`}</summary>
             <ul class="item-list">
               {bill.items.map(item => (
@@ -506,7 +508,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
           )}
           <ul class="share-list">
             {bill.people.map(person => person.share && (
-              <li>
+              <li data-row={bill.canManage ? `shares:${person.key}` : undefined}>
                 <span class="share-line"><span class="share-name">{person.name}</span> <span class="amount">{formatAmount(person.share.amountSen)}</span></span>
                 {person.parts && <span class="share-parts">{partsOf(person.parts).map((part, i) => <>{i > 0 && ' + '}<span class="nowrap">{part}</span></>)}</span>}
                 {/* The payer and the organiser see where each share stands, and settle it. */}
@@ -568,7 +570,7 @@ const lockedBy = !open && bill.canManage && !bill.canReopen
                 {bill.canManage && !person.isYou && !person.isPayer && person.share.paymentStatus === 'owed' && person.share.amountSen > 0 && (() => {
                   const text = guestMessage({ name: person.name, billDescription: bill.description, eventTitle: bill.eventTitle, amountSen: person.share.amountSen, payerName: bill.payer.name, payDetails: bill.payer.payDetails, made: person.parts ? sharePartsText(person.parts, bill.leftover) : undefined });
                   return (
-                    <details class="confirm guest-message">
+                    <details class="confirm guest-message" data-panel="message">
                       <summary class="btn secondary small">{`Message ${person.name}`}</summary>
                       <div class="confirm-body">
                         <p>{`Send this to ${person.name}:`}</p>

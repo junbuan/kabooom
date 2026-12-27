@@ -17,7 +17,7 @@ const qrSrc = `${here}/pay-qr?v=${payer.qrVersion}`;
 // The account or phone number on each line, to copy into a banking app.
 const copyable = copyValuesOf(payer.payDetails);
 ---
-<details class="pay-details-box" open={startOpen ? true : undefined}>
+<details class="pay-details-box" data-panel="pay-details" open={startOpen ? true : undefined}>
   <summary>Payment details</summary>
   <div class="pay-details-body">
     {payer.payDetails && <p class="pay-details">{`How to pay ${payer.name}: ${payer.payDetails}`}</p>}

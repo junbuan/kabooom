@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { findOrigin, findDestination, morphKeyOf, nameMorph, clearMorph, rememberArrival, arrivalFor, initMorph } from '../../src/scripts/morph';
+import { fadeIn, findOrigin, findDestination, morphKeyOf, nameMorph, clearMorph, PAGE_FADE_MS, rememberArrival, arrivalFor, initMorph } from '../../src/scripts/morph';
 import { CALLED_OFF } from '../../src/scripts/send-failed';
 
 const homeHtml = `<div class="grid">${['projects', 'about-me', 'events', 'skills', 'experience', 'beyond']
@@ -241,5 +242,46 @@ describe('which navigations use the browser transition', () => {
     dispose = initMorph({ reduce: true });
     const { skipTransition } = swapWith({ direction: 'forward', sourceElement: document.querySelector('[data-morph-key="skills"]'), from: 'http://localhost/', to: 'http://localhost/about#skills' }, aboutHtml);
     expect(skipTransition).toHaveBeenCalledOnce();
+  });
+});
+
+/**
+ * An ordinary page fades in by the script, and what surrounds a tile that grows into a page fades in by transitions.css. It is one look, so
+ * it takes one time: change both together.
+ */
+describe('the fade between pages', () => {
+  it('is for a new page, not for one that stays where it was after a button press', () => {
+    const animate = vi.fn();
+    const original = Element.prototype.animate;
+    Element.prototype.animate = animate;
+    try {
+      let kept = false;
+      // Whether the page is kept in its place is known only once it has been swapped in.
+      dispose = initMorph({ reduce: false, stays: () => kept });
+      const swapIn = (keep: boolean) => {
+        const ev = Object.assign(new Event('astro:before-swap'), {
+          direction: 'forward',
+          swap: () => { document.body.innerHTML = '<main>bill</main>'; kept = keep; },
+          viewTransition: { finished: new Promise(() => {}), skipTransition: vi.fn() },
+        });
+        document.dispatchEvent(ev);
+        ev.swap();
+      };
+      swapIn(true);
+      expect(animate).not.toHaveBeenCalled();
+      swapIn(false);
+      expect(animate).toHaveBeenCalledOnce();
+    } finally {
+      Element.prototype.animate = original;
+    }
+  });
+  it('takes a fifth of a second, in the script and in the stylesheet', () => {
+    const main = document.createElement('main');
+    const animate = vi.fn();
+    main.animate = animate;
+    fadeIn(main);
+    expect(PAGE_FADE_MS).toBe(200);
+    expect(animate).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ duration: PAGE_FADE_MS }));
+    expect(readFileSync('src/styles/transitions.css', 'utf8')).toMatch(/::view-transition-new\(root\) \{ animation: \.2s [^}]*vt-in; \}/);
   });
 });

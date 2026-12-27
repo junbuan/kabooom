@@ -93,7 +93,7 @@ test("the bell counts what is new and wears a dot while something waits, and bot
   await expect(recent(friend)).toContainText('invited you to Steamboat Night.');
 });
 
-test('a page fetched without being looked at, as hovering the nav does, marks nothing as seen', async ({ browser }) => {
+test('a page fetched without being looked at, as some browsers do ahead of a tap, marks nothing as seen', async ({ browser }) => {
   const friendEmail = uniqueEmail('prefetch');
   const friend = await (await browser.newContext()).newPage();
   await signIn(friend, friendEmail, 'Fariq');
@@ -103,7 +103,7 @@ test('a page fetched without being looked at, as hovering the nav does, marks no
   await host.getByRole('button', { name: 'Send invitations' }).click();
   await expect(host.getByRole('status')).toHaveText('1 invited');
 
-  // The browser's own prefetch reads the page and runs none of it.
+  // Fetched like that, the page is read and none of it is run.
   const fetched = await friend.request.get('/notifications');
   expect(fetched.ok()).toBe(true);
   expect(await fetched.text()).toContain('invited you to Steamboat Night.');

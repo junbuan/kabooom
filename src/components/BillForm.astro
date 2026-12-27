@@ -95,7 +95,7 @@ const photoHelp = [scanUrl ? 'photo-hint' : null, errors.photo ? 'field-photo-er
   )}
   {/* What the receipt lists besides the food, already in the Total (scripts/receipt.ts fills them in from the photo). Kabooom uses them to
        show each person how their share comes about. Open when there is something in them to see. */}
-  <details class="extras" data-extras open={values.service !== '' || values.tax !== '' || errors.service || errors.tax ? true : undefined}>
+  <details class="extras" data-extras data-panel="extras" open={values.service !== '' || values.tax !== '' || errors.service || errors.tax ? true : undefined}>
     <summary class="link-btn">Service charge and tax <span class="extras-note">(optional)</span></summary>
     <p class="field-hint" id="extras-hint">Already in the total. Kabooom reads them off the receipt photo, and uses them to show each person how their share comes about.</p>
     <div class="amount-row">

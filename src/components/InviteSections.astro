@@ -69,7 +69,7 @@ const message = inviteLink
         : event.membersCanInvite ? <> Members can share it too. <a href={`/events/${event.id}/edit`}>Change that</a></>
         : <> Only you see it. <a href={`/events/${event.id}/edit`}>Let members share it</a></>}
     </p>
-    <details class="invite-message">
+    <details class="invite-message" data-panel="invite-message">
       <summary class="link-btn">What the message says</summary>
       <p class="field-hint" data-invite-message>{message}</p>
       <div class="message-actions">
@@ -78,7 +78,7 @@ const message = inviteLink
       </div>
     </details>
     {event.you.isOrganiser && (
-    <details class="confirm confirm-danger" open={resetError ? true : undefined}>
+    <details class="confirm confirm-danger" data-panel="reset-link" open={resetError ? true : undefined}>
       <summary class="link-btn">Reset link</summary>
       <div class="confirm-body">
         <p>Make a new link? The old one stops working. People already in stay.</p>
@@ -131,7 +131,7 @@ const message = inviteLink
     {event.invites.length > 0 && (
       <ul class="invite-list">
         {event.invites.map(invite => (
-          <li>
+          <li data-row={`invites:${invite.participantId}`}>
             <span class="invite-email">{invite.email}</span>
             <span class="invite-status" data-status={invite.sendStatus}>{STATUS[invite.sendStatus]}</span>
             {invite.canRetry && (
@@ -141,7 +141,7 @@ const message = inviteLink
                 <button class="link-btn" type="submit" aria-label={`${invite.sendStatus === 'failed' ? 'Retry' : 'Resend'} ${invite.email}`}>{invite.sendStatus === 'failed' ? 'Retry' : 'Resend'}</button>
               </form>
             )}
-            <details class="confirm confirm-danger invite-remove">
+            <details class="confirm confirm-danger invite-remove" data-panel="remove">
               <summary class="link-btn" aria-label={`Remove ${invite.email}'s invitation`}>Remove</summary>
               <div class="confirm-body">
                 <p>{`Take back ${invite.email}'s invitation? Its link stops working.`}</p>

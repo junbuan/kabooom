@@ -6,8 +6,7 @@ import { RuleError } from '../../../lib/errors';
 
 /**
  * An event's bills as a spreadsheet file, a row for each person on each bill, for the members of the event only. Anyone else gets
- * the same 404 as for an event that doesn't exist. It only reads, so being fetched ahead of time (a page prefetching its links)
- * changes nothing.
+ * the same 404 as for an event that doesn't exist. It only reads, so a browser that opens the link ahead of a tap changes nothing.
  */
 export const GET: APIRoute = async ({ params, locals }) => {
   const user = locals.user;

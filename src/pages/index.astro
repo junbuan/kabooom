@@ -18,11 +18,15 @@ import { googleEnabled } from '../lib/auth';
 import { getDb } from '../lib/db/client';
 import type { IconName } from '../lib/icons';
 import { listEventsForUser } from '../lib/events';
+import { navStatus } from '../lib/nav-status';
 
 // One address, two pages: the landing page for visitors, Home for someone signed in (spec §6.2).
 const user = Astro.locals.user;
+// The bell needs the same bills that Home lists, so they are read once for both.
+const billsRead = user ? listPendingBills(getDb(), user) : undefined;
+const nav = user ? navStatus(getDb(), user, { bills: billsRead }) : undefined;
 const [lists, pending, netted] = user
-  ? await Promise.all([listEventsForUser(getDb(), user, new Date(), 'current'), listPendingBills(getDb(), user), listNetBalances(getDb(), user)])
+  ? await Promise.all([listEventsForUser(getDb(), user, new Date(), 'current'), billsRead, listNetBalances(getDb(), user)])
   : [null, null, []];
 const comingUp = lists?.upcoming ?? [];
 const invitations = lists?.invitations ?? [];
@@ -44,7 +48,7 @@ const features: { icon: IconName; title: string; text: string }[] = [
 ];
 ---
 {user ? (
-  <AppLayout title="Home">
+  <AppLayout title="Home" nav={nav}>
     <div class="section-head">
       <h1 class="page-title">{`Hi, ${user.name}`}</h1>
       {/* Starting an outing is the one thing Home is for: a button here, not Events then New event. With nothing planned the empty state below has its own. */}

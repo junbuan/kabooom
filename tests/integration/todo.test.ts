@@ -126,7 +126,7 @@ describe('hasTodo', () => {
   /** Whether the list has anything, after checking the dot says the same. */
   const agrees = async (who: SessionUser) => {
     const listed = (await listTodo(t.db, who, now)).length > 0;
-    expect(await hasTodo(t.db, who, now), `the dot for ${who.name}`).toBe(listed);
+    expect(await hasTodo(t.db, who), `the dot for ${who.name}`).toBe(listed);
     return listed;
   };
 

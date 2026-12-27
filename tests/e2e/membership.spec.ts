@@ -49,7 +49,7 @@ test("a friend who still owes can't leave, and is told why where the page lands"
   await friend.getByText('Leave event', { exact: true }).click();
   await friend.getByText('Yes, leave', { exact: true }).click();
   await friend.getByRole('button', { name: "Yes, I'm sure. Leave" }).click();
-  // The page comes back at its top, so the reason is up there with the other notices, not down by the button.
+  // The page stays down here by the button, so the reason comes to them from the top of it (scripts/raise-notice.ts).
   // Whole, not a sliver: a notice cut off at the edge of the screen reads as nothing having happened.
   const reason = friend.getByRole('alert').filter({ hasText: "You're still on a bill here" });
   await expect(reason).toBeInViewport({ ratio: 1 });

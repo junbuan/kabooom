@@ -17,7 +17,7 @@ const palette: Record<string, string> = {
   '--danger-tint': '#F8DDD6', '--success-tint': '#DFEBD3', '--warn-tint': '#FBE9BF', '--info-tint': '#DBEAF5',
   '--surface': '#FFFDF8',
   '--tagline-1': '#978B6B', '--tagline-2': '#7C7558', '--tagline-3': '#605C42',
-  '--on-accent': '#3C3C2A',
+  '--on-accent': '#3C3C2A', '--lit': '#FBE0B3',
   '--friend-1': '#CCB496', '--on-friend-1': '#3C3C2A', '--friend-2': '#90623C', '--on-friend-2': '#FDF7EA',
   '--friend-3': '#364224', '--on-friend-3': '#FDF7EA',
 };
@@ -50,7 +50,7 @@ const darkPalette: Record<string, string> = {
   '--warn': '#F2C66D', '--info': '#9CC7EE',
   '--danger-tint': '#43292A', '--success-tint': '#2E3B27', '--warn-tint': '#413720', '--info-tint': '#25374C',
   '--tagline-1': '#CDBF98', '--tagline-2': '#B8AE8B', '--tagline-3': '#A39E7C', '--rail-icon': '#A7A07F',
-  '--on-accent': '#1B1D15',
+  '--on-accent': '#1B1D15', '--lit': '#473818',
   '--friend-1': '#E8D8BC', '--on-friend-1': '#1B1D15', '--friend-2': '#CE915A', '--on-friend-2': '#1B1D15',
   '--friend-3': '#8F9A6E', '--on-friend-3': '#1B1D15',
 };
@@ -138,12 +138,19 @@ const mix = (a: string, b: string, p: number) => {
   return `#${x.map((value, i) => Math.round(value * p + y[i] * (1 - p)).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
 };
 
-describe.each([['light', palette], ['dark', darkPalette]] as const)('ink and tint tokens in %s', (_theme, p) => {
+describe.each([['light', palette], ['dark', darkPalette]] as const)('ink and tint tokens in %s', (theme, p) => {
   it.each(['danger', 'success', 'warn', 'info'])('--%s reads on every surface and on its own wash, and --ink reads on that wash', kind => {
     for (const surface of ['--bg', '--tile', '--panel', '--surface'])
       expect(contrastRatio(p[`--${kind}`], p[surface]), `--${kind} on ${surface}`).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(p[`--${kind}`], p[`--${kind}-tint`]), `--${kind} on its wash`).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(p['--ink'], p[`--${kind}-tint`]), '--ink on the wash').toBeGreaterThanOrEqual(4.5);
+  });
+
+  // The highlighter's amber over the page, as strong as the quietest writing in a row can bear: less in the dark, where amber glows.
+  it('washes what a button press changed in the highlight colour, and everything a row writes reads on it', () => {
+    expect(p['--lit']).toBe(mix(p['--accent'], p['--bg'], theme === 'light' ? 0.28 : 0.2));
+    for (const ink of ['--ink', '--body-text', '--muted', '--link', '--danger', '--success', '--warn'])
+      expect(contrastRatio(p[ink], p['--lit']), `${ink} on --lit`).toBeGreaterThanOrEqual(4.5);
   });
 
   it("writes legibly on a pressed Going and a pressed Can't go", () => {

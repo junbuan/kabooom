@@ -1,3 +1,4 @@
+import { attachDatabasePool } from '@vercel/functions/db-connections';
 import pg from 'pg';
 import { drizzle, type NodePgQueryResultHKT } from 'drizzle-orm/node-postgres';
 import type { PgDatabase } from 'drizzle-orm/pg-core';
@@ -11,9 +12,15 @@ import { withCheckedSsl } from './url';
  */
 export type Db = PgDatabase<NodePgQueryResultHKT, typeof schema>;
 
-/** Opens a small connection pool on a database. Nothing connects until the first query. */
+/**
+ * Opens a small connection pool on a database. Nothing connects until the first query. An idle connection is kept for half a minute:
+ * long enough to read a page and open the next one, which then doesn't wait for a new connection.
+ */
 export function createDb(url: string, opts: { max?: number } = {}): { db: Db; pool: pg.Pool } {
-  const pool = new pg.Pool({ connectionString: withCheckedSsl(url), max: opts.max ?? 5, connectionTimeoutMillis: 5000 });
+  const pool = new pg.Pool({ connectionString: withCheckedSsl(url), max: opts.max ?? 5, connectionTimeoutMillis: 5000, idleTimeoutMillis: 30_000 });
+  // Vercel pauses a server between visits, and a paused server can't close its idle connections: they would pile up on the database.
+  // This keeps the server awake until they have closed. Anywhere else it does nothing.
+  attachDatabasePool(pool);
   // A sleeping database drops its idle connections. pg reports each as an 'error' event on the pool,
   // and Node treats an 'error' event with no listener as fatal. The pool replaces the connection itself.
   pool.on('error', error => console.error('Database connection dropped:', error.message));

@@ -1,6 +1,7 @@
 import { swapFunctions } from 'astro:transitions/client';
 import { initAuthForms } from './auth';
 import { initCurrencyForm } from './currency-form';
+import { initKeepPlace, placeKept, settlePlace } from './keep-place';
 import { initLift } from './lift';
 import { initMealSums } from './meal-sum';
 import { initMorph } from './morph';
@@ -40,9 +41,10 @@ function setUpRail(): void {
 initProgress();
 listenForInstall();
 setUpRail();
-// Order matters: the content swap is installed first, then the morph wraps it.
+// Order matters: the content swap is installed first, then keeping the page's place wraps it, then the morph wraps both.
 initContentSwap(swapFunctions);
-initMorph(env);
+initKeepPlace();
+initMorph({ ...env, stays: placeKept });
 initSubmitOnce();
 initSendFailed();
 registerOfflinePage();
@@ -67,4 +69,6 @@ document.addEventListener('astro:page-load', () => {
   initPlanDays();
   renderInstall();
   initSplitDemo();
+  // Last, because the others bring out buttons that move what is below them.
+  settlePlace();
 });

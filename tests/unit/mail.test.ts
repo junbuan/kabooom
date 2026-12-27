@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -38,6 +38,38 @@ describe('selectMailer', () => {
     it('is as strict as ever on the live site', () =>
       expect(() => selectMailer({ ...preview, VERCEL_ENV: 'production' })).toThrow('Email is not configured. Missing: SMTP_PASS'));
     it('sends when it is given every setting', () => expect(selectMailer({ ...preview, SMTP_PASS }).kind).toBe('smtp'));
+  });
+
+  // Every start of the server loads what its pages import, and most visits send nothing.
+  describe('the email library', () => {
+    // An address on this computer that nothing answers: were the real library used here, it would reach nobody.
+    const nowhere = { ...smtp, SMTP_HOST: 'localhost', SMTP_PORT: '1' };
+    const sent = vi.fn(async () => {});
+    const createSmtpMailer = vi.fn(() => ({ kind: 'smtp', send: sent }));
+    const loaded = vi.fn(() => ({ createSmtpMailer }));
+    afterEach(() => {
+      vi.doUnmock('../../src/lib/mail/smtp');
+      vi.clearAllMocks();
+    });
+
+    it('is loaded by the first email, not by choosing the mailer, and is kept for the next', async () => {
+      vi.doMock('../../src/lib/mail/smtp', loaded);
+      const mailer = selectMailer(nowhere);
+      expect(loaded).not.toHaveBeenCalled();
+      await mailer.send(message);
+      await mailer.send({ ...message, subject: 'Second' });
+      expect(createSmtpMailer).toHaveBeenCalledOnce();
+      expect(createSmtpMailer).toHaveBeenCalledWith({ host: 'localhost', port: 1, user: 'u', pass: 'p', from: 'Kabooom <k@example.com>' });
+      expect(sent.mock.calls).toEqual([[message], [{ ...message, subject: 'Second' }]]);
+    });
+    it('is asked for again by the next email when it could not be loaded', async () => {
+      vi.doMock('../../src/lib/mail/smtp', loaded);
+      createSmtpMailer.mockImplementationOnce(() => { throw new Error('not this time'); });
+      const mailer = selectMailer(nowhere);
+      await expect(mailer.send(message)).rejects.toThrow('not this time');
+      await mailer.send(message);
+      expect(sent).toHaveBeenCalledOnce();
+    });
   });
 });
 

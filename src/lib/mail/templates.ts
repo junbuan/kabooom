@@ -97,8 +97,8 @@ export function reminderEmail(input: { lines: ReminderLine[]; accountLink?: stri
 
 /**
  * The line offering to mute just this one event, for news a muted event no longer sends (a date picked, a change, an update, the
- * nudge to tick dates, the day before). `link` opens the event page at its Mute button: opening it mutes nothing, since links are
- * prefetched and mail scanners open them. '' without a link.
+ * nudge to tick dates, the day before). `link` opens the event page at its Mute button: opening it mutes nothing, since mail scanners
+ * and some browsers open links before anyone taps them. '' without a link.
  */
 function muteLine(link: string | undefined): { text: string; html: string } {
   if (!link) return { text: '', html: '' };
