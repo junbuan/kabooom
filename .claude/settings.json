@@ -1,3 +1,11 @@
 {
-  "advisorModel": "opus"
+  "advisorModel": "opus",
+  "permissions": {
+    "allow": [
+      "mcp__Vercel__get_deployment",
+      "mcp__Vercel__list_deployment_events",
+      "mcp__Vercel__list_deployments",
+      "mcp__Vercel__get_runtime_logs"
+    ]
+  }
 }
