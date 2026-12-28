@@ -13,6 +13,7 @@ import { listenForInstall, renderInstall } from './install';
 import { initProgress } from './progress';
 import { registerOfflinePage } from './offline';
 import { initRail } from './rail';
+import { addRequestSubmit } from './request-submit';
 import { initPhotoViewer } from './photo-viewer';
 import { initPhotoShrink, initReceiptForm } from './receipt';
 import { initSendFailed } from './send-failed';
@@ -38,6 +39,8 @@ function setUpRail(): void {
   initRail(nav, env);
 }
 
+// First, for what sends a form below.
+addRequestSubmit();
 initProgress();
 listenForInstall();
 setUpRail();
